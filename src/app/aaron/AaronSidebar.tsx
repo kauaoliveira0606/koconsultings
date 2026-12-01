@@ -12,6 +12,7 @@ const SECTIONS: SidebarSection[] = [
       { href: "/aaron/sales-team", label: "Sales Team" },
       { href: "/aaron/knowledge-base", label: "Knowledge Base" },
       { href: "/aaron/live-calls", label: "Live Calls" },
+      { href: "/aaron/reactivation", label: "Reactivation" },
       { href: "/aaron/payment-plans", label: "Payment Plans" },
       { href: "/aaron/upsell-potential", label: "Upsell Potential" },
       { href: "/aaron/models", label: "Models" },

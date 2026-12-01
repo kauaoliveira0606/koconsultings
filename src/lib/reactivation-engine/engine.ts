@@ -195,6 +195,14 @@ const SEND_RULES: Record<
     // User, 2026-10-28: never shut Aval off by itself either.
     autoOff: false,
   },
+  // Aaron: US/Canada only, 9am to 9pm Eastern (same rule as Aval). Keeps its own cost cap: see daily_cap.
+  aaron: {
+    blockedCountries: OUTSIDE_US_CANADA,
+    usEastern: true,
+    usHours: [9, 21],
+    hours: [9, 21],
+    autoOff: false,
+  },
   // BUILD.md default: 9am to 8pm in the lead's own time zone.
   bronson: {
     // User, 2026-10-30: the cap counts follow-ups too, so Base44 leaves room in GHL's daily SMS limit for the masterclass engines.
@@ -333,7 +341,7 @@ async function logSent(offer: ReactivationOffer, lead: Row | null, c: GhlContact
 }
 
 /** The offers that text from the same GHL account share its limit, so one pause covers them all. */
-const SMS_ACCOUNT: Record<ReactivationOffer, ReactivationOffer> = { aval: "aval", avalMasterclass: "aval", bronson: "bronson", bronsonMasterclass: "bronson" };
+const SMS_ACCOUNT: Record<ReactivationOffer, ReactivationOffer> = { aval: "aval", aaron: "aaron", avalMasterclass: "aval", bronson: "bronson", bronsonMasterclass: "bronson" };
 const pausedThisRun: Partial<Record<ReactivationOffer, number>> = {};
 
 /** When sending resumes if this offer's GHL account is paused on its daily SMS limit, else null. */

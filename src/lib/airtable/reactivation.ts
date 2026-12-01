@@ -1,11 +1,12 @@
 import { AirtableError, airtableListAll, airtableListFresh } from "@/lib/airtable/client";
 import { BRONSON_BASE_ID } from "@/lib/airtable/tables";
 import { AVAL_BASE_ID } from "@/lib/airtable/tables-aval";
+import { AARON_BASE_ID } from "@/lib/airtable/tables-aaron";
 
 const AIRTABLE_API_BASE = "https://api.airtable.com/v0";
 
 /** "...Masterclass" offers are the show-rate engines: replies to masterclass registrants, no cold texts. */
-export type ReactivationOffer = "aval" | "bronson" | "bronsonMasterclass" | "avalMasterclass";
+export type ReactivationOffer = "aval" | "aaron" | "bronson" | "bronsonMasterclass" | "avalMasterclass";
 
 /**
  * The reactivation engine (texts cold leads, books calls) writes four tables
@@ -18,6 +19,11 @@ const REACTIVATION_BASES: Record<
 > = {
   aval: {
     baseId: AVAL_BASE_ID,
+    tables: { leads: "tbl7c04toFKqzWQck", messages: "tbltaFFLH2MBmKddt", aiCalls: "tblejqNTrv2m405xk", settings: "tblmRbeGvS9fs6J8h" },
+  },
+  // Aaron's base is a copy of Aval's, so the table ids match. Used from 2026-12-01.
+  aaron: {
+    baseId: AARON_BASE_ID,
     tables: { leads: "tbl7c04toFKqzWQck", messages: "tbltaFFLH2MBmKddt", aiCalls: "tblejqNTrv2m405xk", settings: "tblmRbeGvS9fs6J8h" },
   },
   // Created 2026-10-28 for the Base44 free course opt-in engine.

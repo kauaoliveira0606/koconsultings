@@ -78,6 +78,27 @@ export const GHL_OFFERS: Record<ReactivationOffer, GhlOffer> = {
     bookedWebhookEnv: "DISCORD_AVAL_REACTIVATION_WEBHOOK",
     bookedContext: null,
   },
+  // Aaron (Remote Sales HQ): the Base44 pipeline's old free kit opt-ins. No stage moves (tags + note only).
+  aaron: {
+    envPrefix: "GHL_AARON",
+    pipeline: "w7cM5INXeZzlkEmxACiU", // Base44
+    blockedStages: new Set([
+      "67b2c83a-1e35-4729-94ff-fb9f98b2045b", // Base44 Closed (already in the AI tool)
+      "84dcd284-2300-44c8-81ad-3eed3c03ca85", // Applied
+      "95c90ce7-f198-44b6-a5b2-dfae70b84a5e", // Booked: Self (Needs Triage)
+      "133d3a19-71e7-4a04-bffd-73f9dd952342", // Booked: Game Plan (Outbound)
+      "ec267191-44b5-411a-9898-803f529b6e2f", // Canceled / No Show (the team follows these up)
+      "fa0fbb08-7f2b-46e5-8f12-47de7a5dfa8a", // Closed High Ticket
+    ]),
+    blockedPipelines: new Set(),
+    deferStages: new Set(),
+    textedStage: null,
+    readyStage: null,
+    failedStage: null,
+    // User, 2026-12-01: booked alerts go to Aaron's main chat.
+    bookedWebhookEnv: "DISCORD_AARON_CHAT_WEBHOOK",
+    bookedContext: "Old free remote sales placement kit opt-in: get them set up with the kit and the AI tool on a 5-10 min call. Setup only, no high ticket pitch.",
+  },
   bronson: {
     envPrefix: "GHL_BRONSON",
     pipeline: "fV02CzJidh5FBHJ4HFoM", // Affiliate (the old Base44 free course opt-ins)
