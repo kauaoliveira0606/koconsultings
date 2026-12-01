@@ -637,7 +637,8 @@ export async function runReplies(offer: ReactivationOffer, report: RunReport): P
       const c = await getContact(offer, conv.contactId);
       const timeZone = sendWindow(offer, c)?.timeZone ?? c.timezone ?? "America/New_York";
       const out = await generate(offer, {
-        model: MODELS.reply,
+        // User, 2026-12-01: Aaron runs on Haiku end to end (cost).
+        model: offer === "aaron" ? MODELS.firstText : MODELS.reply,
         system: replySystem(offer),
         prompt: `Lead first name: ${firstNameOf(c) ?? "(unknown, don't use a name)"}
 Their local time now: ${localTime(timeZone)}
