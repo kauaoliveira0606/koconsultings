@@ -541,7 +541,7 @@ async function* coldLeads(
   }
 }
 
-function writeFirstText(offer: ReactivationOffer, c: GhlContact): Promise<string | null> {
+export function writeFirstText(offer: ReactivationOffer, c: GhlContact): Promise<string | null> {
   const daysAgo = Math.floor((Date.now() - Date.parse(c.dateAdded)) / DAY);
   return generate(offer, {
     model: MODELS.firstText,
