@@ -37,6 +37,8 @@ import { VOICES } from "./voice";
  */
 
 const DAY = 86_400_000;
+/** Days since opt-in before a lead is cold. Aaron: 3 (user, 2026-12-01). */
+const coldDays = (offer: ReactivationOffer) => (offer === "aaron" ? 3 : 7);
 const STOP = /^\s*(stop|unsubscribe|remove me|wrong number|cancel|quit|end)\b/i;
 /**
  * User, 2026-11-07 (cost): Haiku writes outbound texts (first texts, follow-ups, no-show touches, 24h callbacks);
@@ -276,7 +278,7 @@ async function skipReason(offer: ReactivationOffer, c: GhlContact, ignoreHours =
   if (SEND_RULES[offer].blockedCountries.test(c.phone!)) return "blocked country";
   if (smsBlocked(c)) return "DND";
   // Cold means the reps have had their week with them.
-  if (Date.now() - Date.parse(c.dateAdded) < 7 * DAY) return "signed up under 7 days ago";
+  if (Date.now() - Date.parse(c.dateAdded) < coldDays(offer) * DAY) return "signed up under 7 days ago";
   const w = sendWindow(offer, c);
   if (!w) return "unknown time zone";
   if (!ignoreHours && !inWindow(w)) return "outside send hours";
@@ -520,7 +522,7 @@ async function* coldLeads(
     if (!more()) return;
     if (seen.has(contactId)) continue;
     seen.add(contactId);
-    if (Date.now() - Date.parse(createdAt) < 7 * DAY) continue;
+    if (Date.now() - Date.parse(createdAt) < coldDays(offer) * DAY) continue;
     const quick = quickSkip(offer, contact?.phone, ignoreHours);
     if (quick) {
       report.skipped[quick] = (report.skipped[quick] ?? 0) + 1;
