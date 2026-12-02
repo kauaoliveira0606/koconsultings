@@ -51,9 +51,9 @@ export const POINT_LABELS: Record<keyof Points, string> = {
 
 export const TIERS = [
   { name: "Bronze", min: 0, color: "#c2793a", emblem: "🥉" },
-  { name: "Silver", min: 500, color: "#eef6ff", emblem: "🥈" },
-  { name: "Gold", min: 1500, color: "#eab308", emblem: "🥇" },
-  { name: "Platinum", min: 3000, color: "#38bdf8", emblem: "💎" },
+  { name: "Silver", min: 5000, color: "#eef6ff", emblem: "🥈" },
+  { name: "Gold", min: 15000, color: "#eab308", emblem: "🥇" },
+  { name: "Platinum", min: 30000, color: "#38bdf8", emblem: "💎" },
 ] as const;
 
 export function tierIndex(points: number): number {
