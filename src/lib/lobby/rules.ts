@@ -19,6 +19,11 @@ export const DEFAULT_POINTS = {
   reopen: 15,
   /** Closing a lead that was dialed, went quiet for 7+ days, then got dialed again. */
   revivedClose: 200,
+  /** Deductions, entered as positive numbers and taken off. */
+  missedEod: 100,
+  missedNote: 100,
+  /** A closed lead with a post-call note whose GoHighLevel deal isn't marked won. */
+  crmNotUpdated: 100,
 };
 export type Points = typeof DEFAULT_POINTS;
 
@@ -36,6 +41,9 @@ export const POINT_LABELS: Record<keyof Points, string> = {
   compliance: "EOD + notes + CRM clean (per day)",
   reopen: "Reopen spiff (revived a cold deal)",
   revivedClose: "Revived Lead Close (7+ days)",
+  missedEod: "DEDUCT: missed or late EOD",
+  missedNote: "DEDUCT: each missed or late post-call note",
+  crmNotUpdated: "DEDUCT: each closed lead not updated in GoHighLevel",
 };
 
 export const TIERS = [
@@ -65,7 +73,7 @@ export const CALL_LOOKBACK_DAYS = 45;
 export const CLAIM_DAYS = 7;
 export const MAX_ACTIVE_CLAIMS = 5;
 /** EODs and post-call notes for a day are on time until this hour (ET) the next morning. */
-export const DEADLINE_HOUR = 6;
+export const DEADLINE_HOUR = 3;
 
 export const SPIFF_METRICS = {
   dialsBeforeNoon: "Most dials before noon ET",
@@ -125,6 +133,8 @@ export type RepRow = {
   reopens: number;
   compliantDays: number;
   streak: number;
+  /** Points taken off, newest first. */
+  deductions: { day: string; points: number; what: string }[];
   /** Lost deals closed out with too few dials. */
   flags: { deal: string; dials: number }[];
   /** What kept the latest judged day from paying, if anything. */

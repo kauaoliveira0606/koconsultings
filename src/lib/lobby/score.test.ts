@@ -9,10 +9,12 @@ const opp = (o: Partial<Opp> & { id: string }): Opp => ({
 const call = (id: string, contactId: string, at: string, seconds = 0, userId = "u1"): Call => ({ id, contactId, at, seconds, userId, outbound: true });
 const note = (id: string, date = "2026-12-02", cash = 0, who = "Ewan", createdTime = `${date}T17:00:00.000Z`) => ({ rep: who, leadName: id, leadEmail: `${id}@x.com`, cash, date, createdTime });
 const base = (patch: Partial<Inputs>): Inputs => ({
-  now: new Date("2026-12-05T18:00:00Z"), cycle: { start: "2026-12-01", end: "2026-12-31" }, settings: DEFAULT_SETTINGS,
+  now: new Date("2026-12-05T18:00:00Z"), cycle: { start: "2026-12-01", end: "2026-12-31" }, settings: quiet,
   users: [{ id: "u1", name: "Evan Smith" }, { id: "u2", name: "James Smith" }],
   opps: [], calls: [], eods: [], htNotes: [], lowNotes: [], followUps: [], claims: [], verdicts: {}, ...patch,
 });
+// Earning rules are tested with deductions switched off; deductions have their own tests.
+const quiet = { ...DEFAULT_SETTINGS, points: { ...DEFAULT_SETTINGS.points, missedEod: 0, missedNote: 0, crmNotUpdated: 0 } };
 const rep = (i: Inputs, id = "u1") => computeBoard(i).board.reps.find((r) => r.id === id)!;
 
 describe("ranked lobby scoring", () => {
@@ -87,8 +89,33 @@ describe("ranked lobby scoring", () => {
       eods: [{ name: "Ewan", date: "2026-12-02", createdTime: "2026-12-03T02:00:00Z" }],
     });
     expect(complianceCases(i)[0].missing).toEqual(["1 connected lead(s) with no disposition"]);
-    expect(onTime("2026-12-03T10:59:00Z", "2026-12-02")).toBe(true);
-    expect(onTime("2026-12-03T11:01:00Z", "2026-12-02")).toBe(false);
+    expect(onTime("2026-12-03T07:59:00Z", "2026-12-02")).toBe(true);
+    expect(onTime("2026-12-03T08:01:00Z", "2026-12-02")).toBe(false);
+  });
+  describe("deductions", () => {
+    const strict = (patch: Partial<Inputs>) => base({ settings: DEFAULT_SETTINGS, ...patch });
+    const eod = (closes = 0, createdTime = "2026-12-03T02:00:00Z") => ({ name: "Ewan", date: "2026-12-02", createdTime, affiliate: { closes, cash: 0, booked: 0, showed: 0 } });
+    const won = opp({ id: "a", status: "won", stageId: STAGES.lowClosed, statusChangedAt: "2026-12-02T18:00:00.000Z" });
+    const lost = (i: Inputs) => (rep(i)?.deductions ?? []).map((d) => d.what.split(":")[0]);
+    it("takes nothing when forms are in by 3 AM and GHL is updated", () => {
+      expect(lost(strict({ opps: [won], eods: [eod(1)], lowNotes: [note("a")] }))).toEqual([]);
+    });
+    it("deducts a late EOD and a late note", () => {
+      const late = "2026-12-03T09:00:00Z";
+      expect(lost(strict({ opps: [won], eods: [eod(1, late)], lowNotes: [note("a", "2026-12-02", 0, "Ewan", late)] }))).toEqual(["No EOD by 3 AM ET", "Post-call note filed late"]);
+    });
+    it("deducts each missing note once", () => {
+      expect(lost(strict({ opps: [won], eods: [eod(2)] }))).toEqual(["Missing post-call note", "Missing post-call note"]);
+    });
+    it("deducts a closed lead GHL doesn't show as won, only after the deadline", () => {
+      const open = opp({ id: "a", stageId: STAGES.lowClosed });
+      const i = strict({ opps: [open], eods: [eod(1)], lowNotes: [note("a")] });
+      expect(lost(i)).toEqual(["Closed but not marked won in GoHighLevel"]);
+      expect(lost({ ...i, now: new Date("2026-12-03T07:00:00Z") })).toEqual([]);
+    });
+    it("owes nothing on a day off", () => {
+      expect(computeBoard(strict({})).board.reps).toHaveLength(0);
+    });
   });
   it("resets on the 1st unless a custom cycle covers the day", () => {
     expect(cycleFor("2027-01-01", DEFAULT_SETTINGS)).toEqual({ start: "2027-01-01", end: "2027-01-31" });

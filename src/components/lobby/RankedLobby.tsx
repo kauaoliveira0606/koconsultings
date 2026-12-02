@@ -6,6 +6,7 @@ import s from "./lobby.module.css";
 
 const money = (n: number) => `$${Math.round(n).toLocaleString("en-US")}`;
 const num = (n: number) => n.toLocaleString("en-US");
+const signed = (n: number) => `${n < 0 ? "" : "+"}${num(n)}`;
 const short = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
 const FRAME = ["gold", "silver", "bronze"] as const;
 
@@ -46,7 +47,7 @@ function Orbit({ rep }: { rep: RepRow }) {
   const radii = [48, 76, 104, 132];
   const tier = TIERS[rep.tier];
   const next = TIERS[rep.tier + 1];
-  const progress = next ? (rep.points - tier.min) / (next.min - tier.min) : 1;
+  const progress = next ? Math.max(0, (rep.points - tier.min) / (next.min - tier.min)) : 1;
   const angle = ((-90 + Math.min(1, progress) * 340) * Math.PI) / 180;
   const r = radii[rep.tier];
   return (
@@ -193,6 +194,11 @@ export function RankedLobby({
                 {r.tier === TIERS.length - 1 && <span className={s.badge} style={{ color: "#fde047" }}>⭐ A-PLAYER · first pick of fresh leads</span>}
                 {r.streak > 0 && <span className={s.badge} style={{ color: "#fb923c" }}>🔥 {r.streak} day EOD streak</span>}
               </div>
+              {(r.deductions?.length ?? 0) > 0 && (
+                <div className={s.flagText} title={r.deductions.map((d) => `${short(d.day)} -${d.points}: ${d.what}`).join("\n")}>
+                  ➖ {num(r.deductions.reduce((sum, d) => sum + d.points, 0))} pts deducted
+                </div>
+              )}
               {r.flags.length > 0 && (
                 <div className={s.flagText} title={r.flags.map((f) => `${f.deal}: ${f.dials} dial(s)`).join("\n")}>
                   🚩 {r.flags.length} lost under {MIN_DIALS_BEFORE_LOST} dials
@@ -225,13 +231,21 @@ export function RankedLobby({
             <table className={s.table}>
               <tbody>
                 {days.length === 0 && <tr><td>No points yet.</td></tr>}
-                {[...days].reverse().map((d) => <tr key={d}><td>{short(d)}</td><td>{num(rep.dailyDials?.[d] ?? 0)} dials</td><td>+{num(rep.daily[d] ?? 0)} pts</td></tr>)}
+                {[...days].reverse().map((d) => <tr key={d}><td>{short(d)}</td><td>{num(rep.dailyDials?.[d] ?? 0)} dials</td><td>{signed(rep.daily[d] ?? 0)} pts</td></tr>)}
               </tbody>
             </table>
             <div className={s.label} style={{ marginTop: 14 }}>Where the points came from</div>
             <table className={s.table}>
               <tbody>{Object.entries(rep.breakdown).sort((a, b) => b[1] - a[1]).map(([k, v]) => <tr key={k}><td>{k}</td><td>{num(v)}</td></tr>)}</tbody>
             </table>
+            {(rep.deductions?.length ?? 0) > 0 && (
+              <>
+                <div className={s.label} style={{ marginTop: 14 }}>Deductions · fix these</div>
+                <div style={{ maxHeight: 220, overflowY: "auto" }}>
+                  {rep.deductions.map((d, i) => <div key={i} className={s.flagText}>{short(d.day)} · -{d.points} · {d.what}</div>)}
+                </div>
+              </>
+            )}
             {rep.lastVerdict && (
               <div className={s.sub} style={{ marginTop: 10 }}>
                 {rep.lastVerdict.verdict.ok ? `✅ ${short(rep.lastVerdict.day)}: EOD and CRM clean` : `❌ ${short(rep.lastVerdict.day)} did not pay: ${rep.lastVerdict.verdict.missing.join(", ")}`}
@@ -290,6 +304,12 @@ export function RankedLobby({
             <div className={s.label}>How to earn points</div>
             <div className={s.earn}>
               {ways.map(([pts, what, color]) => <div key={what} className={s.way} style={{ ["--c" as string]: color }}><b>{pts}</b><div>{what}</div></div>)}
+            </div>
+            <div className={s.label} style={{ marginTop: 16 }}>How to lose points · everything is due by 3 AM Eastern</div>
+            <div className={s.earn}>
+              {([[p.missedEod, "Missed or late EOD"], [p.missedNote, "Each missed or late post-call note"], [p.crmNotUpdated, "Each closed lead not marked won in GoHighLevel"]] as const).map(([pts, what]) => (
+                <div key={what} className={s.way} style={{ ["--c" as string]: "#ef4444" }}><b>-{pts}</b><div>{what}</div></div>
+              ))}
             </div>
             <div className={s.sub} style={{ marginTop: 10 }}>🚩 Closing out a lead as lost with under {MIN_DIALS_BEFORE_LOST} dials puts a red flag on your row.</div>
           </div>

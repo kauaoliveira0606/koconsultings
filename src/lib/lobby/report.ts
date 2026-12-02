@@ -4,6 +4,7 @@ import { addDays } from "./score";
 
 const money = (n: number) => `$${Math.round(n).toLocaleString("en-US")}`;
 const num = (n: number) => n.toLocaleString("en-US");
+const signed = (n: number) => `${n < 0 ? "" : "+"}${num(n)}`;
 const short = (day: string) => new Date(`${day}T12:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
 const MEDALS = ["🥇", "🥈", "🥉"];
 
@@ -31,7 +32,17 @@ export function morningReport(board: Board, link: string): string {
   for (const r of [...board.reps].sort((a, b) => (b.daily[day] ?? 0) - (a.daily[day] ?? 0))) {
     const last7 = [6, 5, 4, 3, 2, 1, 0].map((n) => addDays(day, -n)).filter((d) => d >= board.cycle.start);
     const v = r.lastVerdict?.day === day ? r.lastVerdict.verdict : null;
-    out.push(`**${r.name}**: +${num(r.daily[day] ?? 0)} pts · ${num(r.dailyDials[day] ?? 0)} dials (150 = +${board.points.dials150}, 300 = +${board.points.dials300}) · trend ${last7.map((d) => num(r.daily[d] ?? 0)).join(" → ")}`);
+    out.push(`**${r.name}**: ${signed(r.daily[day] ?? 0)} pts · ${num(r.dailyDials[day] ?? 0)} dials (150 = +${board.points.dials150}, 300 = +${board.points.dials300}) · trend ${last7.map((d) => num(r.daily[d] ?? 0)).join(" → ")}`);
+    const lost = r.deductions.filter((d) => d.day === day);
+    if (lost.length) {
+      const count = (start: string) => lost.filter((d) => d.what.startsWith(start)).length;
+      const parts = [
+        count("No EOD") ? "no EOD by 3 AM" : "",
+        count("Missing") + count("Post-call") ? `${count("Missing") + count("Post-call")} missed or late post-call note(s)` : "",
+        count("Closed") ? `${count("Closed")} closed lead(s) not marked won in GHL` : "",
+      ].filter(Boolean);
+      out.push(`   ➖ -${num(lost.reduce((sum, d) => sum + d.points, 0))} pts: ${parts.join(", ")}`);
+    }
     if (v) out.push(v.ok ? "   ✅ EOD + CRM clean" : `   ❌ No EOD/CRM points: ${v.missing.join(", ")}`);
   }
   out.push("", "__**Week by week (7-day blocks)**__");

@@ -306,7 +306,7 @@ export function computeBoard(input: Inputs): { board: Board; log: LogLine[] } {
       r = {
         id, name: userName.get(id) ?? "Unknown rep", rank: 0, points: 0, tier: 0, dials: 0, connections: 0, speedWins: 0,
         booked: 0, showed: 0, lowCloses: 0, highCloses: 0, cash: 0, reopens: 0, compliantDays: 0, streak: 0,
-        flags: [], lastVerdict: null, breakdown: {}, daily: {}, dailyDials: {},
+        flags: [], deductions: [], lastVerdict: null, breakdown: {}, daily: {}, dailyDials: {},
       };
       reps.set(id, r);
     }
@@ -461,6 +461,46 @@ export function computeBoard(input: Inputs): { board: Board; log: LogLine[] } {
     paid.add(o.id);
     award(c.repId, et(when).day, "Reopen spiff", p.reopen, `Revived: ${o.name}`, "reopens");
   }
+
+  // Deductions, once a day's 3 AM deadline has passed.
+  const deduct = (repId: string, day: string, points: number, what: string) => {
+    if (!points) return;
+    award(repId, day, "Deductions", -points, what);
+    rep(repId).deductions.push({ day, points, what });
+  };
+  const eodDays = affiliateDays(eods, resolve);
+  for (let day = cycle.start; day <= cycle.end && day < today; day = addDays(day, 1)) {
+    if (!judgeable(day, now)) continue;
+    for (const u of users) {
+      const notes = input.lowNotes.filter((n) => n.date === day && resolve(n.rep) === u.id);
+      const htFiled = htNotes.filter((n) => n.date === day && resolve(n.setter) === u.id);
+      // A day off (no dials, no forms) owes nothing.
+      const worked = notes.length > 0 || sorted.some((c) => c.outbound && c.userId === u.id && et(c.at).day === day);
+      const eodOnTime = eods.some((e) => e.date === day && resolve(e.name) === u.id && onTime(e.createdTime, day));
+      if (worked && !eodOnTime) deduct(u.id, day, p.missedEod, "No EOD by 3 AM ET");
+      for (const n of [...notes, ...htFiled]) {
+        if (!onTime(n.createdTime, day)) deduct(u.id, day, p.missedNote, `Post-call note filed late: ${n.leadName || n.leadEmail}`);
+      }
+      // Missing notes: whichever shows more, closes typed on the EOD or deals marked won in GHL.
+      const unnoted = opps.filter(
+        (o) => o.assignedTo === u.id && o.status === "won" && o.stageId === STAGES.lowClosed && et(o.statusChangedAt).day === day &&
+          !input.lowNotes.some((n) => norm(n.leadEmail) === norm(o.email))
+      );
+      const short = Math.max(0, (eodDays.get(`${u.id}|${day}`)?.closes ?? 0) - notes.length);
+      for (let i = 0; i < Math.max(short, unnoted.length); i++) {
+        deduct(u.id, day, p.missedNote, `Missing post-call note${unnoted[i] ? `: ${unnoted[i].name}` : ""}`);
+      }
+    }
+  }
+  // Closed on a post-call note but the GHL deal was never marked won. Clears as soon as it is fixed.
+  for (const w of wins) {
+    if (!w.repId || w.kind === "cash" || !w.email || !judgeable(w.day, now)) continue;
+    const updated = opps.some(
+      (o) => norm(o.email) === w.email && o.status === "won" && (o.stageId === STAGES.highClosed || (w.kind === "low" && o.stageId === STAGES.lowClosed))
+    );
+    if (!updated) deduct(w.repId, w.day, p.crmNotUpdated, `Closed but not marked won in GoHighLevel: ${w.lead}`);
+  }
+  for (const r of reps.values()) r.deductions.sort((a, b) => b.day.localeCompare(a.day));
 
   // Daily compliance.
   for (const [key, verdict] of Object.entries(verdicts)) {
