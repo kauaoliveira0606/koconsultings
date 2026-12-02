@@ -12,7 +12,11 @@ const LOBBY_DARK = {
   "--panel-border": "rgba(255,255,255,.09)",
   "--accent": "#22d3ee",
   "--btn-active-bg": "#22d3ee",
-  "--btn-active-fg": "#04303b",
+  "--btn-active-fg": "#000000",
+  // No gray text (user rule): secondary text is bright white too.
+  "--text-strong": "#ffffff",
+  "--text": "#ffffff",
+  "--text-muted": "#ffffff",
 } as CSSProperties;
 
 export function AaronShell({ children }: { children: ReactNode }) {
@@ -21,6 +25,7 @@ export function AaronShell({ children }: { children: ReactNode }) {
     <div
       data-theme={dark ? "deepspace" : "cream"}
       data-palette={dark ? undefined : "blue"}
+      data-lobby={dark ? "" : undefined}
       style={{ ...(dark ? LOBBY_DARK : null), background: "var(--app-bg)" }}
       className="flex min-h-screen flex-col text-[var(--text)] lg:flex-row"
     >

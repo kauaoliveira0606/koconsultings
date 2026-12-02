@@ -42,6 +42,11 @@ export function MiamiReward({ quarter, text, compact }: { quarter: NonNullable<B
               <div className={s.pts}>{r ? `${r.points.toLocaleString("en-US")} pts this quarter` : "Claim it"}</div>
             </div>
           ))}
+          <div className={s.pass}>
+            <div className={s.passTop}><span>BOARDING PASS</span><span>SEAT {QUARTER_WINNERS + 1}</span></div>
+            <div className={s.who}>TBD</div>
+            <div className={s.pts}>To be disclosed</div>
+          </div>
         </div>
         {chasing.length > 0 && (
           <div className={s.chasing}>Chasing a seat: {chasing.map((r) => `${r.name} (${r.points.toLocaleString("en-US")})`).join(" · ")}</div>

@@ -639,3 +639,13 @@ body {
 .animate-ticker {
   animation: ticker-scroll 28s linear infinite;
 }
+
+/* Aaron's Sales Team tab: no gray text anywhere, including faded menu labels and status pills. */
+[data-lobby] [class*="opacity-60"],
+[data-lobby] [class*="opacity-70"] {
+  opacity: 1;
+}
+[data-lobby] .text-xs {
+  font-size: 0.85rem;
+  line-height: 1.35rem;
+}

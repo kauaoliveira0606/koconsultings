@@ -48,7 +48,7 @@ export const POINT_LABELS: Record<keyof Points, string> = {
 
 export const TIERS = [
   { name: "Bronze", min: 0, color: "#c2793a", emblem: "🥉" },
-  { name: "Silver", min: 500, color: "#c7d2e0", emblem: "🥈" },
+  { name: "Silver", min: 500, color: "#eef6ff", emblem: "🥈" },
   { name: "Gold", min: 1500, color: "#eab308", emblem: "🥇" },
   { name: "Platinum", min: 3000, color: "#38bdf8", emblem: "💎" },
 ] as const;
@@ -110,7 +110,7 @@ export const DEFAULT_SETTINGS: Settings = {
   cycleEnd: "",
   spiffText: "",
   spiffMetric: "",
-  rewardText: "Top 3 point-earners from December 1 to the end of February win an all-expenses-paid trip to Miami.",
+  rewardText: "The top point-earner from December 1 to the end of February wins an all-expenses-paid trip to Miami.",
   aliases: { Ewan: "Evan Smith" },
   names: { "Evan Smith": "Ewan", "James Smith": "James" },
   requireNotes: true,
@@ -118,7 +118,8 @@ export const DEFAULT_SETTINGS: Settings = {
 
 export type Verdict = { ok: boolean; eodOnTime: boolean; missing: string[] };
 
-export const QUARTER_WINNERS = 3;
+/** One rep wins the trip for sure (user, 2026-12-02); a second seat is still to be disclosed. */
+export const QUARTER_WINNERS = 1;
 export const QUARTER_PRIZE = "All-expenses-paid Miami trip";
 
 /** Reward quarters run three months from December 1, 2026: Dec-Feb, Mar-May, Jun-Aug, Sep-Nov. */

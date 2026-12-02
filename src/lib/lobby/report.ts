@@ -66,7 +66,7 @@ export function morningReport(board: Board, link: string): string {
   if (q) {
     const days = Math.max(0, Math.round((Date.parse(q.end) - Date.parse(board.today)) / 86400000) + 1);
     out.push("", `🌴 __**Quarter ${q.number} reward: ${QUARTER_PRIZE}**__ (${short(q.start)} to ${short(q.end)})`);
-    out.push(days ? `✈️ ${days} day${days === 1 ? "" : "s"} left · top ${QUARTER_WINNERS} fly` : "✈️ Quarter over. Here is who flies.");
+    out.push(days ? `✈️ ${days} day${days === 1 ? "" : "s"} left · the top rep flies · 2nd seat TBD` : "✈️ Quarter over. Here is who flies.");
     q.standings.slice(0, 5).forEach((r, i) => out.push(`${i < QUARTER_WINNERS ? "🎟️" : "▫️"} ${i + 1}. ${r.name}: ${num(r.points)} pts`));
   }
   out.push("", `📺 Live board: ${link}`);
