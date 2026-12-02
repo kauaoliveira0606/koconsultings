@@ -51,7 +51,7 @@ function Orbit({ rep }: { rep: RepRow }) {
   const r = radii[rep.tier];
   return (
     <div style={{ textAlign: "center" }}>
-      <svg width="100%" viewBox="0 0 290 290" style={{ maxWidth: 290 }} role="img" aria-label={`${rep.name} is ${tier.name}`}>
+      <svg width="100%" viewBox="0 0 290 290" style={{ maxWidth: 290, display: "block", margin: "0 auto" }} role="img" aria-label={`${rep.name} is ${tier.name}`}>
         {TIERS.map((t, i) => (
           <circle key={t.name} cx="145" cy="145" r={radii[i]} fill="none" stroke={t.color} strokeWidth={i <= rep.tier ? 2.5 : 1.5}
             opacity={i <= rep.tier ? 0.9 : 0.18} strokeDasharray={i <= rep.tier ? undefined : "4,5"} />
@@ -270,13 +270,13 @@ export function RankedLobby({
               <div className={s.sub}>No cold deals right now.</div>
             ) : (
               <div className={s.scroll} style={{ maxHeight: 420, overflowY: "auto" }}>
-                <table className={s.table}>
+                <table className={`${s.table} ${s.cold}`}>
                   <thead><tr><th>Deal</th><th>Where</th><th>Was with</th><th>Dials</th><th>Quiet for</th><th /></tr></thead>
                   <tbody>
                     {board.cold.map((c) => (
                       <tr key={c.id}>
-                        <td>{c.name}</td><td>{c.stage}</td><td>{c.owner}</td><td>{c.dials}</td>
-                        <td>{c.lastDialDays === null ? "never dialed" : `${c.lastDialDays}d`}</td>
+                        <td>{c.name}</td><td data-label="Where">{c.stage}</td><td data-label="Was with">{c.owner}</td><td data-label="Dials">{c.dials}</td>
+                        <td data-label="Quiet for">{c.lastDialDays === null ? "never dialed" : `${c.lastDialDays}d`}</td>
                         <td>{c.claim ? <span className={s.sub}>{c.claim.rep} · until {short(c.claim.expires.slice(0, 10))}</span> : onClaim && <button type="button" className={s.btn} disabled={busy === c.id} onClick={() => claim(c.id)}>Claim</button>}</td>
                       </tr>
                     ))}
