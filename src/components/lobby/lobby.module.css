@@ -53,4 +53,3 @@
 @keyframes fall{to{transform:translateY(110vh) rotate(760deg)}}
 @media(max-width:900px){.two{grid-template-columns:minmax(0,1fr)}.row{grid-template-columns:2em minmax(0,1fr) auto;padding:12px}.row .stat{text-align:left}.statGroup{grid-column:1/-1;display:grid;grid-template-columns:repeat(3,1fr);gap:8px}}
 @media(min-width:901px){.statGroup{display:contents}}
-@media(max-width:700px){.cold thead{display:none}.cold,.cold tbody,.cold tr,.cold td{display:block;width:100%}.cold tr{border-bottom:1px solid var(--line);padding:10px 0}.table.cold td{border:0;padding:2px 0;text-align:left;white-space:normal}.cold td:first-child{font-weight:800}.cold td[data-label]::before{content:attr(data-label) ": ";color:var(--dim)}}

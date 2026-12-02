@@ -16,7 +16,6 @@ export const DEFAULT_POINTS = {
   speedToLead: 25,
   /** EOD + post-call notes on time and the CRM clean, per day. */
   compliance: 10,
-  reopen: 15,
   /** Closing a lead that was dialed, went quiet for 7+ days, then got dialed again. */
   revivedClose: 200,
   /** Deductions, entered as positive numbers and taken off. */
@@ -39,7 +38,6 @@ export const POINT_LABELS: Record<keyof Points, string> = {
   connected: "Connected conversation (60s+)",
   speedToLead: "First dial inside 5 minutes",
   compliance: "EOD + notes + CRM clean (per day)",
-  reopen: "Reopen spiff (revived a cold deal)",
   revivedClose: "Revived Lead Close (7+ days)",
   missedEod: "DEDUCT: missed or late EOD",
   missedNote: "DEDUCT: each missed or late post-call note",
@@ -65,13 +63,10 @@ export const SPEED_MINUTES = 5;
 export const CONNECTED_SECONDS = 60;
 /** A lost deal with fewer dials than this gets a red flag. */
 export const MIN_DIALS_BEFORE_LOST = 3;
-/** An open follow-up deal nobody has dialed for this many days is cold. */
+/** Days without a dial before a lead counts as gone quiet. */
 export const COLD_DAYS = 7;
 /** How far before the cycle calls are read. */
 export const CALL_LOOKBACK_DAYS = 45;
-/** A claim nobody converts goes back to the pool. */
-export const CLAIM_DAYS = 7;
-export const MAX_ACTIVE_CLAIMS = 5;
 /** EODs and post-call notes for a day are on time until this hour (ET) the next morning. */
 export const DEADLINE_HOUR = 3;
 /** Filing a missed EOD or post-call note afterwards gives back this share of what it cost. */
@@ -162,7 +157,6 @@ export type RepRow = {
   lowCloses: number;
   highCloses: number;
   cash: number;
-  reopens: number;
   compliantDays: number;
   streak: number;
   /** Points taken off, newest first. */
@@ -178,24 +172,12 @@ export type RepRow = {
   daily: Record<string, number>;
 };
 
-export type ColdDeal = {
-  id: string;
-  name: string;
-  stage: string;
-  owner: string;
-  ownerId: string;
-  dials: number;
-  lastDialDays: number | null;
-  claim: { repId: string; rep: string; expires: string } | null;
-};
-
 export type Board = {
   updatedAt: string;
   cycle: { start: string; end: string };
   today: string;
   reps: RepRow[];
   unattributed: { name: string; cash: number; stage: string }[];
-  cold: ColdDeal[];
   weeks: { label: string; start: string; end: string; points: Record<string, number> }[];
   spiff: { text: string; metric: string; leaderId: string | null; value: number } | null;
   rewardText: string;

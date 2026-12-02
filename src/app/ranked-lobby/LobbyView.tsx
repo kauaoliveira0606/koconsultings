@@ -28,16 +28,10 @@ export function LobbyView({ k, tv }: { k: string; tv: boolean }) {
     };
   }, [load]);
 
-  async function claim(opportunityId: string, repId: string) {
-    const d = await (await fetch(url, { method: "POST", body: JSON.stringify({ opportunityId, repId }) })).json();
-    if (d.board) setBoard(d.board);
-    return (d.error as string | undefined) ?? null;
-  }
-
   if (!board) return <div className={`${s.root} ${s.full}`}>{message}</div>;
   return (
     <div onDoubleClick={tv ? () => document.documentElement.requestFullscreen?.() : undefined}>
-      <RankedLobby board={board} variant={tv ? "tv" : "page"} onClaim={tv ? undefined : claim} />
+      <RankedLobby board={board} variant={tv ? "tv" : "page"} />
     </div>
   );
 }

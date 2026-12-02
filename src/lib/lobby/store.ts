@@ -2,9 +2,9 @@
 import { airtableListFresh } from "@/lib/airtable/client";
 import { AARON_BASE_ID } from "@/lib/airtable/tables-aaron";
 import { DEFAULT_POINTS, DEFAULT_SETTINGS, type Board, type MonthTotals, type Settings, type Verdict } from "./rules";
-import type { Claim, LogLine } from "./score";
+import type { LogLine } from "./score";
 
-export const LOBBY_TABLES = { settings: "Lobby Settings", snapshots: "Lobby Snapshots", claims: "Lobby Claims" };
+export const LOBBY_TABLES = { settings: "Lobby Settings", snapshots: "Lobby Snapshots" };
 
 async function write(table: string, method: "POST" | "PATCH", body: unknown) {
   const res = await fetch(`https://api.airtable.com/v0/${AARON_BASE_ID}/${encodeURIComponent(table)}`, {
@@ -60,18 +60,3 @@ export async function latestSnapshot(): Promise<{ board: Board; log: LogLine[] }
   const board = parse<Board | null>(f?.Board, null);
   return board ? { board, log: parse<LogLine[]>(f?.Log, []) } : null;
 }
-
-export async function getClaims(): Promise<Claim[]> {
-  const rows = await read(LOBBY_TABLES.claims);
-  return rows.map((r) => ({
-    opportunityId: r.fields["Opportunity ID"],
-    repId: r.fields["Rep ID"],
-    at: r.fields["Claimed At"],
-    ownerId: r.fields["Original Owner ID"] ?? "",
-  }));
-}
-export const addClaim = (c: Claim & { deal: string; rep: string }) =>
-  write(LOBBY_TABLES.claims, "POST", {
-    records: [{ fields: { Deal: c.deal, Rep: c.rep, "Opportunity ID": c.opportunityId, "Rep ID": c.repId, "Claimed At": c.at, "Original Owner ID": c.ownerId } }],
-    typecast: true,
-  });

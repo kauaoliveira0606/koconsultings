@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { CLAIM_DAYS, CONNECTED_SECONDS, LATE_REFUND, MIN_DIALS_BEFORE_LOST, TIERS, type Board, type RepRow } from "@/lib/lobby/rules";
+import { CONNECTED_SECONDS, LATE_REFUND, MIN_DIALS_BEFORE_LOST, TIERS, type Board, type RepRow } from "@/lib/lobby/rules";
 import { MiamiReward } from "./MiamiReward";
 import s from "./lobby.module.css";
 
@@ -95,16 +95,11 @@ function useTierUps(board: Board | null) {
 export function RankedLobby({
   board,
   variant,
-  onClaim,
 }: {
   board: Board;
   variant: "page" | "tv" | "panel";
-  onClaim?: (opportunityId: string, repId: string) => Promise<string | null>;
 }) {
   const [picked, setPicked] = useState<string | null>(null);
-  const [claimer, setClaimer] = useState("");
-  const [note, setNote] = useState("");
-  const [busy, setBusy] = useState("");
   const burst = useTierUps(board);
   const tv = variant === "tv";
   const rep = board.reps.find((r) => r.id === picked) ?? board.reps[0];
@@ -120,7 +115,6 @@ export function RankedLobby({
     [`+${p.showed}`, "A call you booked shows", "#22c55e"],
     [`+${p.speedToLead}`, "First dial within 5 minutes of the lead hitting the CRM", "#22d3ee"],
     [`+${p.booked}`, "High ticket call booked", "#22c55e"],
-    [`+${p.reopen}`, "Reopen spiff: revive a cold deal", "#38bdf8"],
     [`+${p.lowTicketClose}`, "Low ticket close", "#eab308"],
     [`+${p.connected}`, `Connected conversation (${CONNECTED_SECONDS}s+)`, "#f59e0b"],
     [`+${p.dials150}`, "150 dials in a day", "#f59e0b"],
@@ -128,14 +122,6 @@ export function RankedLobby({
   ];
   // Smallest reward first (user, 2026-12-02). The badge text starts with its point value.
   ways.sort((a, b) => parseInt(a[0].slice(1), 10) - parseInt(b[0].slice(1), 10));
-
-  async function claim(id: string) {
-    if (!onClaim) return;
-    if (!claimer) return setNote("Pick your name first.");
-    setBusy(id);
-    setNote((await onClaim(id, claimer)) ?? `Claimed. Dial it and get it booked or closed within ${CLAIM_DAYS} days.`);
-    setBusy("");
-  }
 
   return (
     <div className={`${s.root} ${variant === "panel" ? s.flat : s.full} ${tv ? s.tv : ""}`}>
@@ -275,34 +261,6 @@ export function RankedLobby({
 
       {!tv && (
         <>
-          <div className={s.card}>
-            <div className={s.label}>🧊 Cold deals · claim one, revive it, get +{p.reopen}, and +{p.revivedClose} if it closes after 7+ days quiet</div>
-            {onClaim && (
-              <select className={s.input} style={{ maxWidth: 260, marginBottom: 10 }} value={claimer} onChange={(e) => setClaimer(e.target.value)} aria-label="Your name">
-                <option value="">I am...</option>
-                {board.reps.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
-              </select>
-            )}
-            {note && <div className={s.sub} style={{ marginBottom: 8 }}>{note}</div>}
-            {board.cold.length === 0 ? (
-              <div className={s.sub}>No cold deals right now.</div>
-            ) : (
-              <div className={s.scroll} style={{ maxHeight: 420, overflowY: "auto" }}>
-                <table className={`${s.table} ${s.cold}`}>
-                  <thead><tr><th>Deal</th><th>Where</th><th>Was with</th><th>Dials</th><th>Quiet for</th><th /></tr></thead>
-                  <tbody>
-                    {board.cold.map((c) => (
-                      <tr key={c.id}>
-                        <td>{c.name}</td><td data-label="Where">{c.stage}</td><td data-label="Was with">{c.owner}</td><td data-label="Dials">{c.dials}</td>
-                        <td data-label="Quiet for">{c.lastDialDays === null ? "never dialed" : `${c.lastDialDays}d`}</td>
-                        <td>{c.claim ? <span className={s.sub}>{c.claim.rep} · until {short(c.claim.expires.slice(0, 10))}</span> : onClaim && <button type="button" className={s.btn} disabled={busy === c.id} onClick={() => claim(c.id)}>Claim</button>}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </div>
           <div className={s.card}>
             <div className={s.label}>How to earn points</div>
             <div className={s.earn}>

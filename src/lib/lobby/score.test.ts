@@ -11,7 +11,7 @@ const note = (id: string, date = "2026-12-02", cash = 0, who = "Ewan", createdTi
 const base = (patch: Partial<Inputs>): Inputs => ({
   now: new Date("2026-12-05T18:00:00Z"), cycle: { start: "2026-12-01", end: "2026-12-31" }, settings: quiet,
   users: [{ id: "u1", name: "Evan Smith" }, { id: "u2", name: "James Smith" }],
-  opps: [], calls: [], eods: [], htNotes: [], lowNotes: [], followUps: [], claims: [], verdicts: {}, ...patch,
+  opps: [], calls: [], eods: [], htNotes: [], lowNotes: [], followUps: [], verdicts: {}, ...patch,
 });
 // Earning rules are tested with deductions switched off; deductions have their own tests.
 const quiet = { ...DEFAULT_SETTINGS, points: { ...DEFAULT_SETTINGS.points, missedEod: 0, missedNote: 0, crmNotUpdated: 0 } };
@@ -62,16 +62,6 @@ describe("ranked lobby scoring", () => {
     const r = rep(base({ opps: [opp({ id: "a", status: "lost", lostReasonId: "x", statusChangedAt: "2026-12-02T17:00:00.000Z" })], calls: [call("1", "c-a", "2026-12-02T16:00:00.000Z")] }));
     expect(r.flags).toEqual([{ deal: "a", dials: 1 }]);
     expect(r.points).toBe(0);
-  });
-  it("pays the reopen spiff only to another rep who dials and revives", () => {
-    const i = base({
-      opps: [opp({ id: "a" })],
-      lowNotes: [note("a", "2026-12-04")],
-      calls: [call("1", "c-a", "2026-12-04T16:00:00.000Z", 0, "u2")],
-      claims: [{ opportunityId: "a", repId: "u2", ownerId: "u1", at: "2026-12-03T10:00:00.000Z" }],
-    });
-    expect(rep(i, "u2").reopens).toBe(1);
-    expect(rep({ ...i, calls: [] }, "u1").reopens).toBe(0);
   });
   it("pays a revived lead close to the rep who brought it back", () => {
     const lead = opp({ id: "a", createdAt: "2026-11-20T15:00:00.000Z" });

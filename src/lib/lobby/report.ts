@@ -59,8 +59,6 @@ export function morningReport(board: Board, link: string): string {
     const leader = board.reps.find((r) => r.id === board.spiff!.leaderId);
     out.push(`🎯 **Weekly spiff:** ${board.spiff.text}${leader ? ` · leading: ${leader.name}` : ""}`);
   }
-  const unclaimed = board.cold.filter((c) => !c.claim).length;
-  if (unclaimed) out.push(`🧊 ${unclaimed} cold deal${unclaimed === 1 ? "" : "s"} up for grabs · revive one for +${board.points.reopen} pts · Revived Lead Close (7+ days) +${board.points.revivedClose}`);
   if (board.unattributed.length) out.push(`⚠️ ${board.unattributed.length} Airtable close(s) or payment(s) not matched to a rep, so nobody is getting the points. Admin: fix the rep name.`);
   const q = board.quarter;
   if (q) {

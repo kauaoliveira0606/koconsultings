@@ -1,10 +1,8 @@
 /**
- * Ranked Lobby on the Sales Team tab. The tab is public, so anyone gets the board and can claim
- * a cold deal; settings, the scoring log, refresh and saving need the admin login.
+ * Ranked Lobby on the Sales Team tab. The tab is public, so anyone gets the board; settings, the scoring log, refresh and saving need the admin login.
  */
 import type { NextRequest } from "next/server";
 import { ADMIN_COOKIE, SERVICE_TOKEN, roleFromCookies } from "@/lib/admin-gate";
-import { claimDeal } from "@/lib/lobby/claim";
 import { lobbyLink, morningReport } from "@/lib/lobby/report";
 import { DEFAULT_POINTS, SPIFF_METRICS, type Settings } from "@/lib/lobby/rules";
 import { runLobby } from "@/lib/lobby/run";
@@ -62,7 +60,6 @@ function clean(input: Partial<Settings>, current: Settings): Settings {
 export async function POST(request: NextRequest) {
   const body = await request.json().catch(() => ({}));
   try {
-    if (body.action === "claim") return await claimDeal(body);
     if (!(await isAdmin(request))) return Response.json({ error: "Admin login required" }, { status: 403 });
     if (body.action === "save") await saveSettings(clean(body.settings ?? {}, await getSettings()));
     else if (body.action !== "refresh") return Response.json({ error: "Unknown action" }, { status: 400 });

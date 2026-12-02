@@ -1,5 +1,4 @@
 /** The team's link to the Ranked Lobby (no dashboard login): needs the key in the link. */
-import { claimDeal } from "@/lib/lobby/claim";
 import { latestSnapshot } from "@/lib/lobby/store";
 
 export const dynamic = "force-dynamic";
@@ -14,9 +13,4 @@ export async function GET(request: Request) {
   if (!allowed(request)) return denied();
   const snapshot = await latestSnapshot();
   return Response.json({ board: snapshot?.board ?? null });
-}
-
-export async function POST(request: Request) {
-  if (!allowed(request)) return denied();
-  return claimDeal(await request.json().catch(() => ({})));
 }

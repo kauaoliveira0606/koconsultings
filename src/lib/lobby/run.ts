@@ -5,7 +5,7 @@ import { parseDateOnly, parseNumericText } from "@/lib/airtable/parse";
 import { contactNoteDates, lobbyCalls, lobbyOpps, lobbyUsers } from "./ghl";
 import { CALL_LOOKBACK_DAYS, quarterFor, quarterStandings, type MonthTotals } from "./rules";
 import { addDays, complianceCases, computeBoard, cycleFor, et, judge, type Inputs } from "./score";
-import { getClaims, getMonths, getSettings, getVerdicts, saveMonths, saveSnapshot, saveVerdicts } from "./store";
+import { getMonths, getSettings, getVerdicts, saveMonths, saveSnapshot, saveVerdicts } from "./store";
 
 const TABLES = { affiliateEod: "tblMsNIo5ZbNECcSv", closerEod: "tbl0xIvtCZIjemZRZ", htNote: "tbltiRXQvojxiTJaM", lowNote: "tblFZy89IvQ6Dcsl0", followUp: "tblIv06rB4qG0msnZ" };
 const text = (v: unknown) => (typeof v === "string" ? v.trim() : "");
@@ -63,9 +63,9 @@ async function forms() {
  */
 export async function runLobby(opts: { dry?: boolean; recheck?: boolean; reportDay?: string; now?: Date } = {}) {
   const now = opts.now ?? new Date();
-  const [settings, claims, saved] = opts.dry
-    ? await Promise.all([getSettings().catch(async () => (await import("./rules")).DEFAULT_SETTINGS), getClaims().catch(() => []), getVerdicts().catch(() => ({}))])
-    : await Promise.all([getSettings(), getClaims(), getVerdicts()]);
+  const [settings, saved] = opts.dry
+    ? await Promise.all([getSettings().catch(async () => (await import("./rules")).DEFAULT_SETTINGS), getVerdicts().catch(() => ({}))])
+    : await Promise.all([getSettings(), getVerdicts()]);
   const cycle = cycleFor(opts.reportDay ?? et(now).day, settings);
   const [users, opps, calls, form] = await Promise.all([
     lobbyUsers(),
@@ -77,7 +77,7 @@ export async function runLobby(opts: { dry?: boolean; recheck?: boolean; reportD
 
   const verdicts = { ...saved } as Inputs["verdicts"];
   if (opts.recheck) for (const key of Object.keys(verdicts)) if (key.split("|")[1] >= cycle.start) delete verdicts[key];
-  const input: Inputs = { now, cycle, settings, users, opps, calls, claims, verdicts, ...form };
+  const input: Inputs = { now, cycle, settings, users, opps, calls, verdicts, ...form };
 
   const notes = new Map<string, string[]>();
   const cases = complianceCases(input);

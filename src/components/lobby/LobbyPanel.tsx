@@ -44,14 +44,8 @@ export function LobbyPanel() {
     } else setStatus(d?.error ?? "That failed. Try again.");
     setBusy(false);
   }
-  async function claim(opportunityId: string, repId: string) {
-    const d = await send({ action: "claim", opportunityId, repId });
-    if (d.board) setData((old) => (old ? { ...old, board: d.board } : old));
-    return d.error ?? null;
-  }
-
   if (!data) return <div className={`${s.root} ${s.flat}`}>{status || "Loading the Ranked Lobby..."}</div>;
-  const onClaimBoard = data.board ? <RankedLobby board={data.board} variant="panel" onClaim={claim} /> : null;
+  const boardView = data.board ? <RankedLobby board={data.board} variant="panel" /> : null;
   const tvLink = (
     <a className={`${s.btn} ${s.ghost}`} href={`${data.link}&tv=1`} target="_blank" rel="noreferrer">TV mode</a>
   );
@@ -59,7 +53,7 @@ export function LobbyPanel() {
     return (
       <div>
         <div className={`${s.root} ${s.flat}`} style={{ marginBottom: 16 }}>{tvLink}</div>
-        {onClaimBoard ?? <div className={`${s.root} ${s.flat}`}>No scores yet.</div>}
+        {boardView ?? <div className={`${s.root} ${s.flat}`}>No scores yet.</div>}
       </div>
     );
   }
@@ -119,7 +113,7 @@ export function LobbyPanel() {
         </div>
       )}
 
-      {onClaimBoard ?? <div className={`${s.root} ${s.flat}`}>No scores yet. Press Refresh now.</div>}
+      {boardView ?? <div className={`${s.root} ${s.flat}`}>No scores yet. Press Refresh now.</div>}
     </div>
   );
 }

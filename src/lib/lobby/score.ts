@@ -1,7 +1,6 @@
 /** The Ranked Lobby scoring engine. Pure: everything it needs is passed in. */
 import {
   CALL_LOOKBACK_DAYS,
-  CLAIM_DAYS,
   COLD_DAYS,
   CONNECTED_SECONDS,
   DEADLINE_HOUR,
@@ -11,7 +10,6 @@ import {
   SPIFF_METRICS,
   tierIndex,
   type Board,
-  type ColdDeal,
   type RepRow,
   type Settings,
   type Verdict,
@@ -29,19 +27,7 @@ export const STAGES = {
   highClosed: "fa0fbb08-7f2b-46e5-8f12-47de7a5dfa8a",
 } as const;
 
-const STAGE_NAMES: Record<string, string> = {
-  [STAGES.newOptIn]: "New Opt In",
-  [STAGES.noPickup]: "No Pickup",
-  [STAGES.followUp]: "Base44 Follow Up",
-  [STAGES.lowClosed]: "Base44 Closed",
-  [STAGES.applied]: "Applied",
-  [STAGES.bookedSelf]: "Booked: Self",
-  [STAGES.bookedOutbound]: "Booked: Game Plan",
-  [STAGES.noShow]: "Canceled / No Show",
-  [STAGES.highClosed]: "Closed High Ticket",
-};
 const BOOKED = new Set<string>([STAGES.bookedSelf, STAGES.bookedOutbound]);
-const COLD_OPEN = new Set<string>([STAGES.noPickup, STAGES.followUp, STAGES.noShow]);
 
 export type Opp = {
   id: string;
@@ -70,7 +56,6 @@ export type HtNote = { leadName: string; leadEmail: string; outcome: string; set
 /** One Affiliate PCN: one low ticket close. */
 export type LowNote = { rep: string; leadName: string; leadEmail: string; cash: number; date: string; createdTime: string };
 export type FollowUp = { setter: string; leadName: string; cash: number; date: string };
-export type Claim = { opportunityId: string; repId: string; at: string; ownerId: string };
 export type User = { id: string; name: string };
 
 export type Inputs = {
@@ -84,7 +69,6 @@ export type Inputs = {
   htNotes: HtNote[];
   lowNotes: LowNote[];
   followUps: FollowUp[];
-  claims: Claim[];
   /** Locked daily compliance verdicts, keyed `repId|YYYY-MM-DD`. */
   verdicts: Record<string, Verdict>;
 };
@@ -289,7 +273,7 @@ function airtableWins(input: Inputs, resolve: (name: string) => string | null): 
 }
 
 export function computeBoard(input: Inputs): { board: Board; log: LogLine[] } {
-  const { cycle, now, settings, users, opps, calls, eods, htNotes, claims, verdicts } = input;
+  const { cycle, now, settings, users, opps, calls, eods, htNotes, verdicts } = input;
   const p = settings.points;
   const today = et(now).day;
   const inCycle = (day: string) => day >= cycle.start && day <= cycle.end;
@@ -306,14 +290,14 @@ export function computeBoard(input: Inputs): { board: Board; log: LogLine[] } {
     if (!r) {
       r = {
         id, name: userName.get(id) ?? "Unknown rep", rank: 0, points: 0, tier: 0, dials: 0, connections: 0, speedWins: 0,
-        booked: 0, showed: 0, lowCloses: 0, highCloses: 0, cash: 0, reopens: 0, compliantDays: 0, streak: 0,
+        booked: 0, showed: 0, lowCloses: 0, highCloses: 0, cash: 0, compliantDays: 0, streak: 0,
         flags: [], deductions: [], lastVerdict: null, breakdown: {}, daily: {}, dailyDials: {},
       };
       reps.set(id, r);
     }
     return r;
   };
-  type Counter = "connections" | "speedWins" | "booked" | "showed" | "lowCloses" | "highCloses" | "reopens" | "compliantDays";
+  type Counter = "connections" | "speedWins" | "booked" | "showed" | "lowCloses" | "highCloses" | "compliantDays";
   const award = (repId: string, day: string, kind: string, points: number, what: string, counter?: Counter) => {
     const r = rep(repId);
     r.points += points;
@@ -446,23 +430,6 @@ export function computeBoard(input: Inputs): { board: Board; log: LogLine[] } {
     if (dials < MIN_DIALS_BEFORE_LOST) rep(owner).flags.push({ deal: o.name, dials });
   }
 
-  // Reopen spiff: a claimed cold deal that the claimer dials and that then books or closes.
-  const byId = new Map(opps.map((o) => [o.id, o]));
-  const paid = new Set<string>();
-  for (const c of [...claims].sort((a, b) => a.at.localeCompare(b.at))) {
-    const o = byId.get(c.opportunityId);
-    if (!o || paid.has(o.id) || c.repId === c.ownerId) continue;
-    const deadline = new Date(Date.parse(c.at) + CLAIM_DAYS * 86400000).toISOString();
-    const dial = outboundTo(byContact, o.contactId).find((x) => x.userId === c.repId && x.at >= c.at && x.at <= deadline);
-    if (!dial) continue;
-    const revivals = o.stages.filter((s) => BOOKED.has(s.id) && s.at >= c.at).map((s) => s.at);
-    revivals.push(...wins.filter((w) => w.kind !== "cash" && w.email && w.email === norm(o.email) && w.at >= c.at).map((w) => w.at));
-    const when = revivals.filter((at) => at <= deadline).sort()[0];
-    if (!when || !inCycle(et(when).day)) continue;
-    paid.add(o.id);
-    award(c.repId, et(when).day, "Reopen spiff", p.reopen, `Revived: ${o.name}`, "reopens");
-  }
-
   // Deductions, once a day's 3 AM deadline has passed.
   const deduct = (repId: string, day: string, points: number, what: string) => {
     if (!points) return;
@@ -532,34 +499,6 @@ export function computeBoard(input: Inputs): { board: Board; log: LogLine[] } {
     r.tier = tierIndex(r.points);
   });
 
-  // Cold pool.
-  const cold: ColdDeal[] = [];
-  const sold = new Set(wins.map((w) => w.email).filter(Boolean));
-  for (const o of opps) {
-    if (o.status === "won" || sold.has(norm(o.email))) continue;
-    const dials = outboundTo(byContact, o.contactId);
-    const last = dials.at(-1);
-    const idle = last ? Math.floor((now.getTime() - Date.parse(last.at)) / 86400000) : null;
-    const since = Math.floor((now.getTime() - Date.parse(last?.at ?? o.statusChangedAt ?? o.createdAt)) / 86400000);
-    const live = claims.find((c) => c.opportunityId === o.id && now.getTime() - Date.parse(c.at) < CLAIM_DAYS * 86400000);
-    const isCold = isLost(o) || (o.status === "open" && COLD_OPEN.has(o.stageId) && since >= COLD_DAYS);
-    if (paid.has(o.id) || (!isCold && !(live && o.status !== "won"))) continue;
-    const ownerId = live?.ownerId ?? dealOwner(o, byContact) ?? "";
-    cold.push({
-      id: o.id,
-      name: o.name,
-      stage: isLost(o) ? "Marked lost" : (STAGE_NAMES[o.stageId] ?? "Open"),
-      owner: userName.get(ownerId) ?? "No owner",
-      ownerId,
-      dials: dials.length,
-      lastDialDays: idle,
-      claim: live
-        ? { repId: live.repId, rep: userName.get(live.repId) ?? "Rep", expires: new Date(Date.parse(live.at) + CLAIM_DAYS * 86400000).toISOString() }
-        : null,
-    });
-  }
-  cold.sort((a, b) => a.dials - b.dials);
-
   // 7-day blocks of the cycle: 1-7, 8-14, 15-21...
   const weeks: Board["weeks"] = [];
   for (let start = cycle.start, n = 1; start <= cycle.end && start <= today; start = addDays(start, 7), n++) {
@@ -598,7 +537,6 @@ export function computeBoard(input: Inputs): { board: Board; log: LogLine[] } {
       today,
       reps: ranked,
       unattributed,
-      cold: cold.slice(0, 60),
       weeks,
       spiff,
       rewardText: settings.rewardText,
