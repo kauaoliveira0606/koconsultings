@@ -9,11 +9,17 @@ import { SALES_HOME, SERVICE_TOKEN, ADMIN_COOKIE, roleFromCookies, salesCanSee }
 /** Called by n8n without a cookie (payment plan Discord posts); kept open as before. */
 const OPEN_APIS = ["/api/bronson/payment-plans/weekly-summary", "/api/bronson/payment-plans/reminders"];
 
+/**
+ * Aaron's Sales Team tab is open to everybody, no login (user, 2026-12-02). Only what that
+ * tab reads; /api/aaron/lobby checks the admin cookie itself before settings or changes.
+ */
+const OPEN_AARON = ["/aaron/sales-team", "/api/aaron/sales-team/speed-to-lead", "/api/aaron/goals", "/api/aaron/lobby"];
+
 export async function proxy(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
   const isApi = pathname.startsWith("/api/");
 
-  if (OPEN_APIS.includes(pathname)) return NextResponse.next();
+  if (OPEN_APIS.includes(pathname) || OPEN_AARON.includes(pathname)) return NextResponse.next();
   if (isApi && request.cookies.get(ADMIN_COOKIE)?.value === SERVICE_TOKEN) return NextResponse.next();
 
   const role = await roleFromCookies((name) => request.cookies.get(name)?.value);

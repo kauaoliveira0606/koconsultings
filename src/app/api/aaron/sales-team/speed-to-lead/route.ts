@@ -30,7 +30,8 @@ function summarize(rows: SpeedToLeadRow[], range: ResolvedRange) {
     medianSpeedToLead: medianSpeedToLead(inRange),
     leadsCalled: leadsCalledSummary(inRange),
     touchPoints: touchPointSummary(inRange),
-    leads: inRange,
+    // This tab is public: lead phone numbers never leave the server.
+    leads: inRange.map((r) => ({ ...r, phone: null })),
   };
 }
 

@@ -7,7 +7,8 @@ import type { LogLine } from "@/lib/lobby/score";
 import { RankedLobby } from "./RankedLobby";
 import s from "./lobby.module.css";
 
-type Data = { board: Board | null; log: LogLine[]; settings: Settings; link: string; preview: string; error?: string };
+/** Visitors without the admin login get only the board and the link. */
+type Data = { admin?: boolean; board: Board | null; log: LogLine[]; settings: Settings; link: string; preview: string; error?: string };
 
 export function LobbyPanel() {
   const [data, setData] = useState<Data | null>(null);
@@ -19,13 +20,13 @@ export function LobbyPanel() {
 
   function take(d: Data) {
     setData(d);
-    setDraft(d.settings);
-    setAliases(Object.entries(d.settings.aliases).map(([a, b]) => `${a} = ${b}`).join("\n"));
+    setDraft(d.settings ?? null);
+    setAliases(Object.entries(d.settings?.aliases ?? {}).map(([a, b]) => `${a} = ${b}`).join("\n"));
   }
   useEffect(() => {
     fetch("/api/aaron/lobby")
       .then((r) => r.json())
-      .then((d: Data) => (d.settings ? take(d) : setStatus(d.error ?? "Could not load the lobby.")))
+      .then((d: Data) => (d.link ? take(d) : setStatus(d.error ?? "Could not load the lobby.")))
       .catch(() => setStatus("Could not load the lobby."));
   }, []);
 
@@ -49,7 +50,19 @@ export function LobbyPanel() {
     return d.error ?? null;
   }
 
-  if (!data || !draft) return <div className={`${s.root} ${s.flat}`}>{status || "Loading the Ranked Lobby..."}</div>;
+  if (!data) return <div className={`${s.root} ${s.flat}`}>{status || "Loading the Ranked Lobby..."}</div>;
+  const onClaimBoard = data.board ? <RankedLobby board={data.board} variant="panel" onClaim={claim} /> : null;
+  const tvLink = (
+    <a className={`${s.btn} ${s.ghost}`} href={`${data.link}&tv=1`} target="_blank" rel="noreferrer">TV mode</a>
+  );
+  if (!data.admin || !draft) {
+    return (
+      <div>
+        <div className={`${s.root} ${s.flat}`} style={{ marginBottom: 16 }}>{tvLink}</div>
+        {onClaimBoard ?? <div className={`${s.root} ${s.flat}`}>No scores yet.</div>}
+      </div>
+    );
+  }
   const set = (patch: Partial<Settings>) => setDraft({ ...draft, ...patch });
   const save = () => {
     const map = Object.fromEntries(aliases.split("\n").map((l) => l.split("=").map((x) => x.trim())).filter((x) => x.length === 2 && x[0] && x[1]));
@@ -60,7 +73,7 @@ export function LobbyPanel() {
     <div>
       <div className={`${s.root} ${s.flat}`} style={{ marginBottom: 16, display: "flex", flexWrap: "wrap", gap: 10, alignItems: "center" }}>
         <button type="button" className={s.btn} disabled={busy} onClick={() => act("refresh")}>Refresh now</button>
-        <a className={`${s.btn} ${s.ghost}`} href={`${data.link}&tv=1`} target="_blank" rel="noreferrer">TV mode</a>
+        {tvLink}
         <button type="button" className={`${s.btn} ${s.ghost}`} onClick={() => setOpen(!open)}>{open ? "Hide admin" : "Admin controls"}</button>
         <span className={s.sub}>{status}</span>
       </div>
@@ -106,7 +119,7 @@ export function LobbyPanel() {
         </div>
       )}
 
-      {data.board ? <RankedLobby board={data.board} variant="panel" onClaim={claim} /> : <div className={`${s.root} ${s.flat}`}>No scores yet. Press Refresh now.</div>}
+      {onClaimBoard ?? <div className={`${s.root} ${s.flat}`}>No scores yet. Press Refresh now.</div>}
     </div>
   );
 }

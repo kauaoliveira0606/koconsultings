@@ -1,4 +1,9 @@
-/** Ranked Lobby inside the dashboard (admin login, see src/proxy.ts): board, settings, scoring log, refresh. */
+/**
+ * Ranked Lobby on the Sales Team tab. The tab is public, so anyone gets the board and can claim
+ * a cold deal; settings, the scoring log, refresh and saving need the admin login.
+ */
+import type { NextRequest } from "next/server";
+import { ADMIN_COOKIE, SERVICE_TOKEN, roleFromCookies } from "@/lib/admin-gate";
 import { claimDeal } from "@/lib/lobby/claim";
 import { lobbyLink, morningReport } from "@/lib/lobby/report";
 import { DEFAULT_POINTS, SPIFF_METRICS, type Settings } from "@/lib/lobby/rules";
@@ -8,9 +13,23 @@ import { getSettings, latestSnapshot, saveSettings } from "@/lib/lobby/store";
 export const maxDuration = 300;
 export const dynamic = "force-dynamic";
 
-export async function GET() {
+async function isAdmin(request: NextRequest) {
+  if (request.cookies.get(ADMIN_COOKIE)?.value === SERVICE_TOKEN) return true;
+  return (await roleFromCookies((name) => request.cookies.get(name)?.value)) === "admin";
+}
+
+export async function GET(request: NextRequest) {
+  if (!(await isAdmin(request))) {
+    const snapshot = await latestSnapshot();
+    return Response.json({ admin: false, board: snapshot?.board ?? null, link: lobbyLink() });
+  }
+  return adminView();
+}
+
+async function adminView() {
   const [snapshot, settings] = await Promise.all([latestSnapshot(), getSettings()]);
   return Response.json({
+    admin: true,
     board: snapshot?.board ?? null,
     log: snapshot?.log ?? [],
     settings,
@@ -40,14 +59,15 @@ function clean(input: Partial<Settings>, current: Settings): Settings {
   };
 }
 
-export async function POST(request: Request) {
+export async function POST(request: NextRequest) {
   const body = await request.json().catch(() => ({}));
   try {
     if (body.action === "claim") return await claimDeal(body);
+    if (!(await isAdmin(request))) return Response.json({ error: "Admin login required" }, { status: 403 });
     if (body.action === "save") await saveSettings(clean(body.settings ?? {}, await getSettings()));
     else if (body.action !== "refresh") return Response.json({ error: "Unknown action" }, { status: 400 });
     await runLobby({ recheck: body.recheck === true });
-    return await GET();
+    return await adminView();
   } catch (e) {
     return Response.json({ error: e instanceof Error ? e.message : String(e) }, { status: 500 });
   }
