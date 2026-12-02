@@ -59,6 +59,15 @@ describe("ranked lobby scoring", () => {
     expect(rep(i, "u2").reopens).toBe(1);
     expect(rep({ ...i, calls: [] }, "u1").reopens).toBe(0);
   });
+  it("pays a revived lead close to the rep who brought it back", () => {
+    const won = opp({ id: "a", createdAt: "2026-11-20T15:00:00.000Z", status: "won", stageId: STAGES.lowClosed, statusChangedAt: "2026-12-04T17:00:00.000Z" });
+    const first = call("1", "c-a", "2026-11-21T16:00:00.000Z");
+    const back = call("2", "c-a", "2026-12-04T16:00:00.000Z", 0, "u2");
+    expect(rep(base({ opps: [won], calls: [first, back] }), "u2").points).toBe(200);
+    // Never dialed before, or under 7 days quiet: nothing.
+    expect(rep(base({ opps: [won], calls: [back] }), "u2").points).toBe(0);
+    expect(rep(base({ opps: [won], calls: [call("1", "c-a", "2026-11-29T16:00:00.000Z"), back] }), "u2").points).toBe(0);
+  });
   it("judges compliance after the deadline", () => {
     const i = base({
       opps: [opp({ id: "a" })], calls: [call("1", "c-a", "2026-12-02T16:00:00.000Z", 90)],

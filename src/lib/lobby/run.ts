@@ -3,6 +3,7 @@ import { airtableListFresh } from "@/lib/airtable/client";
 import { AARON_BASE_ID } from "@/lib/airtable/tables-aaron";
 import { parseDateOnly } from "@/lib/airtable/parse";
 import { contactNoteDates, lobbyCalls, lobbyOpps, lobbyUsers } from "./ghl";
+import { CALL_LOOKBACK_DAYS } from "./rules";
 import { addDays, complianceCases, computeBoard, cycleFor, et, judge, type Inputs } from "./score";
 import { getClaims, getSettings, getVerdicts, saveSnapshot, saveVerdicts } from "./store";
 
@@ -41,8 +42,8 @@ export async function runLobby(opts: { dry?: boolean; recheck?: boolean; reportD
   const [users, opps, calls, form] = await Promise.all([
     lobbyUsers(),
     lobbyOpps(),
-    // 45 days before the cycle too, so dial counts on older deals are right.
-    lobbyCalls(new Date(`${addDays(cycle.start, -45)}T00:00:00Z`), now),
+    // From before the cycle too, so dial counts on older deals are right.
+    lobbyCalls(new Date(`${addDays(cycle.start, -CALL_LOOKBACK_DAYS)}T00:00:00Z`), now),
     forms(),
   ]);
 

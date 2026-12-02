@@ -113,6 +113,7 @@ export function RankedLobby({
   const ways: [number | string, string, string][] = [
     [`+${p.cashPoints} / $${p.cashStep}`, "Cash collected. The big multiplier.", "#f43f5e"],
     [`+${p.highTicketClose}`, "High ticket close", "#eab308"],
+    [`+${p.revivedClose}`, "Revived Lead Close (7+ days quiet, then dialed and closed)", "#38bdf8"],
     [`+${p.compliance} / day`, "EOD + post-call notes on time, every lead noted, dispositioned and owned", "#a855f7"],
     [`+${p.showed}`, "A call you booked shows", "#22c55e"],
     [`+${p.speedToLead}`, "First dial within 5 minutes of the lead hitting the CRM", "#22d3ee"],
@@ -258,7 +259,7 @@ export function RankedLobby({
       {!tv && (
         <>
           <div className={s.card}>
-            <div className={s.label}>🧊 Cold deals · claim one, revive it, get +{p.reopen}</div>
+            <div className={s.label}>🧊 Cold deals · claim one, revive it, get +{p.reopen}, and +{p.revivedClose} if it closes after 7+ days quiet</div>
             {onClaim && (
               <select className={s.input} style={{ maxWidth: 260, marginBottom: 10 }} value={claimer} onChange={(e) => setClaimer(e.target.value)} aria-label="Your name">
                 <option value="">I am...</option>

@@ -48,7 +48,7 @@ export function morningReport(board: Board, link: string): string {
     out.push(`🎯 **Weekly spiff:** ${board.spiff.text}${leader ? ` · leading: ${leader.name}` : ""}`);
   }
   const unclaimed = board.cold.filter((c) => !c.claim).length;
-  if (unclaimed) out.push(`🧊 ${unclaimed} cold deal${unclaimed === 1 ? "" : "s"} up for grabs · revive one for +${board.points.reopen} pts`);
+  if (unclaimed) out.push(`🧊 ${unclaimed} cold deal${unclaimed === 1 ? "" : "s"} up for grabs · revive one for +${board.points.reopen} pts · Revived Lead Close (7+ days) +${board.points.revivedClose}`);
   if (board.unattributed.length) out.push(`⚠️ ${board.unattributed.length} won deal(s) have no owner in GHL, so nobody is getting the points. Admin: assign them.`);
   out.push(`🎁 ${board.rewardText}`, `📺 Live board: ${link}`);
   return out.join("\n");

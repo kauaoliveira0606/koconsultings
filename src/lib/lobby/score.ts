@@ -1,5 +1,6 @@
 /** The Ranked Lobby scoring engine. Pure: everything it needs is passed in. */
 import {
+  CALL_LOOKBACK_DAYS,
   CLAIM_DAYS,
   COLD_DAYS,
   CONNECTED_SECONDS,
@@ -146,6 +147,15 @@ function dealOwner(o: Opp, byContact: Map<string, Call[]>): string | null {
 }
 const isLost = (o: Opp) => o.status === "lost" || o.status === "abandoned";
 const isClosedStage = (id: string) => id === STAGES.lowClosed || id === STAGES.highClosed;
+
+/** The dial that brought a lead back: the first one after 7+ days of silence following an earlier dial. The latest such revival before the close wins. */
+function revivalDial(dials: Call[], closedAt: string): Call | null {
+  const before = dials.filter((c) => c.at <= closedAt);
+  for (let i = before.length - 1; i > 0; i--) {
+    if (Date.parse(before[i].at) - Date.parse(before[i - 1].at) >= COLD_DAYS * 86400000) return before[i];
+  }
+  return null;
+}
 
 export type ComplianceCase = {
   key: string;
@@ -328,6 +338,13 @@ export function computeBoard(input: Inputs): { board: Board; log: LogLine[] } {
     const steps = (p.cashStep > 0 ? Math.floor(r.cash / p.cashStep) : 0) - before;
     events.push({ rep: o.assignedTo, day, metric: "cash", n: o.value });
     if (steps > 0) award(o.assignedTo, day, "Cash", steps * p.cashPoints, `Cash bonus ($${Math.round(r.cash).toLocaleString("en-US")} collected)`);
+  }
+
+  // Revived lead close: pays whoever made the dial that brought the lead back.
+  const since = `${addDays(cycle.start, -CALL_LOOKBACK_DAYS)}`;
+  for (const o of wins) {
+    const dial = revivalDial(outboundTo(byContact, o.contactId).filter((c) => c.at >= since), o.statusChangedAt);
+    if (dial?.userId) award(dial.userId, et(o.statusChangedAt).day, "Revived lead closes", p.revivedClose, `Revived Lead Close: ${o.name}`);
   }
 
   // Lost deals closed out with too few dials get flagged.

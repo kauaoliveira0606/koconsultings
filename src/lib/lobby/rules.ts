@@ -17,6 +17,8 @@ export const DEFAULT_POINTS = {
   /** EOD + post-call notes on time and the CRM clean, per day. */
   compliance: 10,
   reopen: 15,
+  /** Closing a lead that was dialed, went quiet for 7+ days, then got dialed again. */
+  revivedClose: 200,
 };
 export type Points = typeof DEFAULT_POINTS;
 
@@ -33,6 +35,7 @@ export const POINT_LABELS: Record<keyof Points, string> = {
   speedToLead: "First dial inside 5 minutes",
   compliance: "EOD + notes + CRM clean (per day)",
   reopen: "Reopen spiff (revived a cold deal)",
+  revivedClose: "Revived Lead Close (7+ days)",
 };
 
 export const TIERS = [
@@ -56,6 +59,8 @@ export const CONNECTED_SECONDS = 60;
 export const MIN_DIALS_BEFORE_LOST = 3;
 /** An open follow-up deal nobody has dialed for this many days is cold. */
 export const COLD_DAYS = 7;
+/** How far before the cycle calls are read. */
+export const CALL_LOOKBACK_DAYS = 45;
 /** A claim nobody converts goes back to the pool. */
 export const CLAIM_DAYS = 7;
 export const MAX_ACTIVE_CLAIMS = 5;
