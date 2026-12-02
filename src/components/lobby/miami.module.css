@@ -19,3 +19,13 @@
 .pts{font-size:.78em;font-weight:700;opacity:.75}
 .chasing{margin-top:12px;font-size:.82em;font-weight:700;text-shadow:0 1px 8px rgba(30,5,55,.9)}
 @media(max-width:640px){.seats{grid-template-columns:1fr;max-width:320px}.palm{opacity:.55}.body{padding:22px 14px}.clock{padding:10px}.clock b{font-size:1.5em !important}}
+/* Office TV: the same banner, short enough to leave the leaderboard on screen. */
+.compact .body{padding:12px 16px 14px}
+.compact .city{font-size:3.6rem;margin:0}
+.compact .text{display:none}
+.compact .prize{font-size:1.1em}
+.compact .clock{margin-top:8px;padding:6px 12px 8px}
+.compact .clockLabel{margin-bottom:4px}
+.compact .clock b{font-size:1.4em !important}
+.compact .seats{margin-top:10px;max-width:900px}
+.compact .pass{padding:6px 12px 8px}

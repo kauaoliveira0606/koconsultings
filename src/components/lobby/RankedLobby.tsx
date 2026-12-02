@@ -161,7 +161,7 @@ export function RankedLobby({
         </div>
       </div>
 
-      {board.quarter && <MiamiReward quarter={board.quarter} text={board.rewardText} />}
+      {board.quarter && <MiamiReward quarter={board.quarter} text={board.rewardText} compact={tv} />}
 
       {board.unattributed.length > 0 && (
         <div className={`${s.card} ${s.alert}`}>

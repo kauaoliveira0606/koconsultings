@@ -16,11 +16,11 @@ function Palm({ className }: { className: string }) {
   );
 }
 
-export function MiamiReward({ quarter, text }: { quarter: NonNullable<Board["quarter"]>; text: string }) {
+export function MiamiReward({ quarter, text, compact }: { quarter: NonNullable<Board["quarter"]>; text: string; compact?: boolean }) {
   const seats = Array.from({ length: QUARTER_WINNERS }, (_, i) => quarter.standings[i]);
   const chasing = quarter.standings.slice(QUARTER_WINNERS);
   return (
-    <section className={s.miami}>
+    <section className={`${s.miami} ${compact ? s.compact : ""}`}>
       <div className={s.sun} aria-hidden="true" />
       <div className={s.sea} aria-hidden="true" />
       <Palm className={`${s.palm} ${s.left}`} />
