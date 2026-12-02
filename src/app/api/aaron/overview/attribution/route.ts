@@ -10,11 +10,10 @@ import {
 export const revalidate = 60;
 
 export const BRANDS = ["base44"];
-// Aaron only started this motion in Sep 2026 — no standalone August bucket.
-// Its first four closes are dated Aug 31 (the start of the Sep push / the
-// portal's Aug 31–Sep 6 payout week), so data counts from Aug 31.
-const PERIODS_FROM = "2026-09-01";
-export const DATA_FLOOR = "2026-08-31";
+// SetterHQ's first portal event is 2026-11-28 (affiliate created 2026-11-22),
+// so attribution counts from then. Collector: n8n mihK7DL5Ihs0seTw.
+const PERIODS_FROM = "2026-11-28";
+export const DATA_FLOOR = "2026-11-28";
 
 export async function GET() {
   const [portalDaily, pcn] = await Promise.all([
