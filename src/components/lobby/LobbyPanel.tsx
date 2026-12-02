@@ -85,7 +85,7 @@ export function LobbyPanel() {
               </select>
             </label>
             <label>Spiff text<input className={s.input} value={draft.spiffText} onChange={(e) => set({ spiffText: e.target.value })} /></label>
-            <label>Monthly reward text<input className={s.input} value={draft.rewardText} onChange={(e) => set({ rewardText: e.target.value })} /></label>
+            <label>Quarterly reward text<input className={s.input} value={draft.rewardText} onChange={(e) => set({ rewardText: e.target.value })} /></label>
             <label>CRM note required on every connected lead
               <select className={s.input} value={draft.requireNotes ? "yes" : "no"} onChange={(e) => set({ requireNotes: e.target.value === "yes" })}>
                 <option value="yes">Yes</option><option value="no">No</option>

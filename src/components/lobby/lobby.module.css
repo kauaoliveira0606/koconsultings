@@ -11,6 +11,7 @@
 .box{background:rgba(255,255,255,.05);border:1px solid var(--line);border-radius:12px;padding:8px 14px;text-align:center;min-width:4.4em}
 .box b{display:block;font-size:1.6em;line-height:1.1;font-variant-numeric:tabular-nums}
 .box span{font-size:.65em;letter-spacing:.14em;color:var(--dim);font-weight:700}
+.countLabel{font-size:.65em;font-weight:800;letter-spacing:.14em;text-transform:uppercase;color:var(--dim);margin-bottom:5px}
 .card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:18px 20px;margin-bottom:14px}
 .alert{border-color:rgba(239,68,68,.6);background:rgba(239,68,68,.12)}
 .spiff{border-color:rgba(234,179,8,.55);background:linear-gradient(135deg,rgba(234,179,8,.14),rgba(234,179,8,.03))}

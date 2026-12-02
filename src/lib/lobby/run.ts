@@ -3,9 +3,9 @@ import { airtableListFresh } from "@/lib/airtable/client";
 import { AARON_BASE_ID } from "@/lib/airtable/tables-aaron";
 import { parseDateOnly, parseNumericText } from "@/lib/airtable/parse";
 import { contactNoteDates, lobbyCalls, lobbyOpps, lobbyUsers } from "./ghl";
-import { CALL_LOOKBACK_DAYS } from "./rules";
+import { CALL_LOOKBACK_DAYS, quarterFor, quarterStandings, type MonthTotals } from "./rules";
 import { addDays, complianceCases, computeBoard, cycleFor, et, judge, type Inputs } from "./score";
-import { getClaims, getSettings, getVerdicts, saveSnapshot, saveVerdicts } from "./store";
+import { getClaims, getMonths, getSettings, getVerdicts, saveMonths, saveSnapshot, saveVerdicts } from "./store";
 
 const TABLES = { affiliateEod: "tblMsNIo5ZbNECcSv", closerEod: "tbl0xIvtCZIjemZRZ", htNote: "tbltiRXQvojxiTJaM", lowNote: "tblFZy89IvQ6Dcsl0", followUp: "tblIv06rB4qG0msnZ" };
 const text = (v: unknown) => (typeof v === "string" ? v.trim() : "");
@@ -94,6 +94,14 @@ export async function runLobby(opts: { dry?: boolean; recheck?: boolean; reportD
   }
 
   const result = computeBoard(input);
+  // The quarter race adds this cycle's totals to the months already stored.
+  const months = opts.dry ? await getMonths().catch((): Record<string, MonthTotals> => ({})) : await getMonths();
+  months[cycle.start] = Object.fromEntries(
+    result.board.reps.map((r) => [r.id, { name: r.name, points: r.points, cash: r.cash, closes: r.lowCloses + r.highCloses }])
+  );
+  if (!opts.dry) await saveMonths(months);
+  const quarter = quarterFor(opts.reportDay ?? et(now).day);
+  result.board.quarter = { ...quarter, standings: quarterStandings(months, quarter) };
   if (!opts.dry) {
     if (cases.length || opts.recheck) await saveVerdicts(verdicts);
     // A past cycle (the final report on the 1st) must not overwrite today's board.

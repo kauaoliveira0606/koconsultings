@@ -108,13 +108,42 @@ export const DEFAULT_SETTINGS: Settings = {
   cycleEnd: "",
   spiffText: "",
   spiffMetric: "",
-  rewardText: "Top 3 point-earners at the end of the cycle win the monthly reward.",
+  rewardText: "Top 3 point-earners from December 1 to the end of February win an all-expenses-paid trip to Miami.",
   aliases: { Ewan: "Evan Smith" },
   names: { "Evan Smith": "Ewan", "James Smith": "James" },
   requireNotes: true,
 };
 
 export type Verdict = { ok: boolean; eodOnTime: boolean; missing: string[] };
+
+export const QUARTER_WINNERS = 3;
+export const QUARTER_PRIZE = "All-expenses-paid Miami trip";
+
+/** Reward quarters run three months from December 1, 2026: Dec-Feb, Mar-May, Jun-Aug, Sep-Nov. */
+export function quarterFor(day: string): { number: number; start: string; end: string } {
+  const [y, m] = day.split("-").map(Number);
+  const index = Math.max(0, Math.floor(((y - 2026) * 12 + (m - 12)) / 3));
+  const first = 11 + index * 3; // Months counted from January 2026 = 0.
+  const iso = (d: Date) => d.toISOString().slice(0, 10);
+  return { number: index + 1, start: iso(new Date(Date.UTC(2026, first, 1))), end: iso(new Date(Date.UTC(2026, first + 3, 0))) };
+}
+
+/** One month's totals per rep id, kept so the quarter can add them up. */
+export type MonthTotals = Record<string, { name: string; points: number; cash: number; closes: number }>;
+export type QuarterStanding = { id: string; name: string; points: number; cash: number; closes: number };
+
+/** Add up every stored month (keyed by its first day) that starts inside the quarter. */
+export function quarterStandings(months: Record<string, MonthTotals>, quarter: { start: string; end: string }): QuarterStanding[] {
+  const sum = new Map<string, QuarterStanding>();
+  for (const [start, totals] of Object.entries(months).sort(([a], [b]) => a.localeCompare(b))) {
+    if (start < quarter.start || start > quarter.end) continue;
+    for (const [id, t] of Object.entries(totals)) {
+      const s = sum.get(id) ?? { id, name: t.name, points: 0, cash: 0, closes: 0 };
+      sum.set(id, { id, name: t.name, points: s.points + t.points, cash: s.cash + t.cash, closes: s.closes + t.closes });
+    }
+  }
+  return [...sum.values()].sort((a, b) => b.points - a.points || b.cash - a.cash || a.name.localeCompare(b.name));
+}
 
 export type RepRow = {
   id: string;
@@ -168,4 +197,6 @@ export type Board = {
   spiff: { text: string; metric: string; leaderId: string | null; value: number } | null;
   rewardText: string;
   points: Points;
+  /** The Miami race. Absent on boards saved before it existed. */
+  quarter?: { number: number; start: string; end: string; standings: QuarterStanding[] };
 };

@@ -1,5 +1,5 @@
 /** The morning Discord post: month standings, yesterday, and 7-day blocks. No lead names. */
-import { TIERS, type Board } from "./rules";
+import { QUARTER_PRIZE, QUARTER_WINNERS, TIERS, type Board } from "./rules";
 import { addDays } from "./score";
 
 const money = (n: number) => `$${Math.round(n).toLocaleString("en-US")}`;
@@ -61,7 +61,14 @@ export function morningReport(board: Board, link: string): string {
   const unclaimed = board.cold.filter((c) => !c.claim).length;
   if (unclaimed) out.push(`🧊 ${unclaimed} cold deal${unclaimed === 1 ? "" : "s"} up for grabs · revive one for +${board.points.reopen} pts · Revived Lead Close (7+ days) +${board.points.revivedClose}`);
   if (board.unattributed.length) out.push(`⚠️ ${board.unattributed.length} Airtable close(s) or payment(s) not matched to a rep, so nobody is getting the points. Admin: fix the rep name.`);
-  out.push(`🎁 ${board.rewardText}`, `📺 Live board: ${link}`);
+  const q = board.quarter;
+  if (q) {
+    const days = Math.max(0, Math.round((Date.parse(q.end) - Date.parse(board.today)) / 86400000) + 1);
+    out.push("", `🌴 __**Quarter ${q.number} reward: ${QUARTER_PRIZE}**__ (${short(q.start)} to ${short(q.end)})`);
+    out.push(days ? `✈️ ${days} day${days === 1 ? "" : "s"} left · top ${QUARTER_WINNERS} fly` : "✈️ Quarter over. Here is who flies.");
+    q.standings.slice(0, 5).forEach((r, i) => out.push(`${i < QUARTER_WINNERS ? "🎟️" : "▫️"} ${i + 1}. ${r.name}: ${num(r.points)} pts`));
+  }
+  out.push("", `📺 Live board: ${link}`);
   return out.join("\n");
 }
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_SETTINGS } from "./rules";
+import { DEFAULT_SETTINGS, quarterFor, quarterStandings } from "./rules";
 import { complianceCases, computeBoard, cycleFor, onTime, STAGES, type Call, type Inputs, type Opp } from "./score";
 
 const opp = (o: Partial<Opp> & { id: string }): Opp => ({
@@ -116,6 +116,13 @@ describe("ranked lobby scoring", () => {
     it("owes nothing on a day off", () => {
       expect(computeBoard(strict({})).board.reps).toHaveLength(0);
     });
+  });
+  it("runs reward quarters from December 1 and adds the months up", () => {
+    expect(quarterFor("2026-12-02")).toEqual({ number: 1, start: "2026-12-01", end: "2027-02-28" });
+    expect(quarterFor("2027-02-28").number).toBe(1);
+    expect(quarterFor("2027-03-01")).toEqual({ number: 2, start: "2027-03-01", end: "2027-05-31" });
+    const month = (points: number) => ({ u1: { name: "Ewan", points, cash: 0, closes: 0 } });
+    expect(quarterStandings({ "2026-12-01": month(100), "2027-01-01": month(50), "2027-03-01": month(999) }, quarterFor("2027-01-10"))[0].points).toBe(150);
   });
   it("resets on the 1st unless a custom cycle covers the day", () => {
     expect(cycleFor("2027-01-01", DEFAULT_SETTINGS)).toEqual({ start: "2027-01-01", end: "2027-01-31" });

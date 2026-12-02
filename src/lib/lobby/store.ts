@@ -1,7 +1,7 @@
 /** The Ranked Lobby's own tables in Aaron's Airtable base. */
 import { airtableListFresh } from "@/lib/airtable/client";
 import { AARON_BASE_ID } from "@/lib/airtable/tables-aaron";
-import { DEFAULT_POINTS, DEFAULT_SETTINGS, type Board, type Settings, type Verdict } from "./rules";
+import { DEFAULT_POINTS, DEFAULT_SETTINGS, type Board, type MonthTotals, type Settings, type Verdict } from "./rules";
 import type { Claim, LogLine } from "./score";
 
 export const LOBBY_TABLES = { settings: "Lobby Settings", snapshots: "Lobby Snapshots", claims: "Lobby Claims" };
@@ -39,6 +39,8 @@ export async function getSettings(): Promise<Settings> {
 export const saveSettings = (s: Settings) => saveSetting("settings", s);
 export const getVerdicts = () => setting<Record<string, Verdict>>("verdicts", {});
 export const saveVerdicts = (v: Record<string, Verdict>) => saveSetting("verdicts", v);
+export const getMonths = () => setting<Record<string, MonthTotals>>("months", {});
+export const saveMonths = (m: Record<string, MonthTotals>) => saveSetting("months", m);
 export const getLastPost = () => setting<string>("lastPost", "");
 export const saveLastPost = (day: string) => saveSetting("lastPost", day);
 

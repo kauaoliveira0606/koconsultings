@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { CLAIM_DAYS, CONNECTED_SECONDS, MIN_DIALS_BEFORE_LOST, TIERS, type Board, type RepRow } from "@/lib/lobby/rules";
+import { MiamiReward } from "./MiamiReward";
 import s from "./lobby.module.css";
 
 const money = (n: number) => `$${Math.round(n).toLocaleString("en-US")}`;
@@ -17,7 +18,7 @@ function cycleEndsAt(end: string): number {
   return noon.getTime() + (24 - hour) * 3600_000;
 }
 
-function Countdown({ end }: { end: string }) {
+export function Countdown({ end }: { end: string }) {
   const [now, setNow] = useState<number | null>(null);
   useEffect(() => {
     const tick = () => setNow(Date.now());
@@ -154,8 +155,13 @@ export function RankedLobby({
             {short(board.cycle.start)} to {short(board.cycle.end)} · updated {new Date(board.updatedAt).toLocaleString("en-US", { timeZone: "America/New_York", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })} ET
           </div>
         </div>
-        <Countdown end={board.cycle.end} />
+        <div>
+          <div className={s.countLabel}>Monthly board resets in</div>
+          <Countdown end={board.cycle.end} />
+        </div>
       </div>
+
+      {board.quarter && <MiamiReward quarter={board.quarter} text={board.rewardText} />}
 
       {board.unattributed.length > 0 && (
         <div className={`${s.card} ${s.alert}`}>
@@ -263,11 +269,6 @@ export function RankedLobby({
             <tbody>{board.reps.map((r) => <tr key={r.id}><td>{r.name}</td>{board.weeks.map((w) => <td key={w.start}>{num(w.points[r.id] ?? 0)}</td>)}</tr>)}</tbody>
           </table>
         </div>
-      </div>
-
-      <div className={`${s.card} ${s.spiff}`}>
-        <div className={s.label}>🎁 Monthly reward · top 3</div>
-        <b>{board.rewardText}</b>
       </div>
 
       {!tv && (
