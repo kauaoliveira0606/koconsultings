@@ -112,7 +112,7 @@ export function RankedLobby({
   const days = rep ? [...new Set([...Object.keys(rep.daily), ...Object.keys(rep.dailyDials ?? {})])].sort().slice(-7) : [];
   const spiffLeader = board.reps.find((r) => r.id === board.spiff?.leaderId);
   const p = board.points;
-  const ways: [number | string, string, string][] = [
+  const ways: [string, string, string][] = [
     [`+${p.cashPoints} / $${p.cashStep}`, "Cash collected. The big multiplier.", "#f43f5e"],
     [`+${p.highTicketClose}`, "High ticket close", "#eab308"],
     [`+${p.revivedClose}`, "Revived Lead Close (7+ days quiet, then dialed and closed)", "#38bdf8"],
@@ -126,6 +126,8 @@ export function RankedLobby({
     [`+${p.dials150}`, "150 dials in a day", "#f59e0b"],
     [`+${p.dials300}`, "300 dials in a day", "#f97316"],
   ];
+  // Smallest reward first (user, 2026-12-02). The badge text starts with its point value.
+  ways.sort((a, b) => parseInt(a[0].slice(1), 10) - parseInt(b[0].slice(1), 10));
 
   async function claim(id: string) {
     if (!onClaim) return;
