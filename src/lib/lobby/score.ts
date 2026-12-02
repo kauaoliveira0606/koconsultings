@@ -58,9 +58,17 @@ export type Opp = {
   stages: { id: string; at: string }[];
 };
 export type Call = { id: string; contactId: string; userId: string | null; at: string; outbound: boolean; seconds: number };
-export type FormRow = { name: string; date: string; createdTime: string };
-export type HtNote = { leadEmail: string; outcome: string; setter: string; date: string; createdTime: string };
-export type LowNote = { leadEmail: string; createdTime: string };
+export type FormRow = {
+  name: string;
+  date: string;
+  createdTime: string;
+  /** Numbers typed on the Affiliate EOD; absent on closer EODs. */
+  affiliate?: { closes: number; cash: number; booked: number; showed: number };
+};
+export type HtNote = { leadName: string; leadEmail: string; outcome: string; setter: string; cash: number; date: string; createdTime: string };
+/** One Affiliate PCN: one low ticket close. */
+export type LowNote = { rep: string; leadName: string; leadEmail: string; cash: number; date: string; createdTime: string };
+export type FollowUp = { setter: string; leadName: string; cash: number; date: string };
 export type Claim = { opportunityId: string; repId: string; at: string; ownerId: string };
 export type User = { id: string; name: string };
 
@@ -74,6 +82,7 @@ export type Inputs = {
   eods: FormRow[];
   htNotes: HtNote[];
   lowNotes: LowNote[];
+  followUps: FollowUp[];
   claims: Claim[];
   /** Locked daily compliance verdicts, keyed `repId|YYYY-MM-DD`. */
   verdicts: Record<string, Verdict>;
@@ -215,6 +224,69 @@ export function judge(c: ComplianceCase, unnoted: number): Verdict {
   return { ok: missing.length === 0, eodOnTime: c.eodOnTime, missing };
 }
 
+type Win = {
+  repId: string | null;
+  typedName: string;
+  day: string;
+  at: string;
+  lead: string;
+  email: string;
+  cash: number;
+  kind: "low" | "high" | "cash";
+};
+
+/** The latest Affiliate EOD per rep and day, keyed `repId|YYYY-MM-DD`. */
+function affiliateDays(eods: FormRow[], resolve: (name: string) => string | null) {
+  const out = new Map<string, NonNullable<FormRow["affiliate"]>>();
+  for (const e of [...eods].sort((a, b) => a.createdTime.localeCompare(b.createdTime))) {
+    const id = resolve(e.name);
+    if (id && e.affiliate) out.set(`${id}|${e.date}`, e.affiliate);
+  }
+  return out;
+}
+
+/**
+ * Closes and cash come from Airtable: one Affiliate PCN per low ticket close, the closer's
+ * Post Call Note for high ticket, Follow Up Payments for later cash. A day with no Affiliate
+ * PCN from a rep falls back to the closes and cash typed on their Affiliate EOD.
+ */
+function airtableWins(input: Inputs, resolve: (name: string) => string | null): Win[] {
+  const { cycle, lowNotes, htNotes, followUps, eods } = input;
+  const inCycle = (day: string) => day >= cycle.start && day <= cycle.end;
+  const wins: Win[] = [];
+  const seen = new Set<string>();
+  const noted = new Set<string>();
+  const byTime = <T extends { date: string; createdTime: string }>(rows: T[]) =>
+    rows.filter((r) => inCycle(r.date)).sort((a, b) => a.date.localeCompare(b.date) || a.createdTime.localeCompare(b.createdTime));
+  for (const n of byTime(lowNotes)) {
+    const repId = resolve(n.rep);
+    if (repId) noted.add(`${repId}|${n.date}`);
+    const email = norm(n.leadEmail);
+    if (email && seen.has(`low|${email}`)) continue; // The same note filed twice.
+    seen.add(`low|${email}`);
+    wins.push({ repId, typedName: n.rep, day: n.date, at: n.createdTime, lead: n.leadName || n.leadEmail, email, cash: n.cash, kind: "low" });
+  }
+  for (const [key, typed] of affiliateDays(eods, resolve)) {
+    const [repId, day] = key.split("|");
+    if (!inCycle(day) || noted.has(key) || (!typed.closes && !typed.cash)) continue;
+    const base = { repId, typedName: "", day, at: `${day}T23:59:00.000Z`, email: "" };
+    for (let i = 0; i < typed.closes; i++) wins.push({ ...base, lead: "from EOD", cash: 0, kind: "low" });
+    if (typed.cash) wins.push({ ...base, lead: "EOD cash", cash: typed.cash, kind: "cash" });
+  }
+  for (const n of byTime(htNotes)) {
+    if (!/closed|deposit|payment plan/i.test(n.outcome)) continue;
+    const email = norm(n.leadEmail);
+    const first = !email || !seen.has(`high|${email}`);
+    seen.add(`high|${email}`);
+    wins.push({ repId: resolve(n.setter), typedName: n.setter, day: n.date, at: n.createdTime, lead: n.leadName || n.leadEmail, email, cash: n.cash, kind: first ? "high" : "cash" });
+  }
+  for (const f of followUps) {
+    if (!inCycle(f.date) || !f.cash) continue;
+    wins.push({ repId: resolve(f.setter), typedName: f.setter, day: f.date, at: `${f.date}T23:59:00.000Z`, lead: f.leadName, email: "", cash: f.cash, kind: "cash" });
+  }
+  return wins.sort((a, b) => a.day.localeCompare(b.day) || a.at.localeCompare(b.at));
+}
+
 export function computeBoard(input: Inputs): { board: Board; log: LogLine[] } {
   const { cycle, now, settings, users, opps, calls, eods, htNotes, claims, verdicts } = input;
   const p = settings.points;
@@ -222,7 +294,7 @@ export function computeBoard(input: Inputs): { board: Board; log: LogLine[] } {
   const inCycle = (day: string) => day >= cycle.start && day <= cycle.end;
   const resolve = repResolver(users, settings.aliases);
   const { sorted, byContact } = indexCalls(calls);
-  const userName = new Map(users.map((u) => [u.id, u.name]));
+  const userName = new Map(users.map((u) => [u.id, settings.names[u.name] ?? u.name]));
   const reps = new Map<string, RepRow>();
   const log: LogLine[] = [];
   const dialsBeforeNoon: { rep: string; day: string }[] = [];
@@ -297,14 +369,20 @@ export function computeBoard(input: Inputs): { board: Board; log: LogLine[] } {
     }
   }
 
-  // Booked calls: any deal that entered a Booked stage, credited to its owner, once per lead.
+  // Booked calls: the Affiliate EOD's number for that day; GHL's Booked stages cover days with no EOD yet.
+  const typedDays = affiliateDays(eods, resolve);
   const bookedBy = new Map<string, string>();
   for (const o of opps) {
     const hit = o.stages.filter((s) => BOOKED.has(s.id)).sort((a, b) => a.at.localeCompare(b.at))[0];
     if (!hit || !o.assignedTo) continue;
     if (o.email) bookedBy.set(norm(o.email), o.assignedTo);
     const day = et(hit.at).day;
-    if (inCycle(day)) award(o.assignedTo, day, "Booked calls", p.booked, `Booked: ${o.name}`, "booked");
+    if (inCycle(day) && !typedDays.has(`${o.assignedTo}|${day}`)) award(o.assignedTo, day, "Booked calls", p.booked, `Booked: ${o.name}`, "booked");
+  }
+  for (const [key, typed] of typedDays) {
+    const [id, day] = key.split("|");
+    if (!inCycle(day)) continue;
+    for (let i = 0; i < typed.booked; i++) award(id, day, "Booked calls", p.booked, "Booked call (Affiliate EOD)", "booked");
   }
 
   // Shows: proven by the closer's high ticket post-call note.
@@ -318,33 +396,42 @@ export function computeBoard(input: Inputs): { board: Board; log: LogLine[] } {
     award(who, n.date, "Shows", p.showed, `Booked call showed: ${n.leadEmail}`, "showed");
   }
 
-  // Closes and cash.
+  // A day with no post-call note proving a show falls back to the EOD's "Calls showed".
+  const provenDays = new Set(htNotes.filter((n) => shown.has(norm(n.leadEmail))).map((n) => `${resolve(n.setter) ?? bookedBy.get(norm(n.leadEmail))}|${n.date}`));
+  for (const [key, typed] of typedDays) {
+    const [id, day] = key.split("|");
+    if (!inCycle(day) || provenDays.has(key)) continue;
+    for (let i = 0; i < typed.showed; i++) award(id, day, "Shows", p.showed, "Booked call showed (Affiliate EOD)", "showed");
+  }
+
+  // Closes and cash, from Airtable.
   const unattributed: Board["unattributed"] = [];
-  const wins = opps
-    .filter((o) => o.status === "won" && inCycle(et(o.statusChangedAt).day))
-    .sort((a, b) => a.statusChangedAt.localeCompare(b.statusChangedAt));
-  for (const o of wins) {
-    if (!o.assignedTo) {
-      unattributed.push({ name: o.name, cash: o.value, stage: STAGE_NAMES[o.stageId] ?? "Won" });
+  const wins = airtableWins(input, resolve);
+  for (const w of wins) {
+    if (!w.repId) {
+      unattributed.push({ name: w.lead || "Unnamed lead", cash: w.cash, stage: w.typedName ? `rep typed as "${w.typedName}"` : "no rep on the form" });
       continue;
     }
-    const day = et(o.statusChangedAt).day;
-    if (o.stageId === STAGES.highClosed) award(o.assignedTo, day, "Closes", p.highTicketClose, `High ticket close: ${o.name}`, "highCloses");
-    else award(o.assignedTo, day, "Closes", p.lowTicketClose, `Low ticket close: ${o.name}`, "lowCloses");
+    if (w.kind === "high") award(w.repId, w.day, "Closes", p.highTicketClose, `High ticket close: ${w.lead}`, "highCloses");
+    if (w.kind === "low") award(w.repId, w.day, "Closes", p.lowTicketClose, `Low ticket close: ${w.lead}`, "lowCloses");
     // Cash points are on the rep's running total, so small deals add up.
-    const r = rep(o.assignedTo);
+    const r = rep(w.repId);
     const before = p.cashStep > 0 ? Math.floor(r.cash / p.cashStep) : 0;
-    r.cash += o.value;
+    r.cash += w.cash;
     const steps = (p.cashStep > 0 ? Math.floor(r.cash / p.cashStep) : 0) - before;
-    events.push({ rep: o.assignedTo, day, metric: "cash", n: o.value });
-    if (steps > 0) award(o.assignedTo, day, "Cash", steps * p.cashPoints, `Cash bonus ($${Math.round(r.cash).toLocaleString("en-US")} collected)`);
+    events.push({ rep: w.repId, day: w.day, metric: "cash", n: w.cash });
+    if (steps > 0) award(w.repId, w.day, "Cash", steps * p.cashPoints, `Cash bonus ($${Math.round(r.cash).toLocaleString("en-US")} collected)`);
   }
 
   // Revived lead close: pays whoever made the dial that brought the lead back.
-  const since = `${addDays(cycle.start, -CALL_LOOKBACK_DAYS)}`;
-  for (const o of wins) {
-    const dial = revivalDial(outboundTo(byContact, o.contactId).filter((c) => c.at >= since), o.statusChangedAt);
-    if (dial?.userId) award(dial.userId, et(o.statusChangedAt).day, "Revived lead closes", p.revivedClose, `Revived Lead Close: ${o.name}`);
+  const since = addDays(cycle.start, -CALL_LOOKBACK_DAYS);
+  const contactsFor = (email: string) => new Set(opps.filter((o) => norm(o.email) === email).map((o) => o.contactId));
+  const dialsTo = (email: string) =>
+    [...contactsFor(email)].flatMap((id) => outboundTo(byContact, id)).filter((c) => c.at >= since).sort((a, b) => a.at.localeCompare(b.at));
+  for (const w of wins) {
+    if (w.kind === "cash" || !w.email) continue;
+    const dial = revivalDial(dialsTo(w.email), w.at);
+    if (dial?.userId) award(dial.userId, w.day, "Revived lead closes", p.revivedClose, `Revived Lead Close: ${w.lead}`);
   }
 
   // Lost deals closed out with too few dials get flagged.
@@ -368,7 +455,7 @@ export function computeBoard(input: Inputs): { board: Board; log: LogLine[] } {
     const dial = outboundTo(byContact, o.contactId).find((x) => x.userId === c.repId && x.at >= c.at && x.at <= deadline);
     if (!dial) continue;
     const revivals = o.stages.filter((s) => BOOKED.has(s.id) && s.at >= c.at).map((s) => s.at);
-    if (o.status === "won" && o.statusChangedAt >= c.at) revivals.push(o.statusChangedAt);
+    revivals.push(...wins.filter((w) => w.kind !== "cash" && w.email && w.email === norm(o.email) && w.at >= c.at).map((w) => w.at));
     const when = revivals.filter((at) => at <= deadline).sort()[0];
     if (!when || !inCycle(et(when).day)) continue;
     paid.add(o.id);
@@ -401,7 +488,9 @@ export function computeBoard(input: Inputs): { board: Board; log: LogLine[] } {
 
   // Cold pool.
   const cold: ColdDeal[] = [];
+  const sold = new Set(wins.map((w) => w.email).filter(Boolean));
   for (const o of opps) {
+    if (o.status === "won" || sold.has(norm(o.email))) continue;
     const dials = outboundTo(byContact, o.contactId);
     const last = dials.at(-1);
     const idle = last ? Math.floor((now.getTime() - Date.parse(last.at)) / 86400000) : null;

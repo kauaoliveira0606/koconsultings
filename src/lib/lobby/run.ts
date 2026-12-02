@@ -1,31 +1,59 @@
 /** One scoring job: pull GHL + Airtable, judge finished days, score, save. */
 import { airtableListFresh } from "@/lib/airtable/client";
 import { AARON_BASE_ID } from "@/lib/airtable/tables-aaron";
-import { parseDateOnly } from "@/lib/airtable/parse";
+import { parseDateOnly, parseNumericText } from "@/lib/airtable/parse";
 import { contactNoteDates, lobbyCalls, lobbyOpps, lobbyUsers } from "./ghl";
 import { CALL_LOOKBACK_DAYS } from "./rules";
 import { addDays, complianceCases, computeBoard, cycleFor, et, judge, type Inputs } from "./score";
 import { getClaims, getSettings, getVerdicts, saveSnapshot, saveVerdicts } from "./store";
 
-const TABLES = { affiliateEod: "tblMsNIo5ZbNECcSv", closerEod: "tbl0xIvtCZIjemZRZ", htNote: "tbltiRXQvojxiTJaM", lowNote: "tblFZy89IvQ6Dcsl0" };
+const TABLES = { affiliateEod: "tblMsNIo5ZbNECcSv", closerEod: "tbl0xIvtCZIjemZRZ", htNote: "tbltiRXQvojxiTJaM", lowNote: "tblFZy89IvQ6Dcsl0", followUp: "tblIv06rB4qG0msnZ" };
 const text = (v: unknown) => (typeof v === "string" ? v.trim() : "");
+const num = (v: unknown) => parseNumericText(v) ?? 0;
 
 async function forms() {
   const read = (id: string) => airtableListFresh<Record<string, unknown>>(AARON_BASE_ID, id);
-  const [aff, closer, ht, low] = await Promise.all([read(TABLES.affiliateEod), read(TABLES.closerEod), read(TABLES.htNote), read(TABLES.lowNote)]);
+  const [aff, closer, ht, low, follow] = await Promise.all([
+    read(TABLES.affiliateEod), read(TABLES.closerEod), read(TABLES.htNote), read(TABLES.lowNote), read(TABLES.followUp),
+  ]);
   return {
     eods: [
-      ...aff.map((r) => ({ name: text(r.fields["Your Name"]), date: parseDateOnly(r.fields.Date) ?? "", createdTime: r.createdTime })),
+      ...aff.map((r) => ({
+        name: text(r.fields["Your Name"]),
+        date: parseDateOnly(r.fields.Date) ?? "",
+        createdTime: r.createdTime,
+        affiliate: {
+          closes: num(r.fields["Software closes"]),
+          cash: num(r.fields["Cash collected Affiliate"]),
+          booked: num(r.fields["New high ticket calls booked"]),
+          showed: num(r.fields["Calls showed"]),
+        },
+      })),
       ...closer.map((r) => ({ name: text(r.fields["Closer Name"]), date: parseDateOnly(r.fields.Date) ?? "", createdTime: r.createdTime })),
     ],
     htNotes: ht.map((r) => ({
+      leadName: text(r.fields["Full Name (Lead)"]),
       leadEmail: text(r.fields["Email (Lead)"]),
       outcome: text(r.fields["Call Outcome"]),
       setter: text(r.fields["Setters Full Name"]) || text(r.fields["Setters Name"]),
+      cash: num(r.fields["Cash Collected"]),
       date: parseDateOnly(r.fields.Date) ?? "",
       createdTime: r.createdTime,
     })),
-    lowNotes: low.map((r) => ({ leadEmail: text(r.fields["Lead Email"]), createdTime: r.createdTime })),
+    lowNotes: low.map((r) => ({
+      rep: text(r.fields["Your Name"]),
+      leadName: text(r.fields["Lead Name"]),
+      leadEmail: text(r.fields["Lead Email"]),
+      cash: num(r.fields["CPA?"]),
+      date: parseDateOnly(r.fields.Date) ?? "",
+      createdTime: r.createdTime,
+    })),
+    followUps: follow.map((r) => ({
+      setter: text(r.fields["Setter Name"]),
+      leadName: `${text(r.fields["Lead First Name"])} ${text(r.fields["Lead Last Name"])}`.trim(),
+      cash: num(r.fields["Cash Collected"]),
+      date: parseDateOnly(r.fields["Payment Collected Date"]) ?? "",
+    })),
   };
 }
 

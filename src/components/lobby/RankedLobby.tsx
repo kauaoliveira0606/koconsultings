@@ -134,7 +134,7 @@ export function RankedLobby({
   }
 
   return (
-    <div className={`${s.root} ${variant === "panel" ? "" : s.full} ${tv ? s.tv : ""}`}>
+    <div className={`${s.root} ${variant === "panel" ? s.flat : s.full} ${tv ? s.tv : ""}`}>
       {burst && (
         <>
           {Array.from({ length: 90 }, (_, i) => (
@@ -158,8 +158,8 @@ export function RankedLobby({
 
       {board.unattributed.length > 0 && (
         <div className={`${s.card} ${s.alert}`}>
-          <b>⚠️ {board.unattributed.length} won deal(s) with no owner. Nobody is getting these points.</b>
-          <div className={s.sub}>Assign them in GoHighLevel: {board.unattributed.map((u) => `${u.name} (${u.stage}${u.cash ? `, ${money(u.cash)}` : ""})`).join(" · ")}</div>
+          <b>⚠️ {board.unattributed.length} Airtable close(s) or payment(s) not matched to a rep. Nobody is getting these points.</b>
+          <div className={s.sub}>Fix the rep name on the form, or add it under name matching: {board.unattributed.map((u) => `${u.name} (${u.stage}${u.cash ? `, ${money(u.cash)}` : ""})`).join(" · ")}</div>
         </div>
       )}
 

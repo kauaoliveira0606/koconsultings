@@ -1,4 +1,6 @@
 .root{--bg:#0a0e16;--panel:#111726;--line:rgba(255,255,255,.09);--text:#f1f5f9;--dim:#a8b6cc;--accent:#22d3ee;--green:#22c55e;--yellow:#eab308;--red:#ef4444;background:var(--bg);color:var(--text);border-radius:18px;padding:22px;font-size:15px;line-height:1.5}
+/* On the dashboard the lobby sits straight on the dark page, with no box around it. */
+.flat{background:transparent;border-radius:0;padding:0}
 .full{border-radius:0;min-height:100vh;padding:28px clamp(14px,4vw,48px) 60px}
 .tv{font-size:22px}
 .head{display:flex;flex-wrap:wrap;gap:16px;align-items:center;justify-content:space-between;margin-bottom:18px}

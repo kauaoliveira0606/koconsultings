@@ -7,10 +7,11 @@ const opp = (o: Partial<Opp> & { id: string }): Opp => ({
   value: 0, lostReasonId: null, createdAt: "2026-12-02T15:00:00.000Z", statusChangedAt: "2026-12-02T15:00:00.000Z", stages: [], ...o,
 });
 const call = (id: string, contactId: string, at: string, seconds = 0, userId = "u1"): Call => ({ id, contactId, at, seconds, userId, outbound: true });
+const note = (id: string, date = "2026-12-02", cash = 0, who = "Ewan", createdTime = `${date}T17:00:00.000Z`) => ({ rep: who, leadName: id, leadEmail: `${id}@x.com`, cash, date, createdTime });
 const base = (patch: Partial<Inputs>): Inputs => ({
   now: new Date("2026-12-05T18:00:00Z"), cycle: { start: "2026-12-01", end: "2026-12-31" }, settings: DEFAULT_SETTINGS,
   users: [{ id: "u1", name: "Evan Smith" }, { id: "u2", name: "James Smith" }],
-  opps: [], calls: [], eods: [], htNotes: [], lowNotes: [], claims: [], verdicts: {}, ...patch,
+  opps: [], calls: [], eods: [], htNotes: [], lowNotes: [], followUps: [], claims: [], verdicts: {}, ...patch,
 });
 const rep = (i: Inputs, id = "u1") => computeBoard(i).board.reps.find((r) => r.id === id)!;
 
@@ -23,21 +24,31 @@ describe("ranked lobby scoring", () => {
   it("no speed bonus after 5 minutes", () => {
     expect(rep(base({ opps: [opp({ id: "a" })], calls: [call("1", "c-a", "2026-12-02T15:06:00.000Z")] })).speedWins).toBe(0);
   });
-  it("cash is the multiplier and accumulates across deals", () => {
-    const won = (id: string) => opp({ id, stageId: STAGES.lowClosed, status: "won", value: 300 });
-    const r = rep(base({ opps: [won("a"), won("b")] }));
-    expect(r.cash).toBe(600);
-    expect(r.points).toBe(2 * 100 + 3 * 20);
+  it("counts closes and cash from Airtable, not GHL won deals", () => {
+    const ghlOnly = opp({ id: "z", stageId: STAGES.lowClosed, status: "won", value: 999 });
+    const r = rep(base({ opps: [ghlOnly], lowNotes: [note("a", "2026-12-02", 300), note("b", "2026-12-02", 300), note("b", "2026-12-02", 300)] }));
+    expect([r.lowCloses, r.cash, r.points]).toEqual([2, 600, 2 * 100 + 3 * 20]);
   });
-  it("lists won deals with no owner", () => {
-    const { board } = computeBoard(base({ opps: [opp({ id: "a", status: "won", assignedTo: null, stageId: STAGES.lowClosed })] }));
+  it("falls back to the Affiliate EOD on a day with no post-call note", () => {
+    const eod = { name: "Ewan", date: "2026-12-02", createdTime: "2026-12-03T02:00:00Z", affiliate: { closes: 2, cash: 450, booked: 1, showed: 0 } };
+    const typed = rep(base({ eods: [eod] }));
+    expect([typed.lowCloses, typed.cash, typed.booked]).toEqual([2, 450, 1]);
+    expect(rep(base({ eods: [eod], lowNotes: [note("a", "2026-12-02", 225)] })).lowCloses).toBe(1);
+  });
+  it("shows the board names while forms still match", () => {
+    const r = rep(base({ lowNotes: [note("a", "2026-12-02", 0, "James")] }), "u2");
+    expect([r.name, r.lowCloses]).toEqual(["James", 1]);
+    expect(rep(base({ lowNotes: [note("a")] })).name).toBe("Ewan");
+  });
+  it("lists closes whose rep name matches nobody", () => {
+    const { board } = computeBoard(base({ lowNotes: [note("a", "2026-12-02", 225, "Zed")] }));
     expect(board.unattributed).toHaveLength(1);
     expect(board.reps).toHaveLength(0);
   });
   it("pays booked and shown calls, matching the form name to the GHL user", () => {
     const r = rep(base({
       opps: [opp({ id: "a", stages: [{ id: STAGES.bookedOutbound, at: "2026-12-02T16:00:00.000Z" }] })],
-      htNotes: [{ leadEmail: "a@x.com", outcome: "No Close", setter: "Ewan", date: "2026-12-03", createdTime: "2026-12-03T20:00:00Z" }],
+      htNotes: [{ leadName: "a", leadEmail: "a@x.com", outcome: "No Close", setter: "Ewan", cash: 0, date: "2026-12-03", createdTime: "2026-12-03T20:00:00Z" }],
     }));
     expect([r.booked, r.showed, r.points]).toEqual([1, 1, 60]);
   });
@@ -52,7 +63,8 @@ describe("ranked lobby scoring", () => {
   });
   it("pays the reopen spiff only to another rep who dials and revives", () => {
     const i = base({
-      opps: [opp({ id: "a", status: "won", stageId: STAGES.lowClosed, statusChangedAt: "2026-12-04T17:00:00.000Z" })],
+      opps: [opp({ id: "a" })],
+      lowNotes: [note("a", "2026-12-04")],
       calls: [call("1", "c-a", "2026-12-04T16:00:00.000Z", 0, "u2")],
       claims: [{ opportunityId: "a", repId: "u2", ownerId: "u1", at: "2026-12-03T10:00:00.000Z" }],
     });
@@ -60,13 +72,14 @@ describe("ranked lobby scoring", () => {
     expect(rep({ ...i, calls: [] }, "u1").reopens).toBe(0);
   });
   it("pays a revived lead close to the rep who brought it back", () => {
-    const won = opp({ id: "a", createdAt: "2026-11-20T15:00:00.000Z", status: "won", stageId: STAGES.lowClosed, statusChangedAt: "2026-12-04T17:00:00.000Z" });
+    const lead = opp({ id: "a", createdAt: "2026-11-20T15:00:00.000Z" });
+    const closed = [note("a", "2026-12-04", 0, "James")];
     const first = call("1", "c-a", "2026-11-21T16:00:00.000Z");
     const back = call("2", "c-a", "2026-12-04T16:00:00.000Z", 0, "u2");
-    expect(rep(base({ opps: [won], calls: [first, back] }), "u2").points).toBe(200);
+    expect(rep(base({ opps: [lead], lowNotes: closed, calls: [first, back] }), "u2").points).toBe(300);
     // Never dialed before, or under 7 days quiet: nothing.
-    expect(rep(base({ opps: [won], calls: [back] }), "u2").points).toBe(0);
-    expect(rep(base({ opps: [won], calls: [call("1", "c-a", "2026-11-29T16:00:00.000Z"), back] }), "u2").points).toBe(0);
+    expect(rep(base({ opps: [lead], lowNotes: closed, calls: [back] }), "u2").points).toBe(100);
+    expect(rep(base({ opps: [lead], lowNotes: closed, calls: [call("1", "c-a", "2026-11-29T16:00:00.000Z"), back] }), "u2").points).toBe(100);
   });
   it("judges compliance after the deadline", () => {
     const i = base({

@@ -49,7 +49,7 @@ export function LobbyPanel() {
     return d.error ?? null;
   }
 
-  if (!data || !draft) return <div className={s.root}>{status || "Loading the Ranked Lobby..."}</div>;
+  if (!data || !draft) return <div className={`${s.root} ${s.flat}`}>{status || "Loading the Ranked Lobby..."}</div>;
   const set = (patch: Partial<Settings>) => setDraft({ ...draft, ...patch });
   const save = () => {
     const map = Object.fromEntries(aliases.split("\n").map((l) => l.split("=").map((x) => x.trim())).filter((x) => x.length === 2 && x[0] && x[1]));
@@ -58,7 +58,7 @@ export function LobbyPanel() {
 
   return (
     <div>
-      <div className={s.root} style={{ marginBottom: 12, display: "flex", flexWrap: "wrap", gap: 10, alignItems: "center" }}>
+      <div className={`${s.root} ${s.flat}`} style={{ marginBottom: 16, display: "flex", flexWrap: "wrap", gap: 10, alignItems: "center" }}>
         <button type="button" className={s.btn} disabled={busy} onClick={() => act("refresh")}>Refresh now</button>
         <a className={`${s.btn} ${s.ghost}`} href={`${data.link}&tv=1`} target="_blank" rel="noreferrer">TV mode</a>
         <button type="button" className={`${s.btn} ${s.ghost}`} onClick={() => setOpen(!open)}>{open ? "Hide admin" : "Admin controls"}</button>
@@ -66,7 +66,7 @@ export function LobbyPanel() {
       </div>
 
       {open && (
-        <div className={s.root} style={{ marginBottom: 12 }}>
+        <div className={`${s.root} ${s.flat}`} style={{ marginBottom: 20 }}>
           <div className={`${s.card} ${s.alert}`}><b>Rules are frozen for the December 2026 cycle.</b> <span className={s.sub}>Changing a value re-scores the whole cycle for everyone.</span></div>
           <div className={s.form}>
             {(Object.keys(POINT_LABELS) as (keyof Points)[]).map((k) => (
@@ -106,7 +106,7 @@ export function LobbyPanel() {
         </div>
       )}
 
-      {data.board ? <RankedLobby board={data.board} variant="panel" onClaim={claim} /> : <div className={s.root}>No scores yet. Press Refresh now.</div>}
+      {data.board ? <RankedLobby board={data.board} variant="panel" onClaim={claim} /> : <div className={`${s.root} ${s.flat}`}>No scores yet. Press Refresh now.</div>}
     </div>
   );
 }

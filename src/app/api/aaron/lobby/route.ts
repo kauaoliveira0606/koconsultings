@@ -34,6 +34,7 @@ function clean(input: Partial<Settings>, current: Settings): Settings {
     spiffText: words(input.spiffText, current.spiffText),
     spiffMetric: input.spiffMetric === undefined ? current.spiffMetric : input.spiffMetric in SPIFF_METRICS ? input.spiffMetric : "",
     rewardText: words(input.rewardText, current.rewardText),
+    names: current.names,
     aliases: input.aliases && typeof input.aliases === "object" ? input.aliases : current.aliases,
     requireNotes: typeof input.requireNotes === "boolean" ? input.requireNotes : current.requireNotes,
   };

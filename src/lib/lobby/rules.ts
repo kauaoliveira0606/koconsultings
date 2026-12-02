@@ -88,6 +88,8 @@ export type Settings = {
   rewardText: string;
   /** Name as typed on Airtable forms -> name of the GoHighLevel user. */
   aliases: Record<string, string>;
+  /** GoHighLevel user name -> the name shown on the board. */
+  names: Record<string, string>;
   /** Require a GHL contact note on every connected lead for the daily compliance points. */
   requireNotes: boolean;
 };
@@ -100,6 +102,7 @@ export const DEFAULT_SETTINGS: Settings = {
   spiffMetric: "",
   rewardText: "Top 3 point-earners at the end of the cycle win the monthly reward.",
   aliases: { Ewan: "Evan Smith" },
+  names: { "Evan Smith": "Ewan", "James Smith": "James" },
   requireNotes: true,
 };
 

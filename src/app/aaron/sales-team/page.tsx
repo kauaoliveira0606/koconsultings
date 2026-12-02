@@ -5,8 +5,6 @@ import { cellStatus } from "@/lib/weekly-scorecard";
 import type { GoalsConfig } from "@/lib/goals";
 import { StatCardGrid, DashboardSection } from "@/components/dashboard/StatCardGrid";
 import { LobbyPanel } from "@/components/lobby/LobbyPanel";
-import { CloserLeaderboard } from "@/components/dashboard/CloserLeaderboard";
-import { SetterLeaderboard } from "@/components/dashboard/SetterLeaderboard";
 import { RangeFilterBar } from "@/components/dashboard/RangeFilterBar";
 import { DataTable, type Column } from "@/components/dashboard/DataTable";
 import { useSharedRange } from "@/lib/range-context";
@@ -109,32 +107,12 @@ export default function SalesTeamPage() {
 
   return (
     <div>
-      <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
-        <h1 className="text-2xl font-bold">Sales Team</h1>
-        <RangeFilterBar value={range} onChange={setRange} />
-      </div>
+      <LobbyPanel />
 
-      <DashboardSection title="Remote Sales HQ Ranked Lobby">
-        <LobbyPanel />
-      </DashboardSection>
-
-      <DashboardSection title="Closer Leaderboard">
-        <CloserLeaderboard
-          apiPath="/api/aaron/sales-team/closer-leaderboard"
-          range={range}
-          goals={goals}
-        />
-      </DashboardSection>
-
-      <DashboardSection title="Setter Leaderboard">
-        <SetterLeaderboard
-          apiPath="/api/aaron/sales-team/setter-leaderboard"
-          range={range}
-          goals={goals}
-        />
-      </DashboardSection>
-
-      <div className="ko-light-panel">
+      <div>
+        <div className="mt-12">
+          <RangeFilterBar value={range} onChange={setRange} />
+        </div>
         <DashboardSection title="Speed to Lead">
           <StatCardGrid>
             <StatCard

@@ -49,7 +49,7 @@ export function morningReport(board: Board, link: string): string {
   }
   const unclaimed = board.cold.filter((c) => !c.claim).length;
   if (unclaimed) out.push(`🧊 ${unclaimed} cold deal${unclaimed === 1 ? "" : "s"} up for grabs · revive one for +${board.points.reopen} pts · Revived Lead Close (7+ days) +${board.points.revivedClose}`);
-  if (board.unattributed.length) out.push(`⚠️ ${board.unattributed.length} won deal(s) have no owner in GHL, so nobody is getting the points. Admin: assign them.`);
+  if (board.unattributed.length) out.push(`⚠️ ${board.unattributed.length} Airtable close(s) or payment(s) not matched to a rep, so nobody is getting the points. Admin: fix the rep name.`);
   out.push(`🎁 ${board.rewardText}`, `📺 Live board: ${link}`);
   return out.join("\n");
 }
