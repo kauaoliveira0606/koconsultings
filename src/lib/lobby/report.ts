@@ -55,5 +55,5 @@ export function morningReport(board: Board, link: string): string {
 }
 
 export function lobbyLink(): string {
-  return `https://koconsultings.com/ranked-lobby?k=${process.env.AARON_LOBBY_KEY ?? ""}`;
+  return `https://www.koconsultings.com/ranked-lobby?k=${process.env.AARON_LOBBY_KEY ?? ""}`;
 }
