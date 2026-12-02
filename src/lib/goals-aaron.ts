@@ -49,6 +49,8 @@ export async function getAaronGoals(): Promise<GoalsConfig> {
     showRate: { min: 0.7 },
     attributionRate: { min: 0.9 },
     yearlyShare: { min: 0.3 },
+    // HT Booking Rate (from Affiliate): user's KPI 2026-12-01, over 10% is good.
+    htBookingRateFromLt: { min: 0.1 },
     speedToLeadMinutes: { max: 5 },
     touchPointsPerLead: { min: 5 },
   };

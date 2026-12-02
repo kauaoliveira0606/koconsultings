@@ -873,8 +873,8 @@ function buildSpecs(
           key: "htBookingRateFromLt",
           label: "HT Booking Rate (from Affiliate)",
           format: "percent",
-          goal: null,
-          goalDirection: null,
+          goal: goals.htBookingRateFromLt?.min ?? null,
+          goalDirection: goals.htBookingRateFromLt ? "higher" : null,
           // Affiliate EOD new high ticket calls booked ÷ Affiliate EOD software
           // closes (client definition, 2026-10-25).
           day: (c) => safeDivide(dNewHtBooked(c), dEodClosed(c) || null),

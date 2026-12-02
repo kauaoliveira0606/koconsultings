@@ -30,6 +30,7 @@ export type GoalsConfig = {
   highTicketCloseRate?: MinGoal | null;
   attributionRate?: MinGoal | null;
   yearlyShare?: MinGoal | null;
+  htBookingRateFromLt?: MinGoal | null;
   /** Average minutes from opt-in to first rep call. */
   speedToLeadMinutes?: MaxGoal | null;
   /** Touch points (double-dial = 1) per lead in its first 14 days. */
