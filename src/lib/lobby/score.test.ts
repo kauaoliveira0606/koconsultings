@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { postsFor } from "./report";
 import { DEFAULT_SETTINGS, quarterFor, quarterStandings } from "./rules";
 import { complianceCases, computeBoard, cycleFor, onTime, sundayOf, STAGES, type Call, type Inputs, type Opp } from "./score";
 
@@ -137,6 +138,12 @@ describe("ranked lobby scoring", () => {
     it("pays nothing until a start date is set", () => {
       expect(bonus("2026-12-13T09:00:00Z", "u1", quiet)).toBe(0);
     });
+  });
+  it("posts daily, the week on Sundays and the month on the 1st", () => {
+    expect(postsFor("2026-12-02")).toEqual(["daily"]);
+    expect(postsFor("2026-12-06")).toEqual(["daily", "weekly"]);
+    expect(postsFor("2027-01-01")).toEqual(["daily", "monthly"]);
+    expect(postsFor("2026-11-01")).toEqual(["daily", "weekly", "monthly"]);
   });
   it("resets on the 1st unless a custom cycle covers the day", () => {
     expect(cycleFor("2027-01-01", DEFAULT_SETTINGS)).toEqual({ start: "2027-01-01", end: "2027-01-31" });

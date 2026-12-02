@@ -8,7 +8,7 @@ import { RankedLobby } from "./RankedLobby";
 import s from "./lobby.module.css";
 
 /** Visitors without the admin login get only the board and the link. */
-type Data = { admin?: boolean; board: Board | null; log: LogLine[]; settings: Settings; link: string; preview: string; error?: string };
+type Data = { admin?: boolean; board: Board | null; log: LogLine[]; settings: Settings; link: string; error?: string };
 
 export function LobbyPanel() {
   const [data, setData] = useState<Data | null>(null);
@@ -108,7 +108,8 @@ export function LobbyPanel() {
             <button type="button" className={`${s.btn} ${s.ghost}`} disabled={busy} onClick={() => act("refresh", { recheck: true })}>Re-check every day&apos;s CRM compliance</button>
           </div>
           <div className={s.label} style={{ marginTop: 18 }}>Next Discord morning post (preview)</div>
-          <div className={s.pre}>{data.preview || "Refresh once to build it."}</div>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={`/api/aaron/lobby/card?v=${data.board?.updatedAt ?? ""}`} alt="Tomorrow's daily Discord card" style={{ width: "100%", maxWidth: 600, borderRadius: 12 }} />
           <div className={s.label} style={{ marginTop: 18 }}>Scoring log (connections are totaled on the board)</div>
           <div className={s.pre}>{data.log.map((l) => `${l.day}  ${l.rep}  +${l.points}  ${l.what}`).join("\n") || "Nothing yet."}</div>
         </div>

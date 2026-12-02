@@ -4,7 +4,7 @@ import { AARON_BASE_ID } from "@/lib/airtable/tables-aaron";
 import { parseDateOnly, parseNumericText } from "@/lib/airtable/parse";
 import { contactNoteDates, lobbyCalls, lobbyOpps, lobbyUsers } from "./ghl";
 import { CALL_LOOKBACK_DAYS, quarterFor, quarterStandings, type MonthTotals } from "./rules";
-import { addDays, complianceCases, computeBoard, cycleFor, et, judge, type Inputs } from "./score";
+import { addDays, complianceCases, computeBoard, cycleFor, et, judge, weekLeaders, type Inputs } from "./score";
 import { getMonths, getSettings, getVerdicts, saveMonths, saveSnapshot, saveVerdicts } from "./store";
 
 const TABLES = { affiliateEod: "tblMsNIo5ZbNECcSv", closerEod: "tbl0xIvtCZIjemZRZ", htNote: "tbltiRXQvojxiTJaM", lowNote: "tblFZy89IvQ6Dcsl0", followUp: "tblIv06rB4qG0msnZ" };
@@ -61,7 +61,7 @@ async function forms() {
  * `reportDay` picks the cycle (default today). `dry` writes nothing.
  * `recheck` throws away this cycle's daily compliance verdicts and judges them again.
  */
-export async function runLobby(opts: { dry?: boolean; recheck?: boolean; reportDay?: string; now?: Date } = {}) {
+export async function runLobby(opts: { dry?: boolean; recheck?: boolean; reportDay?: string; now?: Date; weekStart?: string } = {}) {
   const now = opts.now ?? new Date();
   const [settings, saved] = opts.dry
     ? await Promise.all([getSettings().catch(async () => (await import("./rules")).DEFAULT_SETTINGS), getVerdicts().catch(() => ({}))])
@@ -107,5 +107,7 @@ export async function runLobby(opts: { dry?: boolean; recheck?: boolean; reportD
     // A past cycle (the final report on the 1st) must not overwrite today's board.
     if (!opts.reportDay || cycle.start === cycleFor(et(now).day, settings).start) await saveSnapshot(result.board, result.log);
   }
-  return { ...result, calls: calls.length, opps: opps.length };
+  // The Sunday post needs the whole Sunday-to-Saturday week, even when it crosses a month.
+  const week = opts.weekStart ? { start: opts.weekStart, end: addDays(opts.weekStart, 6), ...weekLeaders(input, opts.weekStart) } : null;
+  return { ...result, week, calls: calls.length, opps: opps.length };
 }

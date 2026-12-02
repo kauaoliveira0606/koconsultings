@@ -5,6 +5,11 @@ import type { NextConfig } from "next";
 const MONEY_MAGNET = "https://the-money-magnet.vercel.app";
 
 const nextConfig: NextConfig = {
+  // The Ranked Lobby Discord cards read their fonts from disk.
+  outputFileTracingIncludes: {
+    "/api/cron/ranked-lobby": ["./src/lib/lobby/fonts/*"],
+    "/api/aaron/lobby/card": ["./src/lib/lobby/fonts/*"],
+  },
   async rewrites() {
     return [
       { source: "/money-bronson", destination: `${MONEY_MAGNET}/money-bronson` },

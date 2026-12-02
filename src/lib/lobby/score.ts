@@ -278,7 +278,7 @@ function airtableWins(input: Inputs, resolve: (name: string) => string | null): 
 }
 
 /** Who leads one Sunday-to-Saturday week on points and on cash, scored without the weekly bonuses themselves. */
-function weekLeaders(input: Inputs, start: string): { rows: RepRow[]; points: RepRow[]; cash: RepRow[] } {
+export function weekLeaders(input: Inputs, start: string): { rows: RepRow[]; points: RepRow[]; cash: RepRow[] } {
   const settings = { ...input.settings, weeklyBonusStart: "" };
   const rows = computeBoard({ ...input, settings, cycle: { start, end: addDays(start, 6) } }).board.reps;
   const top = (value: (r: RepRow) => number) => {
@@ -313,7 +313,7 @@ export function computeBoard(input: Inputs): { board: Board; log: LogLine[] } {
       r = {
         id, name: userName.get(id) ?? "Unknown rep", rank: 0, points: 0, tier: 0, dials: 0, connections: 0, speedWins: 0,
         booked: 0, showed: 0, lowCloses: 0, highCloses: 0, cash: 0, compliantDays: 0, streak: 0,
-        flags: [], deductions: [], lastVerdict: null, breakdown: {}, daily: {}, dailyDials: {},
+        flags: [], deductions: [], lastVerdict: null, breakdown: {}, daily: {}, dailyDials: {}, dailyCloses: {}, dailyCash: {},
       };
       reps.set(id, r);
     }
@@ -425,6 +425,8 @@ export function computeBoard(input: Inputs): { board: Board; log: LogLine[] } {
     const r = rep(w.repId);
     const before = p.cashStep > 0 ? Math.floor(r.cash / p.cashStep) : 0;
     r.cash += w.cash;
+    r.dailyCash[w.day] = (r.dailyCash[w.day] ?? 0) + w.cash;
+    if (w.kind !== "cash") r.dailyCloses[w.day] = (r.dailyCloses[w.day] ?? 0) + 1;
     const steps = (p.cashStep > 0 ? Math.floor(r.cash / p.cashStep) : 0) - before;
     events.push({ rep: w.repId, day: w.day, metric: "cash", n: w.cash });
     if (steps > 0) award(w.repId, w.day, "Cash", steps * p.cashPoints, `Cash bonus ($${Math.round(r.cash).toLocaleString("en-US")} collected)`);

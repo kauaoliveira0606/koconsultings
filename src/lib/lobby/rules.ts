@@ -176,6 +176,9 @@ export type RepRow = {
   breakdown: Record<string, number>;
   /** Outbound dials per day of the cycle. */
   dailyDials: Record<string, number>;
+  /** Closes and cash per day, for the Discord cards. */
+  dailyCloses: Record<string, number>;
+  dailyCash: Record<string, number>;
   /** Points per day of the cycle up to today. */
   daily: Record<string, number>;
 };

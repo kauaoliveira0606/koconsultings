@@ -3,7 +3,7 @@
  */
 import type { NextRequest } from "next/server";
 import { ADMIN_COOKIE, SERVICE_TOKEN, roleFromCookies } from "@/lib/admin-gate";
-import { lobbyLink, morningReport } from "@/lib/lobby/report";
+import { lobbyLink } from "@/lib/lobby/report";
 import { DEFAULT_POINTS, SPIFF_METRICS, type Settings } from "@/lib/lobby/rules";
 import { runLobby } from "@/lib/lobby/run";
 import { getSettings, latestSnapshot, saveSettings } from "@/lib/lobby/store";
@@ -32,7 +32,6 @@ async function adminView() {
     log: snapshot?.log ?? [],
     settings,
     link: lobbyLink(),
-    preview: snapshot ? morningReport(snapshot.board, lobbyLink()) : "",
   });
 }
 
