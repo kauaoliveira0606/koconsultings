@@ -107,7 +107,7 @@ export function RankedLobby({
   const tv = variant === "tv";
   const rep = board.reps.find((r) => r.id === picked) ?? board.reps[0];
   const week = board.weeks.at(-1);
-  const days = rep ? Object.keys(rep.daily).sort().slice(-7) : [];
+  const days = rep ? [...new Set([...Object.keys(rep.daily), ...Object.keys(rep.dailyDials ?? {})])].sort().slice(-7) : [];
   const spiffLeader = board.reps.find((r) => r.id === board.spiff?.leaderId);
   const p = board.points;
   const ways: [number | string, string, string][] = [
@@ -120,7 +120,8 @@ export function RankedLobby({
     [`+${p.reopen}`, "Reopen spiff: revive a cold deal", "#38bdf8"],
     [`+${p.lowTicketClose}`, "Low ticket close", "#eab308"],
     [`+${p.connected}`, `Connected conversation (${CONNECTED_SECONDS}s+)`, "#f59e0b"],
-    [`+${p.dial}`, "Every dial logged", "#f59e0b"],
+    [`+${p.dials150}`, "150 dials in a day", "#f59e0b"],
+    [`+${p.dials300}`, "300 dials in a day", "#f97316"],
   ];
 
   async function claim(id: string) {
@@ -223,7 +224,7 @@ export function RankedLobby({
             <table className={s.table}>
               <tbody>
                 {days.length === 0 && <tr><td>No points yet.</td></tr>}
-                {[...days].reverse().map((d) => <tr key={d}><td>{short(d)}</td><td>+{num(rep.daily[d])} pts</td></tr>)}
+                {[...days].reverse().map((d) => <tr key={d}><td>{short(d)}</td><td>{num(rep.dailyDials?.[d] ?? 0)} dials</td><td>+{num(rep.daily[d] ?? 0)} pts</td></tr>)}
               </tbody>
             </table>
             <div className={s.label} style={{ marginTop: 14 }}>Where the points came from</div>

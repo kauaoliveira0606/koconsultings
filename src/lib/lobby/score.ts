@@ -224,13 +224,13 @@ export function computeBoard(input: Inputs): { board: Board; log: LogLine[] } {
       r = {
         id, name: userName.get(id) ?? "Unknown rep", rank: 0, points: 0, tier: 0, dials: 0, connections: 0, speedWins: 0,
         booked: 0, showed: 0, lowCloses: 0, highCloses: 0, cash: 0, reopens: 0, compliantDays: 0, streak: 0,
-        flags: [], lastVerdict: null, breakdown: {}, daily: {},
+        flags: [], lastVerdict: null, breakdown: {}, daily: {}, dailyDials: {},
       };
       reps.set(id, r);
     }
     return r;
   };
-  type Counter = "dials" | "connections" | "speedWins" | "booked" | "showed" | "lowCloses" | "highCloses" | "reopens" | "compliantDays";
+  type Counter = "connections" | "speedWins" | "booked" | "showed" | "lowCloses" | "highCloses" | "reopens" | "compliantDays";
   const award = (repId: string, day: string, kind: string, points: number, what: string, counter?: Counter) => {
     const r = rep(repId);
     r.points += points;
@@ -243,20 +243,31 @@ export function computeBoard(input: Inputs): { board: Board; log: LogLine[] } {
     log.push({ day, rep: r.name, points, what });
   };
 
-  // Dials and connected conversations (one connection per lead per day).
+  // Dials (counted, paid by milestone below) and connected conversations (one per lead per day).
   const connectedSeen = new Set<string>();
   for (const c of sorted) {
     if (!c.userId) continue;
     const { day, hour } = et(c.at);
     if (!inCycle(day)) continue;
     if (c.outbound) {
-      award(c.userId, day, "Dials", p.dial, "Dial", "dials");
+      const r = rep(c.userId);
+      r.dials += 1;
+      r.dailyDials[day] = (r.dailyDials[day] ?? 0) + 1;
+      events.push({ rep: c.userId, day, metric: "dials", n: 1 });
       if (hour < 12) dialsBeforeNoon.push({ rep: c.userId, day });
     }
     const key = `${c.userId}|${c.contactId}|${day}`;
     if (c.seconds >= CONNECTED_SECONDS && !connectedSeen.has(key)) {
       connectedSeen.add(key);
       award(c.userId, day, "Connections", p.connected, "Connected conversation", "connections");
+    }
+  }
+
+  // Dial milestones, per day.
+  for (const r of [...reps.values()]) {
+    for (const [day, n] of Object.entries(r.dailyDials)) {
+      if (n >= 300) award(r.id, day, "Dial milestones", p.dials300, "300 dials in a day");
+      else if (n >= 150) award(r.id, day, "Dial milestones", p.dials150, "150 dials in a day");
     }
   }
 

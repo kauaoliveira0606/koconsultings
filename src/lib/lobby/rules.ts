@@ -1,19 +1,21 @@
 /** Remote Sales HQ Ranked Lobby: point values, tiers, settings and shared types. Safe to import in the browser. */
 
 export const DEFAULT_POINTS = {
-  lowTicketClose: 10,
-  highTicketClose: 100,
+  lowTicketClose: 100,
+  highTicketClose: 1000,
   /** Points per full cash step: the big multiplier is cash collected, not deal count. */
   cashPoints: 20,
   cashStep: 200,
   booked: 20,
   /** A call they booked actually showed. */
   showed: 40,
-  dial: 1,
+  /** Dial milestones, per rep per day. Hitting 300 pays 100 for the day in total, not 50 + 100. */
+  dials150: 50,
+  dials300: 100,
   connected: 5,
   speedToLead: 25,
   /** EOD + post-call notes on time and the CRM clean, per day. */
-  compliance: 50,
+  compliance: 10,
   reopen: 15,
 };
 export type Points = typeof DEFAULT_POINTS;
@@ -25,7 +27,8 @@ export const POINT_LABELS: Record<keyof Points, string> = {
   cashStep: "Cash step ($ collected)",
   booked: "High ticket call booked",
   showed: "Booked call showed",
-  dial: "Dial logged",
+  dials150: "150 dials in a day",
+  dials300: "300 dials in a day (total for the day)",
   connected: "Connected conversation (60s+)",
   speedToLead: "First dial inside 5 minutes",
   compliance: "EOD + notes + CRM clean (per day)",
@@ -119,6 +122,8 @@ export type RepRow = {
   /** What kept the latest judged day from paying, if anything. */
   lastVerdict: { day: string; verdict: Verdict } | null;
   breakdown: Record<string, number>;
+  /** Outbound dials per day of the cycle. */
+  dailyDials: Record<string, number>;
   /** Points per day of the cycle up to today. */
   daily: Record<string, number>;
 };

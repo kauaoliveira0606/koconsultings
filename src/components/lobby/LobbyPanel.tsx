@@ -102,7 +102,7 @@ export function LobbyPanel() {
           </div>
           <div className={s.label} style={{ marginTop: 18 }}>Next Discord morning post (preview)</div>
           <div className={s.pre}>{data.preview || "Refresh once to build it."}</div>
-          <div className={s.label} style={{ marginTop: 18 }}>Scoring log (dials and connections are totaled on the board)</div>
+          <div className={s.label} style={{ marginTop: 18 }}>Scoring log (connections are totaled on the board)</div>
           <div className={s.pre}>{data.log.map((l) => `${l.day}  ${l.rep}  +${l.points}  ${l.what}`).join("\n") || "Nothing yet."}</div>
         </div>
       )}

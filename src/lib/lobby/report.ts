@@ -31,7 +31,7 @@ export function morningReport(board: Board, link: string): string {
   for (const r of [...board.reps].sort((a, b) => (b.daily[day] ?? 0) - (a.daily[day] ?? 0))) {
     const last7 = [6, 5, 4, 3, 2, 1, 0].map((n) => addDays(day, -n)).filter((d) => d >= board.cycle.start);
     const v = r.lastVerdict?.day === day ? r.lastVerdict.verdict : null;
-    out.push(`**${r.name}**: +${num(r.daily[day] ?? 0)} pts · trend ${last7.map((d) => num(r.daily[d] ?? 0)).join(" → ")}`);
+    out.push(`**${r.name}**: +${num(r.daily[day] ?? 0)} pts · ${num(r.dailyDials[day] ?? 0)} dials (150 = +${board.points.dials150}, 300 = +${board.points.dials300}) · trend ${last7.map((d) => num(r.daily[d] ?? 0)).join(" → ")}`);
     if (v) out.push(v.ok ? "   ✅ EOD + CRM clean" : `   ❌ No EOD/CRM points: ${v.missing.join(", ")}`);
   }
   out.push("", "__**Week by week (7-day blocks)**__");

@@ -15,9 +15,10 @@ const base = (patch: Partial<Inputs>): Inputs => ({
 const rep = (i: Inputs, id = "u1") => computeBoard(i).board.reps.find((r) => r.id === id)!;
 
 describe("ranked lobby scoring", () => {
-  it("pays dials, one connection per lead per day, and the 5 minute bonus", () => {
+  it("pays one connection per lead per day, and the 5 minute bonus", () => {
     const r = rep(base({ opps: [opp({ id: "a" })], calls: [call("1", "c-a", "2026-12-02T15:04:00.000Z", 90), call("2", "c-a", "2026-12-02T16:00:00.000Z", 90)] }));
-    expect(r.points).toBe(2 + 5 + 25);
+    expect(r.points).toBe(5 + 25);
+    expect(r.dials).toBe(2);
   });
   it("no speed bonus after 5 minutes", () => {
     expect(rep(base({ opps: [opp({ id: "a" })], calls: [call("1", "c-a", "2026-12-02T15:06:00.000Z")] })).speedWins).toBe(0);
@@ -26,7 +27,7 @@ describe("ranked lobby scoring", () => {
     const won = (id: string) => opp({ id, stageId: STAGES.lowClosed, status: "won", value: 300 });
     const r = rep(base({ opps: [won("a"), won("b")] }));
     expect(r.cash).toBe(600);
-    expect(r.points).toBe(2 * 10 + 3 * 20);
+    expect(r.points).toBe(2 * 100 + 3 * 20);
   });
   it("lists won deals with no owner", () => {
     const { board } = computeBoard(base({ opps: [opp({ id: "a", status: "won", assignedTo: null, stageId: STAGES.lowClosed })] }));
@@ -40,10 +41,14 @@ describe("ranked lobby scoring", () => {
     }));
     expect([r.booked, r.showed, r.points]).toEqual([1, 1, 60]);
   });
+  it("pays dial milestones per day, 300 replacing 150", () => {
+    const dials = (n: number) => Array.from({ length: n }, (_, i) => call(String(i), "c-z", "2026-12-02T16:00:00.000Z"));
+    expect([149, 150, 299, 300].map((n) => computeBoard(base({ calls: dials(n) })).board.reps[0].points)).toEqual([0, 50, 50, 100]);
+  });
   it("flags a deal lost after one dial", () => {
     const r = rep(base({ opps: [opp({ id: "a", status: "lost", lostReasonId: "x", statusChangedAt: "2026-12-02T17:00:00.000Z" })], calls: [call("1", "c-a", "2026-12-02T16:00:00.000Z")] }));
     expect(r.flags).toEqual([{ deal: "a", dials: 1 }]);
-    expect(r.points).toBe(1);
+    expect(r.points).toBe(0);
   });
   it("pays the reopen spiff only to another rep who dials and revives", () => {
     const i = base({

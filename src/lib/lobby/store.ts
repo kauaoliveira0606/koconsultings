@@ -48,7 +48,7 @@ const CELL = 95_000;
 export async function saveSnapshot(board: Board, log: LogLine[]) {
   const json = JSON.stringify(board);
   if (json.length > CELL) throw new Error("Lobby board is too big for one Airtable cell");
-  let lines = log.filter((l) => l.what !== "Dial" && l.what !== "Connected conversation");
+  let lines = log.filter((l) => l.what !== "Connected conversation");
   while (JSON.stringify(lines).length > CELL) lines = lines.slice(0, Math.floor(lines.length * 0.8));
   await upsert(LOBBY_TABLES.snapshots, "Date", { Date: board.today, Board: json, Log: JSON.stringify(lines), "Updated At": board.updatedAt });
 }
