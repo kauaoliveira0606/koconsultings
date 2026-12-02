@@ -48,6 +48,7 @@ function clean(input: Partial<Settings>, current: Settings): Settings {
     points,
     cycleStart: input.cycleStart === undefined ? current.cycleStart : day(input.cycleStart),
     cycleEnd: input.cycleEnd === undefined ? current.cycleEnd : day(input.cycleEnd),
+    weeklyBonusStart: input.weeklyBonusStart === undefined ? current.weeklyBonusStart : day(input.weeklyBonusStart),
     spiffText: words(input.spiffText, current.spiffText),
     spiffMetric: input.spiffMetric === undefined ? current.spiffMetric : input.spiffMetric in SPIFF_METRICS ? input.spiffMetric : "",
     rewardText: words(input.rewardText, current.rewardText),

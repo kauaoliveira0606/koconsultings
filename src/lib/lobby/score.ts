@@ -13,6 +13,7 @@ import {
   type RepRow,
   type Settings,
   type Verdict,
+  type WeekLeader,
 } from "./rules";
 
 export const STAGES = {
@@ -97,6 +98,10 @@ export function cycleFor(day: string, settings: Settings): { start: string; end:
   if (s && e && day >= s && day <= e) return { start: s, end: e };
   const [y, m] = day.split("-").map(Number);
   return { start: `${day.slice(0, 7)}-01`, end: new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10) };
+}
+/** Weeks run Sunday to Saturday. */
+export function sundayOf(day: string): string {
+  return addDays(day, -new Date(`${day}T12:00:00Z`).getUTCDay());
 }
 export function onTime(createdTime: string, day: string): boolean {
   const filed = et(createdTime);
@@ -270,6 +275,23 @@ function airtableWins(input: Inputs, resolve: (name: string) => string | null): 
     wins.push({ repId: resolve(f.setter), typedName: f.setter, day: f.date, at: `${f.date}T23:59:00.000Z`, lead: f.leadName, email: "", cash: f.cash, kind: "cash" });
   }
   return wins.sort((a, b) => a.day.localeCompare(b.day) || a.at.localeCompare(b.at));
+}
+
+/** Who leads one Sunday-to-Saturday week on points and on cash, scored without the weekly bonuses themselves. */
+function weekLeaders(input: Inputs, start: string): { rows: RepRow[]; points: RepRow[]; cash: RepRow[] } {
+  const settings = { ...input.settings, weeklyBonusStart: "" };
+  const rows = computeBoard({ ...input, settings, cycle: { start, end: addDays(start, 6) } }).board.reps;
+  const top = (value: (r: RepRow) => number) => {
+    const best = Math.max(0, ...rows.map(value));
+    return best > 0 ? rows.filter((r) => value(r) === best) : [];
+  };
+  return { rows, points: top((r) => r.points), cash: top((r) => r.cash) };
+}
+
+/** The first Sunday on or after the start date. */
+function firstBonusWeek(startsOn: string): string {
+  const sunday = sundayOf(startsOn);
+  return sunday < startsOn ? addDays(sunday, 7) : sunday;
 }
 
 export function computeBoard(input: Inputs): { board: Board; log: LogLine[] } {
@@ -484,6 +506,28 @@ export function computeBoard(input: Inputs): { board: Board; log: LogLine[] } {
     if (!r.lastVerdict || r.lastVerdict.day < day) r.lastVerdict = { day, verdict };
   }
 
+  // Weekly bonuses: paid once Saturday's 3 AM deadline has passed, to the month that Saturday falls in. Ties all get it.
+  const startsOn = settings.weeklyBonusStart;
+  let weekly: Board["weekly"] = { startsOn, current: null };
+  if (startsOn) {
+    const first = firstBonusWeek(startsOn);
+    for (let start = first; start <= today; start = addDays(start, 7)) {
+      const end = addDays(start, 6);
+      if (!inCycle(end) || !judgeable(end, now)) continue;
+      const leaders = weekLeaders(input, start);
+      const label = `${start} to ${end}`;
+      for (const r of leaders.points) award(r.id, end, "Weekly bonus", p.weeklyTopPoints, `Top points, week ${label}`);
+      for (const r of leaders.cash) award(r.id, end, "Weekly bonus", p.weeklyTopCash, `Most cash, week ${label}`);
+    }
+    const start = sundayOf(today);
+    if (start >= first) {
+      const leaders = weekLeaders(input, start);
+      const show = (list: RepRow[], value: (r: RepRow) => number): WeekLeader | null =>
+        list.length ? { names: list.map((r) => r.name), value: value(list[0]) } : null;
+      weekly = { startsOn, current: { start, end: addDays(start, 6), points: show(leaders.points, (r) => r.points), cash: show(leaders.cash, (r) => r.cash) } };
+    }
+  }
+
   // Streak: consecutive days with an on-time EOD. Days with no dials and no EOD (days off) don't break it.
   for (const r of reps.values()) {
     for (let day = today; day >= addDays(cycle.start, -31); day = addDays(day, -1)) {
@@ -499,10 +543,11 @@ export function computeBoard(input: Inputs): { board: Board; log: LogLine[] } {
     r.tier = tierIndex(r.points);
   });
 
-  // 7-day blocks of the cycle: 1-7, 8-14, 15-21...
+  // Sunday-to-Saturday weeks, clipped to the cycle.
   const weeks: Board["weeks"] = [];
-  for (let start = cycle.start, n = 1; start <= cycle.end && start <= today; start = addDays(start, 7), n++) {
-    const end = addDays(start, 6) < cycle.end ? addDays(start, 6) : cycle.end;
+  for (let start = cycle.start, n = 1; start <= cycle.end && start <= today; start = addDays(sundayOf(start), 7), n++) {
+    const saturday = addDays(sundayOf(start), 6);
+    const end = saturday < cycle.end ? saturday : cycle.end;
     const points: Record<string, number> = {};
     for (const r of ranked) points[r.id] = Object.entries(r.daily).reduce((s, [d, v]) => (d >= start && d <= end ? s + v : s), 0);
     weeks.push({ label: `Week ${n}`, start, end, points });
@@ -538,6 +583,7 @@ export function computeBoard(input: Inputs): { board: Board; log: LogLine[] } {
       reps: ranked,
       unattributed,
       weeks,
+      weekly,
       spiff,
       rewardText: settings.rewardText,
       points: p,

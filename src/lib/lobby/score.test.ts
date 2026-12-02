@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_SETTINGS, quarterFor, quarterStandings } from "./rules";
-import { complianceCases, computeBoard, cycleFor, onTime, STAGES, type Call, type Inputs, type Opp } from "./score";
+import { complianceCases, computeBoard, cycleFor, onTime, sundayOf, STAGES, type Call, type Inputs, type Opp } from "./score";
 
 const opp = (o: Partial<Opp> & { id: string }): Opp => ({
   name: o.id, contactId: `c-${o.id}`, email: `${o.id}@x.com`, stageId: STAGES.newOptIn, status: "open", assignedTo: "u1",
@@ -119,6 +119,24 @@ describe("ranked lobby scoring", () => {
     expect(quarterFor("2027-03-01")).toEqual({ number: 2, start: "2027-03-01", end: "2027-05-31" });
     const month = (points: number) => ({ u1: { name: "Ewan", points, cash: 0, closes: 0 } });
     expect(quarterStandings({ "2026-12-01": month(100), "2027-01-01": month(50), "2027-03-01": month(999) }, quarterFor("2027-01-10"))[0].points).toBe(150);
+  });
+  describe("weekly bonuses", () => {
+    const on = { ...quiet, weeklyBonusStart: "2026-12-06" };
+    const notes = [note("a", "2026-12-07", 200), note("b", "2026-12-08", 200), note("c", "2026-12-09", 900, "James")];
+    const at = (now: string, settings = on) => computeBoard(base({ now: new Date(now), settings, lowNotes: notes })).board;
+    const bonus = (now: string, id: string, settings = on) => at(now, settings).reps.find((r) => r.id === id)?.breakdown["Weekly bonus"] ?? 0;
+    it("runs weeks Sunday to Saturday", () => {
+      expect(sundayOf("2026-12-12")).toBe("2026-12-06");
+      expect(at("2026-12-14T18:00:00Z").weeks.map((w) => [w.start, w.end])).toEqual([["2026-12-01", "2026-12-05"], ["2026-12-06", "2026-12-12"], ["2026-12-13", "2026-12-19"]]);
+    });
+    it("pays top points and top cash only after Saturday closes", () => {
+      expect(bonus("2026-12-12T18:00:00Z", "u1")).toBe(0);
+      expect(bonus("2026-12-13T09:00:00Z", "u1")).toBe(5000); // most points: two closes
+      expect(bonus("2026-12-13T09:00:00Z", "u2")).toBe(5000); // most cash
+    });
+    it("pays nothing until a start date is set", () => {
+      expect(bonus("2026-12-13T09:00:00Z", "u1", quiet)).toBe(0);
+    });
   });
   it("resets on the 1st unless a custom cycle covers the day", () => {
     expect(cycleFor("2027-01-01", DEFAULT_SETTINGS)).toEqual({ start: "2027-01-01", end: "2027-01-31" });

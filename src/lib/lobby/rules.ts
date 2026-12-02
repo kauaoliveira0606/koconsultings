@@ -18,6 +18,9 @@ export const DEFAULT_POINTS = {
   compliance: 10,
   /** Closing a lead that was dialed, went quiet for 7+ days, then got dialed again. */
   revivedClose: 200,
+  /** Weekly bonuses, Sunday to Saturday. */
+  weeklyTopPoints: 5000,
+  weeklyTopCash: 5000,
   /** Deductions, entered as positive numbers and taken off. */
   missedEod: 100,
   missedNote: 100,
@@ -39,6 +42,8 @@ export const POINT_LABELS: Record<keyof Points, string> = {
   speedToLead: "First dial inside 5 minutes",
   compliance: "EOD + notes + CRM clean (per day)",
   revivedClose: "Revived Lead Close (7+ days)",
+  weeklyTopPoints: "WEEKLY BONUS: most points",
+  weeklyTopCash: "WEEKLY BONUS: most cash collected",
   missedEod: "DEDUCT: missed or late EOD",
   missedNote: "DEDUCT: each missed or late post-call note",
   crmNotUpdated: "DEDUCT: each closed lead not updated in GoHighLevel",
@@ -88,6 +93,8 @@ export type Settings = {
   /** Blank = the current calendar month (points reset on the 1st). */
   cycleStart: string;
   cycleEnd: string;
+  /** First day weekly bonuses count. Blank = not started yet (user will name the date). */
+  weeklyBonusStart: string;
   spiffText: string;
   spiffMetric: SpiffMetric | "";
   rewardText: string;
@@ -103,6 +110,7 @@ export const DEFAULT_SETTINGS: Settings = {
   points: DEFAULT_POINTS,
   cycleStart: "",
   cycleEnd: "",
+  weeklyBonusStart: "",
   spiffText: "",
   spiffMetric: "",
   rewardText: "The top point-earner from December 1 to the end of February wins an all-expenses-paid trip to Miami.",
@@ -172,6 +180,8 @@ export type RepRow = {
   daily: Record<string, number>;
 };
 
+export type WeekLeader = { names: string[]; value: number };
+
 export type Board = {
   updatedAt: string;
   cycle: { start: string; end: string };
@@ -182,6 +192,8 @@ export type Board = {
   spiff: { text: string; metric: string; leaderId: string | null; value: number } | null;
   rewardText: string;
   points: Points;
+  /** Weekly bonuses; `current` is null until they have started. */
+  weekly?: { startsOn: string; current: { start: string; end: string; points: WeekLeader | null; cash: WeekLeader | null } | null };
   /** The Miami race. Absent on boards saved before it existed. */
   quarter?: { number: number; start: string; end: string; standings: QuarterStanding[] };
 };

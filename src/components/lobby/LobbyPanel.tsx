@@ -85,6 +85,7 @@ export function LobbyPanel() {
           <div className={s.form}>
             <label>Cycle start (blank = calendar month)<input className={s.input} type="date" value={draft.cycleStart} onChange={(e) => set({ cycleStart: e.target.value })} /></label>
             <label>Cycle end<input className={s.input} type="date" value={draft.cycleEnd} onChange={(e) => set({ cycleEnd: e.target.value })} /></label>
+            <label>Weekly bonuses start (blank = not started)<input className={s.input} type="date" value={draft.weeklyBonusStart} onChange={(e) => set({ weeklyBonusStart: e.target.value })} /></label>
             <label>Weekly spiff tracks
               <select className={s.input} value={draft.spiffMetric} onChange={(e) => set({ spiffMetric: e.target.value as Settings["spiffMetric"] })}>
                 <option value="">Nothing</option>

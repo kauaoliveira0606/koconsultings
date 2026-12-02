@@ -46,7 +46,7 @@ export function morningReport(board: Board, link: string): string {
     }
     if (v) out.push(v.ok ? "   ✅ EOD + CRM clean" : `   ❌ No EOD/CRM points: ${v.missing.join(", ")}`);
   }
-  out.push("", "__**Week by week (7-day blocks)**__");
+  out.push("", "__**Week by week (Sunday to Saturday)**__");
   for (const w of board.weeks) {
     const line = [...board.reps]
       .sort((a, b) => (w.points[b.id] ?? 0) - (w.points[a.id] ?? 0))
@@ -55,6 +55,14 @@ export function morningReport(board: Board, link: string): string {
     out.push(`**${w.label}** (${short(w.start)} to ${short(w.end)}): ${line || "no points yet"}`);
   }
   out.push("");
+  if (board.weekly) {
+    const w = board.weekly.current;
+    const who = (l: { names: string[]; value: number } | null | undefined, cash: boolean) =>
+      !w ? (board.weekly!.startsOn ? `starts the week of ${short(board.weekly!.startsOn)}` : "start date to be announced")
+        : l ? `leading: ${l.names.join(" & ")} (${cash ? money(l.value) : `${num(l.value)} pts`})` : "no leader yet";
+    out.push(`⚡ **Weekly bonus +${num(board.points.weeklyTopPoints)}** (most points): ${who(w?.points, false)}`);
+    out.push(`💵 **Weekly bonus +${num(board.points.weeklyTopCash)}** (most cash): ${who(w?.cash, true)}`);
+  }
   if (board.spiff) {
     const leader = board.reps.find((r) => r.id === board.spiff!.leaderId);
     out.push(`🎯 **Weekly spiff:** ${board.spiff.text}${leader ? ` · leading: ${leader.name}` : ""}`);

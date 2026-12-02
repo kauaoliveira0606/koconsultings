@@ -158,6 +158,23 @@ export function RankedLobby({
         </div>
       )}
 
+      <div className={`${s.card} ${s.spiff}`}>
+        <div className={s.label}>⚡ Weekly bonuses · Sunday to Saturday</div>
+        <div className={s.bonuses}>
+          {([[p.weeklyTopPoints, "Most points in the week", board.weekly?.current?.points, false], [p.weeklyTopCash, "Most cash collected in the week", board.weekly?.current?.cash, true]] as const).map(([pts, what, leader, isCash]) => (
+            <div className={s.bonus} key={what}>
+              <b>+{num(pts ?? 5000)}</b>
+              <div>{what}</div>
+              <small>
+                {!board.weekly?.current
+                  ? board.weekly?.startsOn ? `Starts the week of ${short(board.weekly.startsOn)}` : "Start date to be announced"
+                  : leader ? `Leading: ${leader.names.join(" & ")} (${isCash ? money(leader.value) : `${num(leader.value)} pts`})` : "No leader yet this week"}
+              </small>
+            </div>
+          ))}
+        </div>
+      </div>
+
       {board.spiff && (
         <div className={`${s.card} ${s.spiff}`}>
           <div className={s.label}>🎯 This week&apos;s spiff</div>
@@ -250,7 +267,7 @@ export function RankedLobby({
       </div>
 
       <div className={s.card}>
-        <div className={s.label}>Week by week · every 7 days of the cycle</div>
+        <div className={s.label}>Week by week · Sunday to Saturday</div>
         <div className={s.scroll}>
           <table className={s.table}>
             <thead><tr><th>Rep</th>{board.weeks.map((w) => <th key={w.start}>{w.label}{w === week ? " (now)" : ""}<br />{short(w.start)}</th>)}</tr></thead>
