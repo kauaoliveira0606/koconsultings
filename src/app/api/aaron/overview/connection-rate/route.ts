@@ -1,7 +1,7 @@
 import type { NextRequest } from "next/server";
 import { parseRangeFromRequest } from "@/lib/api-range";
 import { isDateInRange, toEasternDateOnly } from "@/lib/date-range";
-import { getAaronLeads, getAaronConnectedCalls } from "@/lib/airtable/tables-aaron";
+import { getAaronLeads, getAaronConnectedCalls, getAaronMarketingDailyMetrics } from "@/lib/airtable/tables-aaron";
 import { isPaidSource, isOrganicSource } from "@/lib/airtable/lead-source-lookup";
 import { safeDivide } from "@/lib/metrics";
 
@@ -20,7 +20,11 @@ export async function GET(request: NextRequest) {
   const inTracked = (date: string | null) =>
     !!date && date >= CONNECTION_TRACKING_START && isDateInRange(date, range);
 
-  const [leads, connected] = await Promise.all([getAaronLeads(), getAaronConnectedCalls()]);
+  const [leads, connected, marketing] = await Promise.all([
+    getAaronLeads(),
+    getAaronConnectedCalls(),
+    getAaronMarketingDailyMetrics(),
+  ]);
 
   let optInsPaid = 0;
   let optInsOrganic = 0;
@@ -29,6 +33,19 @@ export async function GET(request: NextRequest) {
     if (!inTracked(d)) continue;
     if (isPaidSource(l.source)) optInsPaid += 1;
     else if (isOrganicSource(l.source)) optInsOrganic += 1;
+  }
+
+  // Days the Leads table has nothing for fall back to the Scorecard's typed
+  // Leads (Paid/Organic), so hand-entered opt-ins still count.
+  const tableDays = new Set<string>();
+  for (const l of leads) {
+    const d = toEasternDateOnly(l.createdAt);
+    if (d) tableDays.add(d);
+  }
+  for (const r of marketing) {
+    if (!r.date || tableDays.has(r.date) || !inTracked(r.date)) continue;
+    optInsPaid += r.optInsPaid ?? 0;
+    optInsOrganic += r.optInsOrganic ?? 0;
   }
 
   // One row per lead per day, so a row count is a distinct-lead-per-day count.

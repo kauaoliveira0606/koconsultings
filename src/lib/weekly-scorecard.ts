@@ -1319,11 +1319,11 @@ function buildSpecs(
           goalDirection: "higher",
           day: dConnRate(
             (c) => c.connectedPaid,
-            (c) => c.paidLeads,
+            (c) => dPaidLeads(c) ?? 0,
           ),
           week: wConnRate(
             (c) => c.connectedPaid,
-            (c) => c.paidLeads,
+            (c) => dPaidLeads(c) ?? 0,
           ),
         },
         {
@@ -1334,11 +1334,11 @@ function buildSpecs(
           goalDirection: "higher",
           day: dConnRate(
             (c) => c.connectedOrganic,
-            (c) => c.organicLeads,
+            (c) => dOrganicLeads(c) ?? 0,
           ),
           week: wConnRate(
             (c) => c.connectedOrganic,
-            (c) => c.organicLeads,
+            (c) => dOrganicLeads(c) ?? 0,
           ),
         },
         {
