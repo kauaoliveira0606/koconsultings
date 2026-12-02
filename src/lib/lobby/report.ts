@@ -2,7 +2,6 @@
  * The Discord posts, as short formatted text: a daily recap of everybody each morning, the top
  * three of the week on Sundays (Sunday to Saturday) and everybody's month on the 1st.
  */
-import { postToDiscord } from "../discord";
 import { TIERS, type Board, type RepRow } from "./rules";
 import { addDays } from "./score";
 
@@ -14,8 +13,6 @@ const num = (n: number) => n.toLocaleString("en-US");
 const signed = (n: number) => `${n < 0 ? "-" : "+"}${num(Math.abs(n))}`;
 const date = (day: string, opts: Intl.DateTimeFormatOptions) => new Date(`${day}T12:00:00Z`).toLocaleDateString("en-US", { ...opts, timeZone: "UTC" });
 const short = (day: string) => date(day, { month: "short", day: "numeric" });
-const plural = (n: number, word: string) => `**${num(n)}** ${word}${n === 1 ? "" : "s"}`;
-const place = (rank: number) => ["🥇", "🥈", "🥉"][rank - 1] ?? `#${rank}`;
 
 export function lobbyLink(): string {
   return `https://www.koconsultings.com/ranked-lobby?k=${process.env.AARON_LOBBY_KEY ?? ""}`;
@@ -35,8 +32,33 @@ export function postsFor(today: string): PostKind[] {
   return kinds;
 }
 
-const stats = (closes: number, cash: number, dials: number) => `${plural(closes, "close")}  •  **${money(cash)}** cash  •  ${plural(dials, "dial")}`;
-const block = (rank: number, name: string, score: string, ...lines: string[]) => [`### ${place(rank)}  ${name}  |  ${score} pts`, ...lines.filter(Boolean)].join("\n");
+const AVATARS = ["🦁", "🐺", "🦅", "🦈", "🐉", "🐯", "🦊", "🐻"];
+/** The same animal for the same rep every time, whatever their rank. */
+const avatar = (id: string) => AVATARS[[...id].reduce((sum, c) => sum + c.charCodeAt(0), 0) % AVATARS.length];
+const DIVIDER = "▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬";
+
+type Entry = { r: RepRow; score: string; detail: string[] };
+
+/** Title with trophies, the numbered scores with the leader in bold, a divider, then each rep's stats. */
+function layout(heading: string, scoresTitle: string, entries: Entry[], extra: string[], sendOff: string): string {
+  const scores = entries.map(({ r, score }, i) => {
+    const line = `${avatar(r.id)} ${r.name} - ${score}`;
+    return i === 0 ? `${i + 1}. **${line}**` : `${i + 1}. ${line}`;
+  });
+  return [
+    "# 🏆 Remote Sales HQ Leaderboard 🏆",
+    `**${heading}**`,
+    "",
+    `**${scoresTitle}**`,
+    ...(scores.length ? scores : ["Nobody on the board yet. First dial takes #1."]),
+    ...(entries.length ? ["", DIVIDER, "### 📜 Stats 📜", ...entries.flatMap(({ r, detail }) => [`${avatar(r.id)} **${r.name}**`, ...detail.filter(Boolean)])] : []),
+    ...(extra.length ? ["", ...extra] : []),
+    "",
+    sendOff,
+  ].join("\n");
+}
+
+const stats = (closes: number, cash: number, dials: number) => `Closes: **${num(closes)}**  •  Cash: **${money(cash)}**  •  Dials: **${num(dials)}**`;
 
 /** The short version of what cost points that day; the live board has the detail. */
 function dayFlag(r: RepRow, day: string): string {
@@ -52,38 +74,40 @@ function dayFlag(r: RepRow, day: string): string {
 function daily(board: Board): string {
   const day = reportDay(board);
   const reps = [...board.reps].sort((a, b) => (b.daily[day] ?? 0) - (a.daily[day] ?? 0));
-  return [
-    `## 📊 Daily Recap  •  ${date(day, { weekday: "short", month: "short", day: "numeric" })}`,
-    ...reps.map((r, i) => block(i + 1, r.name, signed(r.daily[day] ?? 0), stats(r.dailyCloses[day] ?? 0, r.dailyCash[day] ?? 0, r.dailyDials[day] ?? 0), dayFlag(r, day))),
-    reps.length ? "" : "Nobody on the board yet. First dial takes #1.",
-  ].filter(Boolean).join("\n");
+  return layout(
+    `Daily Recap  •  ${date(day, { weekday: "long", month: "short", day: "numeric" })}`,
+    "Yesterday's Scores:",
+    reps.map((r) => ({ r, score: signed(r.daily[day] ?? 0), detail: [stats(r.dailyCloses[day] ?? 0, r.dailyCash[day] ?? 0, r.dailyDials[day] ?? 0), dayFlag(r, day)] })),
+    [],
+    "Dial harder to climb the leaderboard! 📞"
+  );
 }
 
 function weekly(board: Board, week: Week): string {
   const startsOn = board.weekly?.startsOn ?? "";
   const live = !!startsOn && week.start >= startsOn;
-  const won = (r: RepRow) => {
-    const parts = [
-      week.points.some((x) => x.id === r.id) ? `Most points${live ? ` **+${num(board.points.weeklyTopPoints)}**` : ""}` : "",
-      week.cash.some((x) => x.id === r.id) ? `Most cash${live ? ` **+${num(board.points.weeklyTopCash)}**` : ""}` : "",
-    ].filter(Boolean);
-    return parts.length ? `🏅 ${parts.join("  •  ")}` : "";
-  };
-  const rows = week.rows.slice(0, 3);
-  return [
-    `## ⚡ Top 3 This Week  •  ${short(week.start)} to ${short(week.end)}`,
-    ...rows.map((r, i) => block(i + 1, r.name, num(r.points), stats(r.lowCloses + r.highCloses, r.cash, r.dials), won(r))),
-    rows.length ? "" : "Nobody scored this week.",
-  ].filter(Boolean).join("\n");
+  const names = (list: RepRow[]) => list.map((r) => r.name).join(" & ") || "Nobody";
+  return layout(
+    `Week in Review  •  ${short(week.start)} to ${short(week.end)}`,
+    "This Week's Top 3:",
+    week.rows.slice(0, 3).map((r) => ({ r, score: num(r.points), detail: [stats(r.lowCloses + r.highCloses, r.cash, r.dials)] })),
+    [
+      `🏅 **Most points:** ${names(week.points)}${live ? `  (+${num(board.points.weeklyTopPoints)})` : ""}`,
+      `💰 **Most cash:** ${names(week.cash)}${live ? `  (+${num(board.points.weeklyTopCash)})` : ""}`,
+    ],
+    "New week, clean slate. Go take it! 🔥"
+  );
 }
 
 function monthly(board: Board): string {
-  const title = board.today > board.cycle.end ? "Final Standings" : "Monthly Board";
-  return [
-    `## 🏆 ${title}  •  ${date(board.cycle.start, { month: "long", year: "numeric" })}`,
-    ...board.reps.map((r) => block(r.rank, r.name, num(r.points), stats(r.lowCloses + r.highCloses, r.cash, r.dials), `${TIERS[r.tier].emblem} ${TIERS[r.tier].name}`)),
-    board.reps.length ? "" : "Nobody on the board yet.",
-  ].filter(Boolean).join("\n");
+  const over = board.today > board.cycle.end;
+  return layout(
+    `${over ? "Final Standings" : "Monthly Board"}  •  ${date(board.cycle.start, { month: "long", year: "numeric" })}`,
+    over ? "Final Scores:" : "This Month's Scores:",
+    board.reps.map((r) => ({ r, score: num(r.points), detail: [stats(r.lowCloses + r.highCloses, r.cash, r.dials), `Rank: ${TIERS[r.tier].emblem} **${TIERS[r.tier].name}**`] })),
+    [],
+    over ? "The board resets today. Everyone starts at zero. 🚀" : "Close more to climb the leaderboard! 🚀"
+  );
 }
 
 export function postText(kind: PostKind, board: Board, week: Week | null): string {
@@ -93,6 +117,19 @@ export function postText(kind: PostKind, board: Board, week: Week | null): strin
   return weekly(board, week);
 }
 
+const COLORS: Record<PostKind, number> = { daily: 0x7c3aed, weekly: 0xfacc15, monthly: 0xec4899 };
+
+/** The Discord message: one boxed card with a colored side bar. */
+export function postPayload(kind: PostKind, board: Board, week: Week | null) {
+  return {
+    username: "Ranked Lobby",
+    allowed_mentions: { parse: [] },
+    // Discord caps an embed's description at 4,096 characters.
+    embeds: [{ color: COLORS[kind], description: postText(kind, board, week).slice(0, 4096) }],
+  };
+}
+
 export async function sendPost(webhook: string, kind: PostKind, board: Board, week: Week | null): Promise<void> {
-  if (!(await postToDiscord(webhook, "Ranked Lobby", postText(kind, board, week)))) throw new Error("Discord post failed");
+  const res = await fetch(webhook, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(postPayload(kind, board, week)) });
+  if (!res.ok) throw new Error(`Discord post failed (${res.status}): ${await res.text()}`);
 }

@@ -1,5 +1,5 @@
 import { cronAllowed } from "@/lib/collectors";
-import { postsFor, postText, sendPost, type PostKind } from "@/lib/lobby/report";
+import { postPayload, postsFor, postText, sendPost, type PostKind } from "@/lib/lobby/report";
 import { runLobby } from "@/lib/lobby/run";
 import { addDays, et, sundayOf } from "@/lib/lobby/score";
 import { getLastPost, saveLastPost } from "@/lib/lobby/store";
@@ -31,7 +31,7 @@ export async function GET(request: Request) {
     const weekStart = kinds.includes("weekly") || show === "weekly" ? sundayOf(addDays(today, -1)) : undefined;
     // The morning post reports the cycle yesterday belonged to (final standings on the 1st).
     const { board, week, calls, opps } = await runLobby({ dry, weekStart, reportDay: post ? addDays(today, -1) : undefined });
-    if (dry) return Response.json({ calls, opps, board, report: show ? postText(show, board, week) : undefined });
+    if (dry) return Response.json({ calls, opps, board, report: show ? postText(show, board, week) : undefined, payload: show ? postPayload(show, board, week) : undefined });
     if (post) {
       const url = process.env.DISCORD_AARON_LOBBY_WEBHOOK || process.env.DISCORD_AARON_CHAT_WEBHOOK;
       if (!url) throw new Error("Missing DISCORD_AARON_LOBBY_WEBHOOK");
