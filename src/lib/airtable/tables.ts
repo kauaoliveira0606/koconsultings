@@ -238,6 +238,8 @@ export type MarketingFormOptions = {
    * plain column as the combined total.
    */
   plainColumnsAreOrganic?: boolean;
+  /** Aaron: no webinar, so the form's "Leads (Paid/Organic)" are daily opt-in counts. */
+  leadsColumnsAreOptIns?: boolean;
 };
 
 export function createAirtableTables(
@@ -502,8 +504,12 @@ export function createAirtableTables(
       id: r.id,
       date: parseDateOnly(f.Date),
       dials: parseNumericText(f.Dials),
-      optInsPaid: parseNumericText(f["Opt ins (Paid)"]),
-      optInsOrganic: parseNumericText(f["Opt ins (Organic)"]),
+      optInsPaid: parseNumericText(
+        f["Opt ins (Paid)"] ?? (formOptions.leadsColumnsAreOptIns ? f["Leads (Paid)"] : undefined)
+      ),
+      optInsOrganic: parseNumericText(
+        f["Opt ins (Organic)"] ?? (formOptions.leadsColumnsAreOptIns ? f["Leads (Organic)"] : undefined)
+      ),
       salesLowTicket: salesLT,
       cashCollectedLowTicket: cashLT,
       salesLowTicketPaid: salesLTPaid,

@@ -33,6 +33,7 @@ export const {
   getSpeedToLead: getAaronSpeedToLead,
 } = createAirtableTables(AARON_BASE_ID, AARON_TABLE_IDS, {
   plainColumnsAreOrganic: true,
+  leadsColumnsAreOptIns: true,
 });
 
 // One row per lead per Eastern-time day with a 1+ minute GHL phone call,

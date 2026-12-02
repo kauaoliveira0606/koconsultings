@@ -78,10 +78,29 @@ export async function GET(request: NextRequest) {
     cashLowTicket !== null || cashHighTicket !== null || webinar.vipCash !== null
       ? (cashLowTicket ?? 0) + (cashHighTicket ?? 0) + (webinar.vipCash ?? 0)
       : null;
-  // Real paid-lead count from the Leads table, not the manually-typed form field.
-  const optInsPaid = inRangeLeads.filter((l) => isPaidSource(l.source)).length || null;
-  const optInsOrganic =
-    inRangeLeads.length - (inRangeLeads.filter((l) => isPaidSource(l.source)).length || 0);
+  // Paid/organic opt-ins per day: the Leads table is the live source, but on a
+  // day it has nothing, fall back to the Scorecard's typed Leads (Paid/Organic).
+  const leadDayKey = (l: { createdAt: string | null }) => toEasternDateOnly(l.createdAt);
+  const tablePaidByDay = new Map<string, number>();
+  const tableOrganicByDay = new Map<string, number>();
+  for (const l of inRangeLeads) {
+    const d = leadDayKey(l);
+    if (!d) continue;
+    const m = isPaidSource(l.source) ? tablePaidByDay : tableOrganicByDay;
+    m.set(d, (m.get(d) ?? 0) + 1);
+  }
+  const effPaidByDay = new Map(tablePaidByDay);
+  const effOrganicByDay = new Map(tableOrganicByDay);
+  for (const r of inRangeMarketing) {
+    if (!r.date) continue;
+    if (!tablePaidByDay.get(r.date) && !tableOrganicByDay.get(r.date)) {
+      if (r.optInsPaid) effPaidByDay.set(r.date, r.optInsPaid);
+      if (r.optInsOrganic) effOrganicByDay.set(r.date, r.optInsOrganic);
+    }
+  }
+  const sumMap = (m: Map<string, number>) => [...m.values()].reduce((a, b) => a + b, 0);
+  const optInsPaid = sumMap(effPaidByDay) || null;
+  const optInsOrganic = sumMap(effOrganicByDay);
   // Days in the selected range, ending no later than today. All Time starts at
   // the first lead.
   const todayEastern = easternDateString();
@@ -260,9 +279,7 @@ export async function GET(request: NextRequest) {
   const vslDays = new Set(
     inRangeMarketing.filter((r) => (r.vslViews ?? 0) > 0).map((r) => r.date)
   );
-  const paidLeadsOnVslDays = inRangeLeads.filter(
-    (l) => isPaidSource(l.source) && vslDays.has(toEasternDateOnly(l.createdAt))
-  ).length;
+  const paidLeadsOnVslDays = [...effPaidByDay].reduce((n, [d, c]) => n + (vslDays.has(d) ? c : 0), 0);
 
   return Response.json({
     // Tier 1 — Keystone
