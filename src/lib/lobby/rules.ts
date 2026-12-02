@@ -74,6 +74,8 @@ export const CLAIM_DAYS = 7;
 export const MAX_ACTIVE_CLAIMS = 5;
 /** EODs and post-call notes for a day are on time until this hour (ET) the next morning. */
 export const DEADLINE_HOUR = 3;
+/** Filing a missed EOD or post-call note afterwards gives back this share of what it cost. */
+export const LATE_REFUND = 0.25;
 
 export const SPIFF_METRICS = {
   dialsBeforeNoon: "Most dials before noon ET",

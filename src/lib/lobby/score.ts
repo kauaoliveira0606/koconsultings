@@ -5,6 +5,7 @@ import {
   COLD_DAYS,
   CONNECTED_SECONDS,
   DEADLINE_HOUR,
+  LATE_REFUND,
   MIN_DIALS_BEFORE_LOST,
   SPEED_MINUTES,
   SPIFF_METRICS,
@@ -469,6 +470,8 @@ export function computeBoard(input: Inputs): { board: Board; log: LogLine[] } {
     rep(repId).deductions.push({ day, points, what });
   };
   const eodDays = affiliateDays(eods, resolve);
+  /** What a late filing still costs once its quarter is handed back. */
+  const late = (points: number) => points - Math.round(points * LATE_REFUND);
   for (let day = cycle.start; day <= cycle.end && day < today; day = addDays(day, 1)) {
     if (!judgeable(day, now)) continue;
     for (const u of users) {
@@ -476,10 +479,13 @@ export function computeBoard(input: Inputs): { board: Board; log: LogLine[] } {
       const htFiled = htNotes.filter((n) => n.date === day && resolve(n.setter) === u.id);
       // A day off (no dials, no forms) owes nothing.
       const worked = notes.length > 0 || sorted.some((c) => c.outbound && c.userId === u.id && et(c.at).day === day);
-      const eodOnTime = eods.some((e) => e.date === day && resolve(e.name) === u.id && onTime(e.createdTime, day));
-      if (worked && !eodOnTime) deduct(u.id, day, p.missedEod, "No EOD by 3 AM ET");
+      const filed = eods.filter((e) => e.date === day && resolve(e.name) === u.id);
+      if (worked && !filed.length) deduct(u.id, day, p.missedEod, "No EOD by 3 AM ET");
+      else if (worked && !filed.some((e) => onTime(e.createdTime, day))) {
+        deduct(u.id, day, late(p.missedEod), `EOD filed late (${p.missedEod - late(p.missedEod)} back)`);
+      }
       for (const n of [...notes, ...htFiled]) {
-        if (!onTime(n.createdTime, day)) deduct(u.id, day, p.missedNote, `Post-call note filed late: ${n.leadName || n.leadEmail}`);
+        if (!onTime(n.createdTime, day)) deduct(u.id, day, late(p.missedNote), `Post-call note filed late (${p.missedNote - late(p.missedNote)} back): ${n.leadName || n.leadEmail}`);
       }
       // Missing notes: whichever shows more, closes typed on the EOD or deals marked won in GHL.
       const unnoted = opps.filter(

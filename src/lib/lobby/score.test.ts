@@ -93,6 +93,10 @@ describe("ranked lobby scoring", () => {
     expect(onTime("2026-12-03T08:01:00Z", "2026-12-02")).toBe(false);
   });
   describe("deductions", () => {
+    it("takes the full 100 while the form is still missing", () => {
+      const i = base({ settings: DEFAULT_SETTINGS, calls: [call("1", "c-z", "2026-12-02T16:00:00.000Z")] });
+      expect(rep(i).deductions.map((d) => d.points)).toEqual([100]);
+    });
     const strict = (patch: Partial<Inputs>) => base({ settings: DEFAULT_SETTINGS, ...patch });
     const eod = (closes = 0, createdTime = "2026-12-03T02:00:00Z") => ({ name: "Ewan", date: "2026-12-02", createdTime, affiliate: { closes, cash: 0, booked: 0, showed: 0 } });
     const won = opp({ id: "a", status: "won", stageId: STAGES.lowClosed, statusChangedAt: "2026-12-02T18:00:00.000Z" });
@@ -102,7 +106,9 @@ describe("ranked lobby scoring", () => {
     });
     it("deducts a late EOD and a late note", () => {
       const late = "2026-12-03T09:00:00Z";
-      expect(lost(strict({ opps: [won], eods: [eod(1, late)], lowNotes: [note("a", "2026-12-02", 0, "Ewan", late)] }))).toEqual(["No EOD by 3 AM ET", "Post-call note filed late"]);
+      const i = strict({ opps: [won], eods: [eod(1, late)], lowNotes: [note("a", "2026-12-02", 0, "Ewan", late)] });
+      expect(lost(i)).toEqual(["EOD filed late (25 back)", "Post-call note filed late (25 back)"]);
+      expect(rep(i).deductions.map((d) => d.points)).toEqual([75, 75]);
     });
     it("deducts each missing note once", () => {
       expect(lost(strict({ opps: [won], eods: [eod(2)] }))).toEqual(["Missing post-call note", "Missing post-call note"]);

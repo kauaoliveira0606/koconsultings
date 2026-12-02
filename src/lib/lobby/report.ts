@@ -38,6 +38,7 @@ export function morningReport(board: Board, link: string): string {
       const count = (start: string) => lost.filter((d) => d.what.startsWith(start)).length;
       const parts = [
         count("No EOD") ? "no EOD by 3 AM" : "",
+        count("EOD filed late") ? "EOD filed late" : "",
         count("Missing") + count("Post-call") ? `${count("Missing") + count("Post-call")} missed or late post-call note(s)` : "",
         count("Closed") ? `${count("Closed")} closed lead(s) not marked won in GHL` : "",
       ].filter(Boolean);

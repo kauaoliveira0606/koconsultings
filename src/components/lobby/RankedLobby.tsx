@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { CLAIM_DAYS, CONNECTED_SECONDS, MIN_DIALS_BEFORE_LOST, TIERS, type Board, type RepRow } from "@/lib/lobby/rules";
+import { CLAIM_DAYS, CONNECTED_SECONDS, LATE_REFUND, MIN_DIALS_BEFORE_LOST, TIERS, type Board, type RepRow } from "@/lib/lobby/rules";
 import { MiamiReward } from "./MiamiReward";
 import s from "./lobby.module.css";
 
@@ -312,7 +312,8 @@ export function RankedLobby({
                 <div key={what} className={s.way} style={{ ["--c" as string]: "#ef4444" }}><b>-{pts}</b><div>{what}</div></div>
               ))}
             </div>
-            <div className={s.sub} style={{ marginTop: 10 }}>🚩 Closing out a lead as lost with under {MIN_DIALS_BEFORE_LOST} dials puts a red flag on your row.</div>
+            <div className={s.sub} style={{ marginTop: 10 }}>♻️ File a missed EOD or post-call note late and you get {Math.round(LATE_REFUND * 100)}% of those points back.</div>
+            <div className={s.sub} style={{ marginTop: 6 }}>🚩 Closing out a lead as lost with under {MIN_DIALS_BEFORE_LOST} dials puts a red flag on your row.</div>
           </div>
         </>
       )}
