@@ -265,7 +265,8 @@ export async function getAaronAffiliatePcn(): Promise<AaronAffiliatePcnRow[]> {
     return {
       id: r.id,
       date: parseDateOnly(f.Date),
-      brand: (f["Which Software"] as string) ?? null,
+      // Aaron's PCN form has no "Which Software" field; Base44 is the only affiliate product.
+      brand: (f["Which Software"] as string) ?? "base44",
       plan: (f["Plan?"] as string) ?? null,
       repName: (f["Your Name"] as string) ?? null,
       leadName: (f["Lead Name"] as string) ?? null,
