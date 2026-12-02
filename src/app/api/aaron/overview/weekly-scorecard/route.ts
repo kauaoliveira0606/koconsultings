@@ -42,7 +42,7 @@ export async function GET(request: NextRequest) {
     connectionTrackingStart: CONNECTION_TRACKING_START,
     bookings: webinar && matchCalledContact(webinar.bookings, connected),
     registrants: webinar?.registrants,
-    attribution: { portal, pcn, brands: BRANDS, dataFloor: DATA_FLOOR },
+    attribution: { portal, pcn, brands: BRANDS, dataFloor: DATA_FLOOR, daily: true },
   });
   return Response.json(payload);
 }

@@ -197,6 +197,8 @@ export type ScorecardExtras = {
     }[];
     brands: string[];
     dataFloor: string;
+    /** Score the attribution row on each day, not just the week total. */
+    daily?: boolean;
   };
 };
 
@@ -351,6 +353,8 @@ type MetricSpec = {
 function buildSpecs(
   goals: Awaited<ReturnType<typeof getGoals>>,
   weekAttribution: number | null,
+  // Set only for offers that score attribution day by day (Aaron).
+  dayAttribution: ((date: string) => number | null) | null = null,
 ): {
   emoji: string;
   title: string;
@@ -1343,13 +1347,14 @@ function buildSpecs(
         },
         {
           key: "attributionRate",
-          label: "Attribution Rate (week only)",
+          label: dayAttribution ? "Attribution Rate" : "Attribution Rate (week only)",
           format: "percent",
           goal: goals.attributionRate?.min ?? null,
           goalDirection: "higher",
-          // Portal purchases land on their own schedule, so a single day
-          // isn't meaningful; only the week total is scored.
-          day: () => null,
+          // Portal purchases can land on their own schedule, so most offers
+          // only score the week total. Aaron's portal days are Eastern, same
+          // as the PCNs, so Aaron also scores each day.
+          day: (c) => (dayAttribution ? dayAttribution(c.date) : null),
           week: () => weekAttribution,
         },
         {
@@ -2100,8 +2105,20 @@ export async function buildWeeklyScorecard(
         )[0].rate
       : null;
 
+  const daily = extras.attribution?.daily ? extras.attribution : null;
+  const dayAttribution = daily
+    ? (date: string) =>
+        computeAttributionBuckets(
+          [{ key: date, label: "", start: date, end: date }],
+          daily.portal,
+          daily.pcn,
+          daily.brands,
+          daily.dataFloor,
+        )[0].rate
+    : null;
+
   const specByKey = new Map(
-    buildSpecs(goals, weekAttribution)
+    buildSpecs(goals, weekAttribution, dayAttribution)
       .flatMap((g) => g.metrics)
       .map((spec) => [spec.key, spec])
   );
