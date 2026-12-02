@@ -43,7 +43,7 @@ describe("ranked lobby scoring", () => {
   it("flags a deal lost after one dial", () => {
     const r = rep(base({ opps: [opp({ id: "a", status: "lost", lostReasonId: "x", statusChangedAt: "2026-12-02T17:00:00.000Z" })], calls: [call("1", "c-a", "2026-12-02T16:00:00.000Z")] }));
     expect(r.flags).toEqual([{ deal: "a", dials: 1 }]);
-    expect(r.dqs).toBe(1);
+    expect(r.points).toBe(1);
   });
   it("pays the reopen spiff only to another rep who dials and revives", () => {
     const i = base({

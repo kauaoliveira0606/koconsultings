@@ -223,14 +223,14 @@ export function computeBoard(input: Inputs): { board: Board; log: LogLine[] } {
     if (!r) {
       r = {
         id, name: userName.get(id) ?? "Unknown rep", rank: 0, points: 0, tier: 0, dials: 0, connections: 0, speedWins: 0,
-        booked: 0, showed: 0, lowCloses: 0, highCloses: 0, cash: 0, dqs: 0, reopens: 0, compliantDays: 0, streak: 0,
+        booked: 0, showed: 0, lowCloses: 0, highCloses: 0, cash: 0, reopens: 0, compliantDays: 0, streak: 0,
         flags: [], lastVerdict: null, breakdown: {}, daily: {},
       };
       reps.set(id, r);
     }
     return r;
   };
-  type Counter = "dials" | "connections" | "speedWins" | "booked" | "showed" | "lowCloses" | "highCloses" | "dqs" | "reopens" | "compliantDays";
+  type Counter = "dials" | "connections" | "speedWins" | "booked" | "showed" | "lowCloses" | "highCloses" | "reopens" | "compliantDays";
   const award = (repId: string, day: string, kind: string, points: number, what: string, counter?: Counter) => {
     const r = rep(repId);
     r.points += points;
@@ -319,7 +319,7 @@ export function computeBoard(input: Inputs): { board: Board; log: LogLine[] } {
     if (steps > 0) award(o.assignedTo, day, "Cash", steps * p.cashPoints, `Cash bonus ($${Math.round(r.cash).toLocaleString("en-US")} collected)`);
   }
 
-  // Lost deals: honest DQs pay, thin ones get flagged.
+  // Lost deals closed out with too few dials get flagged.
   for (const o of opps) {
     if (!isLost(o)) continue;
     const day = et(o.statusChangedAt).day;
@@ -327,7 +327,6 @@ export function computeBoard(input: Inputs): { board: Board; log: LogLine[] } {
     const owner = dealOwner(o, byContact);
     if (!owner) continue;
     const dials = outboundTo(byContact, o.contactId).filter((c) => c.at <= o.statusChangedAt).length;
-    if (o.lostReasonId) award(owner, day, "Honest DQs", p.dqWithReason, `DQ with reason: ${o.name}`, "dqs");
     if (dials < MIN_DIALS_BEFORE_LOST) rep(owner).flags.push({ deal: o.name, dials });
   }
 

@@ -120,7 +120,6 @@ export function RankedLobby({
     [`+${p.reopen}`, "Reopen spiff: revive a cold deal", "#38bdf8"],
     [`+${p.lowTicketClose}`, "Low ticket close", "#eab308"],
     [`+${p.connected}`, `Connected conversation (${CONNECTED_SECONDS}s+)`, "#f59e0b"],
-    [`+${p.dqWithReason}`, "DQ with an honest reason filled", "#94a3b8"],
     [`+${p.dial}`, "Every dial logged", "#f59e0b"],
   ];
 

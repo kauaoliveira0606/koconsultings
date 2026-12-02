@@ -14,7 +14,6 @@ export const DEFAULT_POINTS = {
   speedToLead: 25,
   /** EOD + post-call notes on time and the CRM clean, per day. */
   compliance: 50,
-  dqWithReason: 5,
   reopen: 15,
 };
 export type Points = typeof DEFAULT_POINTS;
@@ -30,7 +29,6 @@ export const POINT_LABELS: Record<keyof Points, string> = {
   connected: "Connected conversation (60s+)",
   speedToLead: "First dial inside 5 minutes",
   compliance: "EOD + notes + CRM clean (per day)",
-  dqWithReason: "DQ with a reason filled",
   reopen: "Reopen spiff (revived a cold deal)",
 };
 
@@ -113,7 +111,6 @@ export type RepRow = {
   lowCloses: number;
   highCloses: number;
   cash: number;
-  dqs: number;
   reopens: number;
   compliantDays: number;
   streak: number;
