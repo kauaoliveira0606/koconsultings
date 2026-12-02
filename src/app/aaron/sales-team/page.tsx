@@ -4,6 +4,7 @@ import { StatCard } from "@/components/dashboard/StatCard";
 import { cellStatus } from "@/lib/weekly-scorecard";
 import type { GoalsConfig } from "@/lib/goals";
 import { StatCardGrid, DashboardSection } from "@/components/dashboard/StatCardGrid";
+import { LobbyPanel } from "@/components/lobby/LobbyPanel";
 import { CloserLeaderboard } from "@/components/dashboard/CloserLeaderboard";
 import { SetterLeaderboard } from "@/components/dashboard/SetterLeaderboard";
 import { RangeFilterBar } from "@/components/dashboard/RangeFilterBar";
@@ -112,6 +113,10 @@ export default function SalesTeamPage() {
         <h1 className="text-2xl font-bold">Sales Team</h1>
         <RangeFilterBar value={range} onChange={setRange} />
       </div>
+
+      <DashboardSection title="Remote Sales HQ Ranked Lobby">
+        <LobbyPanel />
+      </DashboardSection>
 
       <DashboardSection title="Closer Leaderboard">
         <CloserLeaderboard

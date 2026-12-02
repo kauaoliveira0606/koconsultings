@@ -1,0 +1,151 @@
+/** Remote Sales HQ Ranked Lobby: point values, tiers, settings and shared types. Safe to import in the browser. */
+
+export const DEFAULT_POINTS = {
+  lowTicketClose: 10,
+  highTicketClose: 100,
+  /** Points per full cash step: the big multiplier is cash collected, not deal count. */
+  cashPoints: 20,
+  cashStep: 200,
+  booked: 20,
+  /** A call they booked actually showed. */
+  showed: 40,
+  dial: 1,
+  connected: 5,
+  speedToLead: 25,
+  /** EOD + post-call notes on time and the CRM clean, per day. */
+  compliance: 50,
+  dqWithReason: 5,
+  reopen: 15,
+};
+export type Points = typeof DEFAULT_POINTS;
+
+export const POINT_LABELS: Record<keyof Points, string> = {
+  lowTicketClose: "Low ticket close (Base44 Closed)",
+  highTicketClose: "High ticket close",
+  cashPoints: "Cash bonus points per step",
+  cashStep: "Cash step ($ collected)",
+  booked: "High ticket call booked",
+  showed: "Booked call showed",
+  dial: "Dial logged",
+  connected: "Connected conversation (60s+)",
+  speedToLead: "First dial inside 5 minutes",
+  compliance: "EOD + notes + CRM clean (per day)",
+  dqWithReason: "DQ with a reason filled",
+  reopen: "Reopen spiff (revived a cold deal)",
+};
+
+export const TIERS = [
+  { name: "Bronze", min: 0, color: "#c2793a", emblem: "🥉" },
+  { name: "Silver", min: 500, color: "#c7d2e0", emblem: "🥈" },
+  { name: "Gold", min: 1500, color: "#eab308", emblem: "🥇" },
+  { name: "Platinum", min: 3000, color: "#38bdf8", emblem: "💎" },
+] as const;
+
+export function tierIndex(points: number): number {
+  let i = 0;
+  TIERS.forEach((t, n) => {
+    if (points >= t.min) i = n;
+  });
+  return i;
+}
+
+export const SPEED_MINUTES = 5;
+export const CONNECTED_SECONDS = 60;
+/** A lost deal with fewer dials than this gets a red flag. */
+export const MIN_DIALS_BEFORE_LOST = 3;
+/** An open follow-up deal nobody has dialed for this many days is cold. */
+export const COLD_DAYS = 7;
+/** A claim nobody converts goes back to the pool. */
+export const CLAIM_DAYS = 7;
+export const MAX_ACTIVE_CLAIMS = 5;
+/** EODs and post-call notes for a day are on time until this hour (ET) the next morning. */
+export const DEADLINE_HOUR = 6;
+
+export const SPIFF_METRICS = {
+  dialsBeforeNoon: "Most dials before noon ET",
+  dials: "Most dials",
+  connections: "Most connections",
+  speedWins: "Most 5-minute first dials",
+  booked: "Most calls booked",
+  showed: "Most shows",
+  cash: "Most cash collected",
+} as const;
+export type SpiffMetric = keyof typeof SPIFF_METRICS;
+
+export type Settings = {
+  points: Points;
+  /** Blank = the current calendar month (points reset on the 1st). */
+  cycleStart: string;
+  cycleEnd: string;
+  spiffText: string;
+  spiffMetric: SpiffMetric | "";
+  rewardText: string;
+  /** Name as typed on Airtable forms -> name of the GoHighLevel user. */
+  aliases: Record<string, string>;
+  /** Require a GHL contact note on every connected lead for the daily compliance points. */
+  requireNotes: boolean;
+};
+
+export const DEFAULT_SETTINGS: Settings = {
+  points: DEFAULT_POINTS,
+  cycleStart: "",
+  cycleEnd: "",
+  spiffText: "",
+  spiffMetric: "",
+  rewardText: "Top 3 point-earners at the end of the cycle win the monthly reward.",
+  aliases: { Ewan: "Evan Smith" },
+  requireNotes: true,
+};
+
+export type Verdict = { ok: boolean; eodOnTime: boolean; missing: string[] };
+
+export type RepRow = {
+  id: string;
+  name: string;
+  rank: number;
+  points: number;
+  tier: number;
+  dials: number;
+  connections: number;
+  speedWins: number;
+  booked: number;
+  showed: number;
+  lowCloses: number;
+  highCloses: number;
+  cash: number;
+  dqs: number;
+  reopens: number;
+  compliantDays: number;
+  streak: number;
+  /** Lost deals closed out with too few dials. */
+  flags: { deal: string; dials: number }[];
+  /** What kept the latest judged day from paying, if anything. */
+  lastVerdict: { day: string; verdict: Verdict } | null;
+  breakdown: Record<string, number>;
+  /** Points per day of the cycle up to today. */
+  daily: Record<string, number>;
+};
+
+export type ColdDeal = {
+  id: string;
+  name: string;
+  stage: string;
+  owner: string;
+  ownerId: string;
+  dials: number;
+  lastDialDays: number | null;
+  claim: { repId: string; rep: string; expires: string } | null;
+};
+
+export type Board = {
+  updatedAt: string;
+  cycle: { start: string; end: string };
+  today: string;
+  reps: RepRow[];
+  unattributed: { name: string; cash: number; stage: string }[];
+  cold: ColdDeal[];
+  weeks: { label: string; start: string; end: string; points: Record<string, number> }[];
+  spiff: { text: string; metric: string; leaderId: string | null; value: number } | null;
+  rewardText: string;
+  points: Points;
+};

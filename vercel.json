@@ -55,6 +55,14 @@
     {
       "path": "/api/cron/collect-connected-calls",
       "schedule": "12 * * * *"
+    },
+    {
+      "path": "/api/cron/ranked-lobby",
+      "schedule": "13,43 * * * *"
+    },
+    {
+      "path": "/api/cron/ranked-lobby?post=1",
+      "schedule": "0 11,12 * * *"
     }
   ]
 }

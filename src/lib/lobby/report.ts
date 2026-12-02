@@ -1,0 +1,59 @@
+/** The morning Discord post: month standings, yesterday, and 7-day blocks. No lead names. */
+import { TIERS, type Board } from "./rules";
+import { addDays } from "./score";
+
+const money = (n: number) => `$${Math.round(n).toLocaleString("en-US")}`;
+const num = (n: number) => n.toLocaleString("en-US");
+const short = (day: string) => new Date(`${day}T12:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
+const MEDALS = ["🥇", "🥈", "🥉"];
+
+export function morningReport(board: Board, link: string): string {
+  const yesterday = addDays(board.today, -1);
+  const day = yesterday < board.cycle.start ? board.today : yesterday > board.cycle.end ? board.cycle.end : yesterday;
+  const over = board.today > board.cycle.end;
+  const left = Math.round((Date.parse(board.cycle.end) - Date.parse(board.today)) / 86400000) + 1;
+  const out: string[] = [
+    `🏆 **REMOTE SALES HQ RANKED LOBBY** · ${short(board.cycle.start)} to ${short(board.cycle.end)}`,
+    over ? "**Cycle over. Final standings.**" : `⏳ ${left} day${left === 1 ? "" : "s"} left in the cycle`,
+    "",
+    "__**Monthly leaderboard**__",
+  ];
+  if (!board.reps.length) out.push("Nobody on the board yet. First dial takes #1.");
+  for (const r of board.reps) {
+    const tier = TIERS[r.tier];
+    out.push(
+      `${MEDALS[r.rank - 1] ?? `${r.rank}.`} **${r.name}** · **${num(r.points)} pts** · ${tier.emblem} ${tier.name}${r.tier === TIERS.length - 1 ? " · ⭐ A-PLAYER (first pick of fresh leads)" : ""}`,
+      `   ${money(r.cash)} cash · ${num(r.dials)} dials · ${r.connections} connects · ${r.speedWins} speed wins · ${r.booked} booked · ${r.showed} showed · ${r.lowCloses + r.highCloses} closes · 🔥 ${r.streak} day streak`
+    );
+    if (r.flags.length) out.push(`   🚩 ${r.flags.length} lost deal${r.flags.length === 1 ? "" : "s"} closed out with under 3 dials`);
+  }
+  out.push("", `__**Day by day: ${short(day)}**__`);
+  for (const r of [...board.reps].sort((a, b) => (b.daily[day] ?? 0) - (a.daily[day] ?? 0))) {
+    const last7 = [6, 5, 4, 3, 2, 1, 0].map((n) => addDays(day, -n)).filter((d) => d >= board.cycle.start);
+    const v = r.lastVerdict?.day === day ? r.lastVerdict.verdict : null;
+    out.push(`**${r.name}**: +${num(r.daily[day] ?? 0)} pts · trend ${last7.map((d) => num(r.daily[d] ?? 0)).join(" → ")}`);
+    if (v) out.push(v.ok ? "   ✅ EOD + CRM clean" : `   ❌ No EOD/CRM points: ${v.missing.join(", ")}`);
+  }
+  out.push("", "__**Week by week (7-day blocks)**__");
+  for (const w of board.weeks) {
+    const line = [...board.reps]
+      .sort((a, b) => (w.points[b.id] ?? 0) - (w.points[a.id] ?? 0))
+      .map((r) => `${r.name} ${num(w.points[r.id] ?? 0)}`)
+      .join(" · ");
+    out.push(`**${w.label}** (${short(w.start)} to ${short(w.end)}): ${line || "no points yet"}`);
+  }
+  out.push("");
+  if (board.spiff) {
+    const leader = board.reps.find((r) => r.id === board.spiff!.leaderId);
+    out.push(`🎯 **Weekly spiff:** ${board.spiff.text}${leader ? ` · leading: ${leader.name}` : ""}`);
+  }
+  const unclaimed = board.cold.filter((c) => !c.claim).length;
+  if (unclaimed) out.push(`🧊 ${unclaimed} cold deal${unclaimed === 1 ? "" : "s"} up for grabs · revive one for +${board.points.reopen} pts`);
+  if (board.unattributed.length) out.push(`⚠️ ${board.unattributed.length} won deal(s) have no owner in GHL, so nobody is getting the points. Admin: assign them.`);
+  out.push(`🎁 ${board.rewardText}`, `📺 Live board: ${link}`);
+  return out.join("\n");
+}
+
+export function lobbyLink(): string {
+  return `https://koconsultings.com/ranked-lobby?k=${process.env.AARON_LOBBY_KEY ?? ""}`;
+}

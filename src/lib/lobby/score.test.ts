@@ -1,0 +1,69 @@
+import { describe, expect, it } from "vitest";
+import { DEFAULT_SETTINGS } from "./rules";
+import { complianceCases, computeBoard, cycleFor, onTime, STAGES, type Call, type Inputs, type Opp } from "./score";
+
+const opp = (o: Partial<Opp> & { id: string }): Opp => ({
+  name: o.id, contactId: `c-${o.id}`, email: `${o.id}@x.com`, stageId: STAGES.newOptIn, status: "open", assignedTo: "u1",
+  value: 0, lostReasonId: null, createdAt: "2026-12-02T15:00:00.000Z", statusChangedAt: "2026-12-02T15:00:00.000Z", stages: [], ...o,
+});
+const call = (id: string, contactId: string, at: string, seconds = 0, userId = "u1"): Call => ({ id, contactId, at, seconds, userId, outbound: true });
+const base = (patch: Partial<Inputs>): Inputs => ({
+  now: new Date("2026-12-05T18:00:00Z"), cycle: { start: "2026-12-01", end: "2026-12-31" }, settings: DEFAULT_SETTINGS,
+  users: [{ id: "u1", name: "Evan Smith" }, { id: "u2", name: "James Smith" }],
+  opps: [], calls: [], eods: [], htNotes: [], lowNotes: [], claims: [], verdicts: {}, ...patch,
+});
+const rep = (i: Inputs, id = "u1") => computeBoard(i).board.reps.find((r) => r.id === id)!;
+
+describe("ranked lobby scoring", () => {
+  it("pays dials, one connection per lead per day, and the 5 minute bonus", () => {
+    const r = rep(base({ opps: [opp({ id: "a" })], calls: [call("1", "c-a", "2026-12-02T15:04:00.000Z", 90), call("2", "c-a", "2026-12-02T16:00:00.000Z", 90)] }));
+    expect(r.points).toBe(2 + 5 + 25);
+  });
+  it("no speed bonus after 5 minutes", () => {
+    expect(rep(base({ opps: [opp({ id: "a" })], calls: [call("1", "c-a", "2026-12-02T15:06:00.000Z")] })).speedWins).toBe(0);
+  });
+  it("cash is the multiplier and accumulates across deals", () => {
+    const won = (id: string) => opp({ id, stageId: STAGES.lowClosed, status: "won", value: 300 });
+    const r = rep(base({ opps: [won("a"), won("b")] }));
+    expect(r.cash).toBe(600);
+    expect(r.points).toBe(2 * 10 + 3 * 20);
+  });
+  it("lists won deals with no owner", () => {
+    const { board } = computeBoard(base({ opps: [opp({ id: "a", status: "won", assignedTo: null, stageId: STAGES.lowClosed })] }));
+    expect(board.unattributed).toHaveLength(1);
+    expect(board.reps).toHaveLength(0);
+  });
+  it("pays booked and shown calls, matching the form name to the GHL user", () => {
+    const r = rep(base({
+      opps: [opp({ id: "a", stages: [{ id: STAGES.bookedOutbound, at: "2026-12-02T16:00:00.000Z" }] })],
+      htNotes: [{ leadEmail: "a@x.com", outcome: "No Close", setter: "Ewan", date: "2026-12-03", createdTime: "2026-12-03T20:00:00Z" }],
+    }));
+    expect([r.booked, r.showed, r.points]).toEqual([1, 1, 60]);
+  });
+  it("flags a deal lost after one dial", () => {
+    const r = rep(base({ opps: [opp({ id: "a", status: "lost", lostReasonId: "x", statusChangedAt: "2026-12-02T17:00:00.000Z" })], calls: [call("1", "c-a", "2026-12-02T16:00:00.000Z")] }));
+    expect(r.flags).toEqual([{ deal: "a", dials: 1 }]);
+    expect(r.dqs).toBe(1);
+  });
+  it("pays the reopen spiff only to another rep who dials and revives", () => {
+    const i = base({
+      opps: [opp({ id: "a", status: "won", stageId: STAGES.lowClosed, statusChangedAt: "2026-12-04T17:00:00.000Z" })],
+      calls: [call("1", "c-a", "2026-12-04T16:00:00.000Z", 0, "u2")],
+      claims: [{ opportunityId: "a", repId: "u2", ownerId: "u1", at: "2026-12-03T10:00:00.000Z" }],
+    });
+    expect(rep(i, "u2").reopens).toBe(1);
+    expect(rep({ ...i, calls: [] }, "u1").reopens).toBe(0);
+  });
+  it("judges compliance after the deadline", () => {
+    const i = base({
+      opps: [opp({ id: "a" })], calls: [call("1", "c-a", "2026-12-02T16:00:00.000Z", 90)],
+      eods: [{ name: "Ewan", date: "2026-12-02", createdTime: "2026-12-03T02:00:00Z" }],
+    });
+    expect(complianceCases(i)[0].missing).toEqual(["1 connected lead(s) with no disposition"]);
+    expect(onTime("2026-12-03T10:59:00Z", "2026-12-02")).toBe(true);
+    expect(onTime("2026-12-03T11:01:00Z", "2026-12-02")).toBe(false);
+  });
+  it("resets on the 1st unless a custom cycle covers the day", () => {
+    expect(cycleFor("2027-01-01", DEFAULT_SETTINGS)).toEqual({ start: "2027-01-01", end: "2027-01-31" });
+  });
+});

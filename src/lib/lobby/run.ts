@@ -1,0 +1,74 @@
+/** One scoring job: pull GHL + Airtable, judge finished days, score, save. */
+import { airtableListFresh } from "@/lib/airtable/client";
+import { AARON_BASE_ID } from "@/lib/airtable/tables-aaron";
+import { parseDateOnly } from "@/lib/airtable/parse";
+import { contactNoteDates, lobbyCalls, lobbyOpps, lobbyUsers } from "./ghl";
+import { addDays, complianceCases, computeBoard, cycleFor, et, judge, type Inputs } from "./score";
+import { getClaims, getSettings, getVerdicts, saveSnapshot, saveVerdicts } from "./store";
+
+const TABLES = { affiliateEod: "tblMsNIo5ZbNECcSv", closerEod: "tbl0xIvtCZIjemZRZ", htNote: "tbltiRXQvojxiTJaM", lowNote: "tblFZy89IvQ6Dcsl0" };
+const text = (v: unknown) => (typeof v === "string" ? v.trim() : "");
+
+async function forms() {
+  const read = (id: string) => airtableListFresh<Record<string, unknown>>(AARON_BASE_ID, id);
+  const [aff, closer, ht, low] = await Promise.all([read(TABLES.affiliateEod), read(TABLES.closerEod), read(TABLES.htNote), read(TABLES.lowNote)]);
+  return {
+    eods: [
+      ...aff.map((r) => ({ name: text(r.fields["Your Name"]), date: parseDateOnly(r.fields.Date) ?? "", createdTime: r.createdTime })),
+      ...closer.map((r) => ({ name: text(r.fields["Closer Name"]), date: parseDateOnly(r.fields.Date) ?? "", createdTime: r.createdTime })),
+    ],
+    htNotes: ht.map((r) => ({
+      leadEmail: text(r.fields["Email (Lead)"]),
+      outcome: text(r.fields["Call Outcome"]),
+      setter: text(r.fields["Setters Full Name"]) || text(r.fields["Setters Name"]),
+      date: parseDateOnly(r.fields.Date) ?? "",
+      createdTime: r.createdTime,
+    })),
+    lowNotes: low.map((r) => ({ leadEmail: text(r.fields["Lead Email"]), createdTime: r.createdTime })),
+  };
+}
+
+/**
+ * `reportDay` picks the cycle (default today). `dry` writes nothing.
+ * `recheck` throws away this cycle's daily compliance verdicts and judges them again.
+ */
+export async function runLobby(opts: { dry?: boolean; recheck?: boolean; reportDay?: string; now?: Date } = {}) {
+  const now = opts.now ?? new Date();
+  const [settings, claims, saved] = opts.dry
+    ? await Promise.all([getSettings().catch(async () => (await import("./rules")).DEFAULT_SETTINGS), getClaims().catch(() => []), getVerdicts().catch(() => ({}))])
+    : await Promise.all([getSettings(), getClaims(), getVerdicts()]);
+  const cycle = cycleFor(opts.reportDay ?? et(now).day, settings);
+  const [users, opps, calls, form] = await Promise.all([
+    lobbyUsers(),
+    lobbyOpps(),
+    // 45 days before the cycle too, so dial counts on older deals are right.
+    lobbyCalls(new Date(`${addDays(cycle.start, -45)}T00:00:00Z`), now),
+    forms(),
+  ]);
+
+  const verdicts = { ...saved } as Inputs["verdicts"];
+  if (opts.recheck) for (const key of Object.keys(verdicts)) if (key.split("|")[1] >= cycle.start) delete verdicts[key];
+  const input: Inputs = { now, cycle, settings, users, opps, calls, claims, verdicts, ...form };
+
+  const notes = new Map<string, string[]>();
+  const cases = complianceCases(input);
+  for (const c of cases) {
+    let unnoted = 0;
+    // No point reading notes for a day that already fails.
+    if (!c.missing.length) {
+      for (const id of c.contacts) {
+        if (!notes.has(id)) notes.set(id, await contactNoteDates(id));
+        if (!notes.get(id)!.some((at) => et(at).day >= c.day)) unnoted++;
+      }
+    }
+    verdicts[c.key] = judge(c, unnoted);
+  }
+
+  const result = computeBoard(input);
+  if (!opts.dry) {
+    if (cases.length || opts.recheck) await saveVerdicts(verdicts);
+    // A past cycle (the final report on the 1st) must not overwrite today's board.
+    if (!opts.reportDay || cycle.start === cycleFor(et(now).day, settings).start) await saveSnapshot(result.board, result.log);
+  }
+  return { ...result, calls: calls.length, opps: opps.length };
+}
