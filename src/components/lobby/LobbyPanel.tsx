@@ -60,7 +60,6 @@ export function LobbyPanel() {
     <div>
       <div className={s.root} style={{ marginBottom: 12, display: "flex", flexWrap: "wrap", gap: 10, alignItems: "center" }}>
         <button type="button" className={s.btn} disabled={busy} onClick={() => act("refresh")}>Refresh now</button>
-        <button type="button" className={`${s.btn} ${s.ghost}`} onClick={() => navigator.clipboard.writeText(data.link).then(() => setStatus("Team link copied."))}>Copy team link</button>
         <a className={`${s.btn} ${s.ghost}`} href={`${data.link}&tv=1`} target="_blank" rel="noreferrer">TV mode</a>
         <button type="button" className={`${s.btn} ${s.ghost}`} onClick={() => setOpen(!open)}>{open ? "Hide admin" : "Admin controls"}</button>
         <span className={s.sub}>{status}</span>
