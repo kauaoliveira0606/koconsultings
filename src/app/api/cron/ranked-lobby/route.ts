@@ -32,7 +32,7 @@ export async function GET(request: Request) {
     const weekStart = kinds.includes("weekly") || card === "weekly" ? sundayOf(addDays(today, -1)) : undefined;
     // The morning post reports the cycle yesterday belonged to (final standings on the 1st).
     const { board, week, calls, opps } = await runLobby({ dry, weekStart, reportDay: post ? addDays(today, -1) : undefined });
-    if (dry) return card ? lobbyCard(card, board, week) : Response.json({ calls, opps, board });
+    if (dry) return card ? lobbyCard(card, board, week, Number(query.get("page")) || 0) : Response.json({ calls, opps, board });
     if (post) {
       const url = process.env.DISCORD_AARON_LOBBY_WEBHOOK || process.env.DISCORD_AARON_CHAT_WEBHOOK;
       if (!url) throw new Error("Missing DISCORD_AARON_LOBBY_WEBHOOK");

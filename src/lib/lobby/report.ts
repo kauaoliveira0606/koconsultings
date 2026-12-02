@@ -2,7 +2,7 @@
  * The Discord posts, as image cards: a daily recap every morning, the week in review on
  * Sundays (Sunday-to-Saturday weeks) and the month's final standings on the 1st. No lead names.
  */
-import { lobbyCard, type CardKind, type Week } from "./cards";
+import { cardPages, lobbyCard, type CardKind, type Week } from "./cards";
 import { type Board } from "./rules";
 import { addDays } from "./score";
 
@@ -24,27 +24,15 @@ export function postsFor(today: string): CardKind[] {
   return kinds;
 }
 
-const TITLES: Record<CardKind, [string, number]> = {
-  daily: ["📺 Open the live board", 0x22d3ee],
-  weekly: ["⚡ Week in review · open the live board", 0xfacc15],
-  monthly: ["🏆 Monthly final standings · open the live board", 0xec4899],
-};
-
-export async function postCard(webhook: string, kind: CardKind, board: Board, week: Week | null, test = false): Promise<void> {
-  const png = await (await lobbyCard(kind, board, week)).arrayBuffer();
-  const [title, color] = TITLES[kind];
-  const file = `ranked-lobby-${kind}.png`;
-  const form = new FormData();
-  form.set(
-    "payload_json",
-    JSON.stringify({
-      username: "Ranked Lobby",
-      content: test ? `🧪 **TEST** · ${kind} post` : "",
-      allowed_mentions: { parse: [] },
-      embeds: [{ title, url: lobbyLink(), color, image: { url: `attachment://${file}` } }],
-    })
-  );
-  form.set("files[0]", new Blob([png], { type: "image/png" }), file);
-  const res = await fetch(webhook, { method: "POST", body: form });
-  if (!res.ok) throw new Error(`Discord post failed (${res.status}): ${await res.text()}`);
+/** Plain attachments, no embed: Discord shows them larger that way. */
+export async function postCard(webhook: string, kind: CardKind, board: Board, week: Week | null): Promise<void> {
+  for (let page = 0; page < cardPages(kind, board); page++) {
+    const png = await (await lobbyCard(kind, board, week, page)).arrayBuffer();
+    const file = `ranked-lobby-${kind}-${page + 1}.png`;
+    const form = new FormData();
+    form.set("payload_json", JSON.stringify({ username: "Ranked Lobby", allowed_mentions: { parse: [] } }));
+    form.set("files[0]", new Blob([png], { type: "image/png" }), file);
+    const res = await fetch(webhook, { method: "POST", body: form });
+    if (!res.ok) throw new Error(`Discord post failed (${res.status}): ${await res.text()}`);
+  }
 }
