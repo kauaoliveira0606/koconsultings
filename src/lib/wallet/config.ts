@@ -73,8 +73,8 @@ export const WALLET_EVENTS: WalletEvent[] = [
     minute: 0,
     durationMinutes: 90,
     // Keep in step with ~/repos/bronson masterclass-confirmation/done-shared.js (MASTERCLASS_DATE).
-    // Thu Dec 3, 7 PM ET (user, 2026-11-28); weekly on Thursdays after that.
-    pinnedDate: "2026-12-03",
+    // Thu Dec 10, 7 PM ET (WebinarJam + user, 2026-12-03); weekly on Thursdays after that.
+    pinnedDate: "2026-12-10",
     leadMinutes: 180,
     liveReminders: true,
     joinUrl: "https://event.webinarjam.com/8wgzn9/go/live/13q192tyipsxs4",
@@ -82,7 +82,7 @@ export const WALLET_EVENTS: WalletEvent[] = [
     colors: { background: "rgb(252,253,252)", foreground: "rgb(15,23,42)", label: "rgb(22,163,74)" },
     assets: "bronson-masterclass",
     timeOnFront: true,
-    designUpdated: "2026-11-16T21:00:00Z", // full date + time primary field, no STARTS header
+    designUpdated: "2026-12-03T21:01:36Z", // date moved Dec 3 -> Dec 10, installed passes must re-download
   },
   {
     // Encore: automated AEvent sessions on every day except the live days (Mon + Thu), 8 PM ET.

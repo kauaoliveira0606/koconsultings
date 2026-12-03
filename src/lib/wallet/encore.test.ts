@@ -32,6 +32,6 @@ describe("encore wallet schedule", () => {
     expect(phase(enc, new Date("2026-11-21T01:15:00Z")).phase).toBe("last");
   });
   it("leaves the Bronson masterclass pass alone", () => {
-    expect(w3c(currentSession(mc, new Date("2026-11-05T12:00:00Z")).start)).toBe("2026-12-04T00:00:00+00:00");
+    expect(w3c(currentSession(mc, new Date("2026-11-05T12:00:00Z")).start)).toBe("2026-12-11T00:00:00+00:00");
   });
 });
