@@ -26,6 +26,7 @@ export async function GET(request: Request) {
 
   const results: unknown[] = [];
   for (const ev of WALLET_EVENTS) {
+    if (ev.retired) continue;
     const ph = phase(ev);
     const kind = ph.phase === "confirmed" ? "roll" : ph.phase === "ended" ? null : ph.phase;
     if (!kind) continue;

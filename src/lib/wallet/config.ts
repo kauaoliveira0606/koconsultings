@@ -40,6 +40,8 @@ export type WalletEvent = {
    * 15-minutes-before "Starting now"). For weekdays events the pass then rolls to the next session when this one ends, not at its start.
    */
   liveReminders?: boolean;
+  /** The series is shut down: installed passes get no more reminder pushes. */
+  retired?: boolean;
   /** Lead time for the middle reminder, in minutes. */
   leadMinutes: number;
   joinUrl: string;
@@ -89,6 +91,7 @@ export const WALLET_EVENTS: WalletEvent[] = [
     // Keep weekdays/hour in step with ~/repos/bronson encore/index.html (MASTERCLASS_DAYS / MASTERCLASS_HOUR)
     // and the AEvent recurring entry (campaign awSPuZl1HKdhVV4). Its own pass so the Monday masterclass pass is untouched.
     id: "bronson-encore",
+    retired: true, // Encore shut down 2026-12-03
     publicKey: "enc-5r8k3w",
     name: "MRR E-Commerce Masterclass",
     brand: "Ecom MBA",
