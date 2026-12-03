@@ -286,6 +286,8 @@ async function skipReason(offer: ReactivationOffer, c: GhlContact, ignoreHours =
   const msgs = await history(offer, c.id);
   if (msgs.some((m) => m.direction === "inbound" && STOP.test(m.body ?? ""))) return "said STOP";
   if (deadNumber(msgs)) return "dead number";
+  // Aaron (user, 2026-12-03): team calls never block, only a text in the last 24 hours does.
+  if (offer === "aaron") return textedInLastDay(msgs) ? "text in the last 24 hours" : null;
   const recentRep = msgs.some(
     (m) =>
       m.direction === "outbound" &&
@@ -294,6 +296,10 @@ async function skipReason(offer: ReactivationOffer, c: GhlContact, ignoreHours =
   );
   return recentRep ? "rep text or call in the last 7 days" : null;
 }
+
+/** Any text with this lead, either direction, in the last 24 hours. */
+const textedInLastDay = (msgs: GhlMessage[]) =>
+  msgs.some((m) => (m.messageType === "TYPE_SMS" || m.messageType === ROEZAN_SMS) && Date.now() - Date.parse(m.dateAdded) < DAY);
 
 // "DND" and "unknown time zone" too (2026-10-29): rechecking them every 5 minutes used up Aval's daily GHL API limit.
 const PERMANENT_SKIPS = new Set(["no valid phone", "blocked country", "blocked stage", "said STOP", "dead number", "DND", "unknown time zone"]);
@@ -479,6 +485,7 @@ export async function runSends(
       await updateReactivationRow(offer, "leads", lead.id, { Status: "Skipped" });
       continue;
     }
+    if (offer === "aaron" && textedInLastDay(msgs)) continue;
     const body = await generate(offer, {
       model: MODELS.firstText,
       system: firstTextSystem(offer),
