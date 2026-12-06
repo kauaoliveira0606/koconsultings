@@ -1,20 +1,13 @@
 import { smsPausedUntil, type RunReport } from "./engine";
 import { SmsLimitError } from "./ghl";
 import { runNoShowReplies, runNoShowTouches, runPendingSeats } from "./no-show";
-import {
-  nextSession,
-  runCallbacks,
-  runShowRateReplies,
-  syncRegistrants,
-  type MasterclassOffer,
-} from "./show-rate";
+import { nextSession, syncRegistrants, type MasterclassOffer } from "./show-rate";
 
 /**
- * One run of an offer's show-rate cron (every 5 minutes, vercel.json): syncs
- * masterclass registrants from GHL, answers their texts as the host,. (No 4pm
- * event-day check-in: removed by the user 2026-11-06.) Also runs the no-show engine (texts
- * after the class, saves seats for the next one). Nothing is sent while each
- * engine's switch is OFF (the offer's Show Rate and No-Shows tabs).
+ * One run of an offer's cron (every 5 minutes, vercel.json): syncs masterclass registrants from GHL and runs
+ * the no-show engine (texts after the class, saves seats for the next one). The show-up text engine is off for
+ * good (user, 2026-12-06): no replies to registrants before class, no day-before callback. Nothing is sent while
+ * the no-show switch is OFF (the offer's No-Shows tab).
  */
 export async function runShowRateCron(offer: MasterclassOffer, request: Request): Promise<Response> {
   // Same gate as the reactivation crons.
@@ -27,10 +20,10 @@ export async function runShowRateCron(offer: MasterclassOffer, request: Request)
   }
 
   const started = Date.now();
-  // WebinarJam is the only source of the date. With no session there, the show-up steps wait; the no-show engine still runs.
+  // Zoom is the only source of the date. With no upcoming session the registrant sync waits; the no-show engine still runs.
   const session = await nextSession(offer);
   const report: RunReport & { session: string; errors: string[]; synced?: { added: number; outcomes: number } } = {
-    session: session?.label ?? "none in WebinarJam (show-up engine waiting)",
+    session: session?.label ?? "none in Zoom",
     firstTexts: 0,
     followUps: 0,
     replies: 0,
@@ -49,14 +42,9 @@ export async function runShowRateCron(offer: MasterclassOffer, request: Request)
           },
         ]
       : []),
-    ...(paused ? [] : [...(session ? [() => runShowRateReplies(offer, session, report)] : []), () => runNoShowReplies(offer, report)]),
+    ...(paused ? [] : [() => runNoShowReplies(offer, report)]),
     () => runPendingSeats(offer, report),
-    ...(paused
-      ? []
-      : [
-          ...(session ? [() => runCallbacks(offer, session, started + 240_000, report)] : []),
-          () => runNoShowTouches(offer, started + 240_000, report),
-        ]),
+    ...(paused ? [] : [() => runNoShowTouches(offer, started + 240_000, report)]),
   ];
   for (const step of steps) {
     try {
