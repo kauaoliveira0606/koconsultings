@@ -213,7 +213,15 @@ export type GhlContact = {
   dnd?: boolean;
   /** Per-channel DND. GHL turns SMS on by itself after carrier errors (dead number, landline). */
   dndSettings?: { SMS?: { status?: string; message?: string } };
+  customFields?: { id: string; value?: unknown }[];
   dateAdded: string;
+};
+
+/** GHL contact field "Zoom Join Link": the lead's personal Zoom webinar link, saved when they registered. */
+const ZOOM_JOIN_LINK_FIELD = "iq4PwMlyBtFKXVLB4MxZ";
+export const zoomLinkOf = (c: GhlContact): string => {
+  const v = c.customFields?.find((f) => f.id === ZOOM_JOIN_LINK_FIELD)?.value;
+  return typeof v === "string" && /^https:\/\/[a-z0-9.-]*zoom\.us\/w\//i.test(v.trim()) ? v.trim() : "";
 };
 
 /** Full DND or SMS-only DND: GHL refuses to text either. */

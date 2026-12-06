@@ -19,6 +19,7 @@ import {
   BRONSON_MASTERCLASS_OPT_IN_STAGE,
   BRONSON_MASTERCLASS_SHOWED_STAGES,
   getContact,
+  zoomLinkOf,
   history,
   pipelineOpportunities,
   type GhlOpportunity,
@@ -27,7 +28,7 @@ import {
   type GhlContact,
 } from "./ghl";
 import { AVAL_VOICE_SOP, BRONSON_VOICE_SOP, VOICES } from "./voice";
-import { schedules } from "./webinarjam";
+import { schedules } from "./zoom";
 import { airtableListFresh } from "@/lib/airtable/client";
 import { getBookingsMade } from "@/lib/calendly";
 import { calendlyFor } from "@/lib/calendly-offers";
@@ -79,7 +80,6 @@ export const MASTERCLASS: Record<MasterclassOffer, Masterclass> = {
     host: "Bronson",
     signupPage: "https://www.ad-ventur.com/masterclass",
     approvedLinks: [
-      "https://event.webinarjam.com/8wgzn9/go/live/13q192tyipsxs4",
       "https://www.ad-ventur.com/masterclass",
       "https://www.youtube.com/@Bronny.builds",
       "https://www.instagram.com/bronnybuilds/",
@@ -209,7 +209,9 @@ const normLink = (l: string) => l.toLowerCase().replace(/[.,!?)]+$/, "").replace
 export function linksOk(offer: MasterclassOffer, text: string): boolean {
   // Bare domains count too ("evil.com/x"), not just https:// links.
   const links = text.match(/\b(?:https?:\/\/)?(?:[a-z0-9-]+\.)+[a-z]{2,}(?:\/\S*)?/gi) ?? [];
-  return links.every((l) => MASTERCLASS[offer].approvedLinks.some((ok) => normLink(l) === normLink(ok)));
+  // Bronson: a lead's personal Zoom join link (zoom.us/w/<webinar id>?tk=...) is always allowed.
+  const zoomJoin = (l: string) => offer === "bronsonMasterclass" && /^(?:https?:\/\/)?[a-z0-9-]*\.?zoom\.us\/w\/\d+/i.test(l);
+  return links.every((l) => zoomJoin(l) || MASTERCLASS[offer].approvedLinks.some((ok) => normLink(l) === normLink(ok)));
 }
 
 export type Row = { id: string; fields: Record<string, unknown> };
@@ -659,6 +661,7 @@ export async function runShowRateReplies(offer: MasterclassOffer, session: Sessi
         system: replySystem(offer),
         prompt: `Lead first name: ${firstNameOf(c) ?? "(unknown, don't use a name)"}
 ${statedSoFar(lead)}${await teamLine(offer, c)}Masterclass: ${session.label}${Date.now() > session.startsAt ? " (it has already started)" : ""}
+Their personal Zoom join link (the only join link to send, exactly as written): ${zoomLinkOf(c) || "(none on file: say you will have the team send it, never make one up)"}
 Masterclass start by time zone (use these, never convert yourself): ${sessionTimes(session.startsAt, c.timezone)}
 Reminder texts still coming before it: ${remindersLeft}${headsUp ? " (we already told them reminders are coming, don't say it again)" : ""}
 Next date after that: ${await nextDate(offer, session)}

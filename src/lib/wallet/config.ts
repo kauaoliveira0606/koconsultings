@@ -70,21 +70,21 @@ export const WALLET_EVENTS: WalletEvent[] = [
     name: "MRR E-Commerce Masterclass",
     brand: "Ecom MBA",
     timeZone: "America/New_York",
-    weekday: 4,
+    weekday: 1,
     hour: 19,
     minute: 0,
     durationMinutes: 90,
     // Keep in step with ~/repos/bronson masterclass-confirmation/done-shared.js (MASTERCLASS_DATE).
-    // Thu Dec 10, 7 PM ET (WebinarJam + user, 2026-12-03); weekly on Thursdays after that.
-    pinnedDate: "2026-12-10",
+    // Mon Dec 14, 7 PM ET (Zoom, user 2026-12-06); weekly on Mondays after that.
+    pinnedDate: "2026-12-14",
     leadMinutes: 180,
     liveReminders: true,
-    joinUrl: "https://event.webinarjam.com/8wgzn9/go/live/13q192tyipsxs4",
+    joinUrl: "https://zoom.us/join",
     access: "Live Only",
     colors: { background: "rgb(252,253,252)", foreground: "rgb(15,23,42)", label: "rgb(22,163,74)" },
     assets: "bronson-masterclass",
     timeOnFront: true,
-    designUpdated: "2026-12-03T21:01:36Z", // date moved Dec 3 -> Dec 10, installed passes must re-download
+    designUpdated: "2026-12-06T23:00:00Z", // moved to Mondays on Zoom, installed passes must re-download
   },
   {
     // Encore: automated AEvent sessions on every day except the live days (Mon + Thu), 8 PM ET.

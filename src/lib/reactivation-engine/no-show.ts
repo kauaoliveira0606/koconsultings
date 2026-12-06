@@ -1,6 +1,7 @@
 import { createReactivationRow, getReactivationRows, updateReactivationRow } from "@/lib/airtable/reactivation";
 import { firstNameOf, generate, localTime, MODELS, outsideUsCanada, thread, trySend, type RunReport } from "./engine";
-import { clearSmsDnd, deadNumber, flagReview, flagSalesCall, getContact, replyLine, ROEZAN_SMS, history, recentConversations, smsBlocked, smsCarrierBlocked, type GhlContact } from "./ghl";
+import { clearSmsDnd, deadNumber, flagReview, flagSalesCall, getContact,
+  zoomLinkOf, replyLine, ROEZAN_SMS, history, recentConversations, smsBlocked, smsCarrierBlocked, type GhlContact } from "./ghl";
 import {
   appendTo,
   bookedCall,
@@ -29,14 +30,14 @@ import {
 } from "./show-rate";
 import { NOSHOW_VOICES, VOICES } from "./voice";
 import { CONVERSATION_RULES, exactQuote, explicitOptOut, finalize, humanTextAfter, sessionTimes } from "./guards";
-import { register, schedules, type WjSchedule } from "./webinarjam";
+import { register, schedules, type WjSchedule } from "./zoom";
 
 /**
  * The no-show engine, one per offer (kits: ~/Desktop/reactivation-bronson-noshow,
  * ~/Desktop/reactivation-aval-noshow). Texts masterclass no-shows as the host, no guilt: the night of the class
  * (about 9:30 to 10:30pm ET), the next afternoon, and two days after, then
  * stops. When they say yes it saves their seat by registering them in
- * WebinarJam itself; if the next date isn't set up yet the request waits and
+ * Zoom itself; if the next date isn't set up yet the request waits and
  * goes through once it is. Shares the Show Rate tables (Outcome "No show").
  */
 
@@ -365,7 +366,8 @@ export async function runNoShowReplies(offer: MasterclassOffer, report: RunRepor
         model: MODELS.reply,
         system: noShowReplySystem(offer),
         prompt: `Lead first name: ${firstNameOf(c) ?? "(unknown, don't use a name)"}
-${await teamLine(offer, c)}${statedSoFar(lead)}${seatLine(lead)}Next masterclass: ${await nextLabel(offer, all)}${nextSchedule(all) ? ` (start by time zone, use these, never convert yourself: ${sessionTimes(nextSchedule(all)!.startsAt, c.timezone)})` : " (not set up yet: if they say yes, their seat is saved and confirmed once it is)"}
+${await teamLine(offer, c)}${statedSoFar(lead)}${seatLine(lead)}Their personal Zoom join link (the only join link to send, exactly as written): ${zoomLinkOf(c) || "(none on file: say you will have the team send it, never make one up)"}
+Next masterclass: ${await nextLabel(offer, all)}${nextSchedule(all) ? ` (start by time zone, use these, never convert yourself: ${sessionTimes(nextSchedule(all)!.startsAt, c.timezone)})` : " (not set up yet: if they say yes, their seat is saved and confirmed once it is)"}
 Now in Eastern time: ${localTime("America/New_York")}
 
 Full text thread, oldest first:

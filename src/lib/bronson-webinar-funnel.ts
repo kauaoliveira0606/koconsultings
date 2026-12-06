@@ -1,29 +1,24 @@
 import { BRONSON_BASE_ID, getMasterclassRegistrants, type MasterclassRegistrantRow } from "@/lib/airtable/tables";
 import { airtableListAll } from "@/lib/airtable/client";
-import { getWebinarJamRegistrants } from "@/lib/webinarjam";
+import { getZoomRegistrants } from "@/lib/zoom";
 import { PITCH_AT_SECONDS } from "@/lib/webinar-schedule";
 import { staleWhileRevalidate } from "@/lib/swr-cache";
 
-/** "Learn How to Build a Subscription Based E-commerce Brand", the webinar n8n polls too. */
-const BRONSON_WEBINAR_ID = "2";
 /** Masterclass Registrants: n8n writes each person's paid / organic Source here (GHL `masterclass paid` tag or campaign UTM). */
 const REGISTRANTS_TABLE = "tblekAN7Ba1YCeEa9";
-/** Masterclass Form UTMs: the site's own form, whose UTMs the WebinarJam API drops. */
+/** Masterclass Form UTMs: the site's own form saves the page's UTMs here by email. */
 const FORM_UTMS_TABLE = "tblGjdl2NAwDtmfoY";
 
 /**
- * Bronson's webinar registrants, read live from WebinarJam (user, 2026-11-04):
- * session = the registrant's schedule, stages and the live room straight from
- * WebinarJam. Paid / organic keeps the rule the n8n workflow tags by: paid if
- * any of the person's sign-ups carried a campaign UTM (WebinarJam or our own
- * form) or their GHL contact is tagged `masterclass paid`; paid wins.
- * Falls back to the Airtable rows if WebinarJam can't be reached.
+ * Bronson's webinar registrants, read live from Zoom: session = the occurrence they
+ * registered for, stages and the live room from the session's participants. Paid / organic:
+ * paid if the person's form sign-up carried a campaign UTM or their GHL contact is tagged
+ * `masterclass paid` (Airtable Source); paid wins.
+ * Falls back to the Airtable rows if Zoom can't be reached.
  */
 async function load(today: string): Promise<MasterclassRegistrantRow[]> {
-  const apiKey = process.env.WEBINARJAM_API_KEY;
-  if (!apiKey) throw new Error("Missing WEBINARJAM_API_KEY");
   const [people, saved, form] = await Promise.all([
-    getWebinarJamRegistrants(apiKey, BRONSON_WEBINAR_ID, today, PITCH_AT_SECONDS.bronson),
+    getZoomRegistrants(today, PITCH_AT_SECONDS.bronson),
     airtableListAll<{ Email?: string; Source?: string }>(BRONSON_BASE_ID, REGISTRANTS_TABLE, { fields: ["Email", "Source"] }),
     airtableListAll<{ Email?: string; utm_campaign?: string }>(BRONSON_BASE_ID, FORM_UTMS_TABLE, { fields: ["Email", "utm_campaign"] }),
   ]);
@@ -43,12 +38,12 @@ async function load(today: string): Promise<MasterclassRegistrantRow[]> {
   }));
 }
 
-/** Re-read in the background once 5 minutes old, so no visitor waits on WebinarJam. */
+/** Re-read in the background once 5 minutes old, so no visitor waits on Zoom. */
 export async function bronsonRegistrants(today: string): Promise<MasterclassRegistrantRow[]> {
   try {
-    return await staleWhileRevalidate("bronson-webinarjam-registrants:v2", () => load(today), 300, 24 * 60 * 60);
+    return await staleWhileRevalidate("bronson-zoom-registrants:v1", () => load(today), 300, 24 * 60 * 60);
   } catch (err) {
-    console.error("WebinarJam (Bronson) unavailable, using Airtable registrants", err);
+    console.error("Zoom (Bronson) unavailable, using Airtable registrants", err);
     return getMasterclassRegistrants();
   }
 }

@@ -77,18 +77,17 @@ const CHECKS: Record<string, Check> = {
     return { state: "connected", detail: `Key works for ${body.resource?.name ?? "the Calendly account"}.` };
   },
 
-  async WebinarJam() {
-    const key = process.env.WEBINARJAM_API_KEY;
-    if (!key) return { state: "problem", detail: "No WebinarJam key on the dashboard." };
-    const res = await fetch("https://api.webinarjam.com/webinarjam/webinars", {
+  async Zoom() {
+    const { ZOOM_ACCOUNT_ID, ZOOM_CLIENT_ID, ZOOM_CLIENT_SECRET } = process.env;
+    if (!ZOOM_ACCOUNT_ID || !ZOOM_CLIENT_ID || !ZOOM_CLIENT_SECRET) return { state: "problem", detail: "No Zoom credentials on the dashboard." };
+    const res = await fetch(`https://zoom.us/oauth/token?grant_type=account_credentials&account_id=${ZOOM_ACCOUNT_ID}`, {
       method: "POST",
-      headers: { "Content-Type": "application/x-www-form-urlencoded" },
-      body: new URLSearchParams({ api_key: key }),
+      headers: { Authorization: "Basic " + Buffer.from(`${ZOOM_CLIENT_ID}:${ZOOM_CLIENT_SECRET}`).toString("base64") },
       cache: "no-store",
     });
-    const body = (await res.json().catch(() => ({}))) as { status?: string; webinars?: unknown[]; message?: string };
-    if (!res.ok || body.status !== "success") return { state: "problem", detail: `WebinarJam refused the key${body.message ? `: ${body.message}` : ` (HTTP ${res.status})`}.` };
-    return { state: "connected", detail: `Key works; ${Array.isArray(body.webinars) ? body.webinars.length : "some"} webinars on the account.` };
+    const body = (await res.json().catch(() => ({}))) as { access_token?: string; reason?: string };
+    if (!res.ok || !body.access_token) return { state: "problem", detail: `Zoom refused the credentials${body.reason ? `: ${body.reason}` : ` (HTTP ${res.status})`}.` };
+    return { state: "connected", detail: "Zoom credentials work." };
   },
 
   async Airtable() {

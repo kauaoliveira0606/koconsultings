@@ -25,6 +25,14 @@ export function chainPromos(runs: { date: string; promoStart?: string }[]): Webi
   }));
 }
 
+/** Every Monday from the first Zoom session (2026-12-14) up to the coming Monday, so a new week needs no edit. */
+function weeklyMondaysOnZoom(): { date: string }[] {
+  const out: { date: string }[] = [];
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" }).format(new Date());
+  for (let d = "2026-12-14"; d <= addDaysToDateString(today, 7); d = addDaysToDateString(d, 7)) out.push({ date: d });
+  return out;
+}
+
 export const WEBINAR_SCHEDULE: Record<WebinarOffer, WebinarRun[]> = {
   bronson: chainPromos([
     // First campaign; promo started Oct 11 (user, 2026-10-19).
@@ -39,6 +47,8 @@ export const WEBINAR_SCHEDULE: Record<WebinarOffer, WebinarRun[]> = {
     { date: "2026-11-23" },
     // Sixth session: moved from Mon Nov 30 to Thu Dec 3, 7 PM ET (user, 2026-11-28).
     { date: "2026-12-03" },
+    // Zoom from here on: weekly Mondays 7 PM ET (user, 2026-12-06). Every Monday up to the coming one is added automatically.
+    ...weeklyMondaysOnZoom(),
   ]),
   aval: chainPromos([
     { promoStart: "2026-10-14", date: "2026-10-18" },

@@ -4,7 +4,7 @@ import { AVAL_BASE_ID, getAvalConnectedCalls, getAvalMarketingDailyMetrics, getA
 import { getBookingsMade } from "@/lib/calendly";
 import { calendlyFor } from "@/lib/calendly-offers";
 import { avalContacts } from "@/lib/ghl-aval";
-import { getWebinarJamRegistrants } from "@/lib/webinarjam";
+import type { ZoomRegistrant } from "@/lib/zoom";
 import { webinarDaily, webinarSourceRows, type WebinarDay, type WebinarSourceRow } from "@/lib/webinar-source-funnel";
 import { PITCH_AT_SECONDS, WEBINAR_SCHEDULE } from "@/lib/webinar-schedule";
 import { staleWhileRevalidate } from "@/lib/swr-cache";
@@ -38,10 +38,9 @@ type AvalInputs = { registrants: MasterclassRegistrantRow[]; bookings: BookingRo
  * with neither are Unknown.
  */
 async function loadAvalInputs(today: string): Promise<AvalInputs> {
-  const apiKey = process.env.WEBINARJAM_AVAL_API_KEY;
-  if (!apiKey) throw new Error("Missing WEBINARJAM_AVAL_API_KEY");
+  // Aval is offboarded and has no webinar platform anymore, so there are no live registrants to read.
   const [people, formRows] = await Promise.all([
-    getWebinarJamRegistrants(apiKey, AVAL_WEBINAR_ID, today, PITCH_AT_SECONDS.aval),
+    Promise.resolve([] as ZoomRegistrant[]),
     airtableListAll<{ Email?: string; Source?: string }>(AVAL_BASE_ID, AVAL_FORM_UTMS_TABLE, { fields: ["Email", "Source"] }),
   ]);
   const paid = new Set(people.filter((p) => p.paidSignup).map((p) => p.email));
