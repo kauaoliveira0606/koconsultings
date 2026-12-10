@@ -26,6 +26,7 @@ import {
   type GhlContact,
   type GhlMessage,
 } from "./ghl";
+import { aaronAlreadyBought } from "./aaron-buyers";
 import { VOICES } from "./voice";
 
 /**
@@ -135,7 +136,17 @@ ${rules(offer)}
 
 Reply with only the text message. No quotes, no notes.`;
 
-const replySystem = (offer: ReactivationOffer) => `You answer a lead's texts. The goal is a booked call time. Follow these files exactly.
+const FLAT_NO = `A flat no beats every rule above, including "not right now" in my-voice.md (user, 2026-10-28): when they clearly turn it down ("no thank you", "not interested", "I don't want to pay", "I'll pass"), it is a dead lead. Never push the call, never argue, never restate the offer. Send nothing: "reply" is "" and "action" is "not_now". "Not right now" / "busy" / "later" are not a no; keep booking those.`;
+
+// Aaron (user, 2026-12-09): on a no, ask why once, just out of curiosity, no pressure.
+const AARON_FLAT_NO = `A flat no beats every rule above, including "not right now" in my-voice.md: when they clearly turn it down ("no", "no thank you", "not interested", "I'll pass"), never push the call, never argue, never restate the offer. "action" is "not_now", and "reply" asks why, once, out of pure curiosity. Use this text: "All good, no pressure at all. Just out of curiosity, what made it a no for you?"
+Send nothing ("reply" is "") instead when any of these is true: their no already says why ("it isn't free", "I found a job"); we already asked them why in this thread; they are angry or ask us to stop contacting them.
+When their latest text answers our why question: "reply" is one short thank you with no question and no pitch (like "Got it, appreciate you letting me know. Best of luck!"), and "action" is "not_now". If the answer shows they want in after all, book the call as usual.
+"Not right now" / "busy" / "later" are not a no; keep booking those.`;
+
+const flatNoRule = (offer: ReactivationOffer) => (offer === "aaron" ? AARON_FLAT_NO : FLAT_NO);
+
+export const replySystem = (offer: ReactivationOffer) => `You answer a lead's texts. The goal is a booked call time. Follow these files exactly.
 
 ${rules(offer)}
 
@@ -143,7 +154,7 @@ ${rules(offer)}
 ${VOICES[offer].replyPlaybook}
 </reply-playbook.md>
 
-A flat no beats every rule above, including "not right now" in my-voice.md (user, 2026-10-28): when they clearly turn it down ("no thank you", "not interested", "I don't want to pay", "I'll pass"), it is a dead lead. Never push the call, never argue, never restate the offer. Send nothing: "reply" is "" and "action" is "not_now". "Not right now" / "busy" / "later" are not a no; keep booking those.
+${flatNoRule(offer)}
 
 Return JSON:
 - "reply": the text to send, or "" when the playbook says to say nothing.
@@ -284,6 +295,7 @@ async function skipReason(offer: ReactivationOffer, c: GhlContact, ignoreHours =
   if (!ignoreHours && !inWindow(w)) return "outside send hours";
   if (await inBlockedStage(offer, c.id)) return "blocked stage";
   const msgs = await history(offer, c.id);
+  if (offer === "aaron" && (await aaronAlreadyBought(c.id, msgs))) return "already bought";
   if (msgs.some((m) => m.direction === "inbound" && STOP.test(m.body ?? ""))) return "said STOP";
   if (deadNumber(msgs)) return "dead number";
   // Aaron (user, 2026-12-03): team calls never block, only a text in the last 24 hours does.
@@ -302,7 +314,7 @@ const textedInLastDay = (msgs: GhlMessage[]) =>
   msgs.some((m) => (m.messageType === "TYPE_SMS" || m.messageType === ROEZAN_SMS) && Date.now() - Date.parse(m.dateAdded) < DAY);
 
 // "DND" and "unknown time zone" too (2026-10-29): rechecking them every 5 minutes used up Aval's daily GHL API limit.
-const PERMANENT_SKIPS = new Set(["no valid phone", "blocked country", "blocked stage", "said STOP", "dead number", "DND", "unknown time zone"]);
+const PERMANENT_SKIPS = new Set(["no valid phone", "blocked country", "blocked stage", "already bought", "said STOP", "dead number", "DND", "unknown time zone"]);
 
 /**
  * Skips a lead from the pipeline row alone, before any GHL contact lookup:
@@ -485,6 +497,10 @@ export async function runSends(
       await updateReactivationRow(offer, "leads", lead.id, { Status: "Skipped" });
       continue;
     }
+    if (offer === "aaron" && (await aaronAlreadyBought(id, msgs))) {
+      await updateReactivationRow(offer, "leads", lead.id, { Status: "Skipped" });
+      continue;
+    }
     if (offer === "aaron" && textedInLastDay(msgs)) continue;
     const body = await generate(offer, {
       model: MODELS.firstText,
@@ -642,7 +658,8 @@ export async function runReplies(offer: ReactivationOffer, report: RunReport): P
     }
     if (lead.fields.Status === "Texted") fields.Status = "Replied";
 
-    if (settings.engineOn && !(await deferReply(offer, conv.contactId))) {
+    const bought = offer === "aaron" && (await aaronAlreadyBought(conv.contactId, msgs));
+    if (settings.engineOn && !bought && !(await deferReply(offer, conv.contactId))) {
       const c = await getContact(offer, conv.contactId);
       const timeZone = sendWindow(offer, c)?.timeZone ?? c.timezone ?? "America/New_York";
       const out = await generate(offer, {
