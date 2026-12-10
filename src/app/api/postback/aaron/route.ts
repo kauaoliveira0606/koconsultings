@@ -1,15 +1,17 @@
-import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
+import { createHash, createHmac, randomUUID, timingSafeEqual } from "node:crypto";
 import { AARON_BASE_ID } from "@/lib/airtable/tables-aaron";
 
 /**
  * Webhook / postback receiver for Aaron's affiliate platform.
- * Takes a JSON POST, a form POST or a GET postback, and logs every event into
+ * Takes the platform's signed JSON POST and logs every event into
  * "Affiliate Webhook Events" in Aaron's base, raw payload included.
  *
  * It does NOT feed the Attribution section yet: the portal collector
  * (n8n mihK7DL5Ihs0seTw) stays the source until real events are checked against it.
  *
- * Outside the dashboard login (see proxy.ts matcher), so it checks ?key= itself.
+ * Outside the dashboard login (see proxy.ts matcher), so it checks itself: ?key=
+ * plus the platform's signature, X-AC-Signature: t=<unix seconds>,v1=<hex>, where
+ * v1 = HMAC-SHA256(whsec_..., t + "." + raw body).
  */
 export const dynamic = "force-dynamic";
 
@@ -21,6 +23,19 @@ function authorized(key: string | null): boolean {
   const a = Buffer.from(key);
   const b = Buffer.from(expected);
   return a.length === b.length && timingSafeEqual(a, b);
+}
+
+function signed(header: string | null, body: string): boolean {
+  const secret = process.env.AARON_WEBHOOK_SECRET;
+  if (!secret || !header) return false;
+  const parts = header.split(",").map((p) => p.trim().split("="));
+  const t = parts.find(([k]) => k === "t")?.[1];
+  if (!t || Math.abs(Date.now() / 1000 - Number(t)) > 300 || Number.isNaN(Number(t))) return false;
+  const expected = Buffer.from(createHmac("sha256", secret).update(`${t}.${body}`).digest("hex"));
+  return parts.some(([k, v]) => {
+    const got = Buffer.from(v ?? "");
+    return k === "v1" && got.length === expected.length && timingSafeEqual(got, expected);
+  });
 }
 
 type Payload = Record<string, unknown>;
@@ -64,16 +79,17 @@ function easternDay(raw: string): string {
   }).format(date);
 }
 
-async function save(payload: Payload, method: string) {
+async function save(payload: Payload, method: string, eventName: string, deliveryId: string) {
   const f = flatten(payload);
   const actionId = pick(f, ["actionid", "eventid", "transactionid", "txid", "conversionid", "orderid", "id"]);
-  const eventType = pick(f, ["eventtype", "event", "type", "actionname", "goal"]);
+  const eventType = pick(f, ["eventtype", "event", "type", "actionname", "goal"]) || eventName;
   const amount = Number(pick(f, ["commissionamount", "commission", "payout", "amount"]).replace(/[$,]/g, ""));
   const raw = JSON.stringify(payload);
   // Same event sent again (retry, status change, reversal) updates its row.
   const key = actionId
     ? `${actionId}::${eventType.toLowerCase()}`
-    : `noid-${createHash("sha1").update(raw + randomUUID()).digest("hex").slice(0, 16)}`;
+    : // A retry reuses the delivery id, so it lands on the same row.
+      `noid-${createHash("sha1").update(deliveryId ? deliveryId + raw : raw + randomUUID()).digest("hex").slice(0, 16)}`;
 
   const fields: Payload = {
     Key: key,
@@ -106,17 +122,19 @@ async function handle(request: Request) {
   const query: Payload = Object.fromEntries(url.searchParams);
   delete query.key;
 
+  const text = request.method === "POST" ? await request.text() : "";
+  if (!signed(request.headers.get("x-ac-signature"), text)) {
+    return Response.json({ error: "Invalid signature" }, { status: 401 });
+  }
+  const eventName = request.headers.get("x-ac-event") ?? "";
+  const deliveryId = request.headers.get("x-ac-delivery") ?? "";
+
   let body: unknown = null;
-  if (request.method === "POST") {
-    const text = await request.text();
-    if (text) {
-      try {
-        body = JSON.parse(text);
-      } catch {
-        body = (request.headers.get("content-type") ?? "").includes("x-www-form-urlencoded")
-          ? Object.fromEntries(new URLSearchParams(text))
-          : { body: text };
-      }
+  if (text) {
+    try {
+      body = JSON.parse(text);
+    } catch {
+      body = { body: text };
     }
   }
 
@@ -128,7 +146,7 @@ async function handle(request: Request) {
         ...query,
         ...(event && typeof event === "object" ? (event as Payload) : event ? { body: event } : {}),
       };
-      await save(payload, request.method);
+      await save(payload, request.method, eventName, deliveryId);
     }
   } catch (err) {
     console.error("aaron postback", err);
@@ -138,5 +156,4 @@ async function handle(request: Request) {
   return Response.json({ ok: true, received: Math.min(events.length, 100) });
 }
 
-export const GET = handle;
 export const POST = handle;
