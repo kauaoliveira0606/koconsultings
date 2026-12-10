@@ -1,6 +1,6 @@
 import { BUSINESS_TIME_ZONE } from "./date-range";
 
-export type StatFormat = "currency" | "percent" | "number" | "ratio";
+export type StatFormat = "currency" | "percent" | "number" | "ratio" | "duration";
 
 const EM_DASH = "—";
 
@@ -40,6 +40,13 @@ export function formatStatValue(
       return `${(value * 100).toFixed(1)}%`;
     case "ratio":
       return `${value.toFixed(2)}x`;
+    case "duration": {
+      // value is in minutes
+      if (value < 60) return `${value.toFixed(1)} min`;
+      const h = Math.floor(value / 60);
+      if (h < 24) return `${h}h ${Math.floor(value % 60)}m`;
+      return `${Math.floor(h / 24)}d ${h % 24}h`;
+    }
     case "number":
     default:
       return value.toLocaleString("en-US", { maximumFractionDigits: 1 });

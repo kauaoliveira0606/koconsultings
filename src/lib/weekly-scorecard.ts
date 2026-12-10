@@ -169,6 +169,8 @@ type DayCtx = {
   stayed: Record<BookingSource, number> | null;
   /** Registered / attended live for that session day, by source. */
   shows: Record<BookingSource, { registered: number; attended: number }> | null;
+  /** Minutes to first call, summed over that day's opt-ins who have been called. */
+  speed?: { minutes: number; called: number };
 };
 
 /**
@@ -181,6 +183,8 @@ export type ScorecardExtras = {
   pcn?: { date: string | null; plan: string | null }[];
   connected?: ConnectedCallRow[];
   connectionTrackingStart?: string;
+  /** Speed to Lead rows, already de-duplicated and timed in working hours. */
+  speedToLead?: { createdAt: string | null; firstCallAt: string | null; minutesToCall: number | null }[];
   /** Bronson: Calendly bookings with the lead's masterclass paid / organic tag. */
   bookings?: BookingRow[];
   registrants?: MasterclassRegistrantRow[];
@@ -1305,6 +1309,19 @@ function buildSpecs(
       title: "Backend",
       metrics: [
         {
+          key: "avgSpeedToLead",
+          label: "Avg. Speed to Lead",
+          format: "duration",
+          goal: goals.speedToLeadMinutes?.max ?? null,
+          goalDirection: "lower",
+          day: (c) => (c.speed ? c.speed.minutes / c.speed.called : null),
+          week: (days) =>
+            safeDivide(
+              sum(days.map((c) => c.speed?.minutes ?? null)),
+              sum(days.map((c) => c.speed?.called ?? null)),
+            ),
+        },
+        {
           key: "connectionRate",
           label: "Connection Rate (Pickups vs Opt-Ins)",
           format: "percent",
@@ -1796,6 +1813,7 @@ export const AARON_SCORECARD_LAYOUT: ScorecardLayout = [
       "vslPlayRate",
       "vslEngagementRate",
       "optInRate",
+      "avgSpeedToLead",
       "dials",
       "pickups",
       "pickupRate",
@@ -2042,8 +2060,18 @@ function indexDays(
     Organic: { booked: 0, canceled: 0, connected: 0, connectable: 0 },
   });
 
+  // Grouped by the Eastern day the lead opted in, like the Sales Team tab.
+  const speedByDate = new Map<string, { minutes: number; called: number }>();
+  for (const r of extras.speedToLead ?? []) {
+    const d = toEasternDateOnly(r.createdAt);
+    if (!d || !r.firstCallAt || r.minutesToCall === null) continue;
+    const cur = speedByDate.get(d) ?? { minutes: 0, called: 0 };
+    speedByDate.set(d, { minutes: cur.minutes + r.minutesToCall, called: cur.called + 1 });
+  }
+
   return (date) => ({
     date,
+    speed: speedByDate.get(date),
     m: byDate.get(date),
     eod: eodByDate.get(date),
     closer: closerByDate.get(date),
