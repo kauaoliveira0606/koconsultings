@@ -11,6 +11,7 @@ import {
   deadNumber,
   deferReply,
   flagBooked,
+  flagRepMention,
   getContact,
   history,
   inBlockedStage,
@@ -139,7 +140,7 @@ Reply with only the text message. No quotes, no notes.`;
 const FLAT_NO = `A flat no beats every rule above, including "not right now" in my-voice.md (user, 2026-10-28): when they clearly turn it down ("no thank you", "not interested", "I don't want to pay", "I'll pass"), it is a dead lead. Never push the call, never argue, never restate the offer. Send nothing: "reply" is "" and "action" is "not_now". "Not right now" / "busy" / "later" are not a no; keep booking those.`;
 
 // Aaron (user, 2026-12-09): on a no, ask why once, just out of curiosity, no pressure.
-const AARON_FLAT_NO = `A flat no beats every rule above, including "not right now" in my-voice.md: when they clearly turn it down ("no", "no thank you", "not interested", "I'll pass"), never push the call, never argue, never restate the offer. "action" is "not_now", and "reply" asks why, once, out of pure curiosity. Use this text: "All good, no pressure at all. Just out of curiosity, what made it a no for you?"
+const AARON_FLAT_NO = `A flat no beats every rule above, including "not right now" in my-voice.md: when they clearly turn it down ("no", "no thank you", "not interested", "I'll pass"), never push the call, never argue, never restate the offer. "action" is "not_now", and "reply" asks why, once, out of pure curiosity. Use exactly this text (user, 2026-12-11): "Yo, no worries, no pressure. Curious to know why?"
 Send nothing ("reply" is "") instead when any of these is true: their no already says why ("it isn't free", "I found a job"); we already asked them why in this thread; they are angry or ask us to stop contacting them.
 When their latest text answers our why question: "reply" is one short thank you with no question and no pitch (like "Got it, appreciate you letting me know. Best of luck!"), and "action" is "not_now". If the answer shows they want in after all, book the call as usual.
 "Not right now" / "busy" / "later" are not a no; keep booking those.`;
@@ -159,7 +160,8 @@ ${flatNoRule(offer)}
 Return JSON:
 - "reply": the text to send, or "" when the playbook says to say nothing.
 - "action": "booked" when they locked a call time (or said call me now), "not_now" when they want to be left alone for now, "opt_out" for STOP / remove me / wrong number, otherwise "none".
-- "booked_for": the time they gave in their words (e.g. "today at 3pm", "in 2 hours", "now"), or "".`;
+- "booked_for": the time they gave in their words (e.g. "today at 3pm", "in 2 hours", "now"), or "".
+- "rep_mentioned": the name of a team member / rep they say they already talked to or are talking to (e.g. "Evan"), or "".`;
 
 const REPLY_SCHEMA = {
   type: "object",
@@ -167,8 +169,9 @@ const REPLY_SCHEMA = {
     reply: { type: "string" },
     action: { type: "string", enum: ["none", "booked", "not_now", "opt_out"] },
     booked_for: { type: "string" },
+    rep_mentioned: { type: "string" },
   },
-  required: ["reply", "action", "booked_for"],
+  required: ["reply", "action", "booked_for", "rep_mentioned"],
   additionalProperties: false,
 };
 
@@ -687,6 +690,8 @@ Answer their latest text.`,
           fields["Last Message At"] = new Date().toISOString();
           report.replies++;
         }
+        // User, 2026-12-11: a lead who says they already talk to a specific rep gets posted to the team on Discord.
+        if (offer === "aaron" && parsed.rep_mentioned?.trim()) await flagRepMention(offer, c, parsed.rep_mentioned.trim(), fresh.map((m) => m.body ?? "").join(" / "));
         if (parsed.action === "booked") {
           Object.assign(fields, { Status: "Booked", "Booked At": new Date().toISOString(), "Booked For": parsed.booked_for });
           await flagBooked(offer, c, parsed.booked_for);
@@ -704,7 +709,7 @@ export function thread(msgs: GhlMessage[]): string {
     .join("\n");
 }
 
-function parseReply(text: string | null): { reply: string; action: string; booked_for: string } | null {
+function parseReply(text: string | null): { reply: string; action: string; booked_for: string; rep_mentioned?: string } | null {
   if (!text) return null;
   try {
     return JSON.parse(text);

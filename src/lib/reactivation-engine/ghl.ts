@@ -438,6 +438,24 @@ export async function flagBooked(offer: ReactivationOffer, c: GhlContact, booked
   if (!res.ok) console.error("reactivation Discord alert failed", res.status, await res.text());
 }
 
+/** User, 2026-12-11: a lead says they already talk to a specific rep: tell the reps on Discord (and leave a note). */
+export async function flagRepMention(offer: ReactivationOffer, c: GhlContact, rep: string, text: string): Promise<void> {
+  await ghl(offer, `/contacts/${c.id}/notes`, {
+    method: "POST",
+    body: { body: `Reactivation engine: lead says they already talked to ${rep}. Their text: "${text}"` },
+  });
+  const webhook = process.env[GHL_OFFERS[offer].bookedWebhookEnv];
+  if (!webhook) return;
+  const res = await fetch(webhook, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      content: `💬 **Reactivation lead mentioned ${rep}**\n**${c.contactName || c.firstName || "Lead"}** ${c.phone ?? ""}\n> ${text.replace(/\n/g, " ")}\nhttps://app.gohighlevel.com/v2/location/${env(offer).locationId}/contacts/detail/${c.id}`,
+    }),
+  });
+  if (!res.ok) console.error("rep mention Discord alert failed", res.status, await res.text());
+}
+
 /** User, 2026-11-03: a lead asking about a 1-on-1 or sales call goes to a setter (tag, note, Discord ping); the engine doesn't answer it. */
 export async function flagSalesCall(offer: ReactivationOffer, c: GhlContact, ask: string, text: string): Promise<void> {
   await ghl(offer, `/contacts/${c.id}/tags`, { method: "POST", body: { tags: ["sales call request"] } });
