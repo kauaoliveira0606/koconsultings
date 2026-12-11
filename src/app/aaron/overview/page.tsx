@@ -23,6 +23,7 @@ import type { GoalsConfig } from "@/lib/goals";
 
 type MetricsResponse = {
   totalCashCollected: number | null;
+  trueCashCollected: number | null;
   collectedPerBookedCallHT: number | null;
   cashCollectedPerOptInPaid: number | null;
   netCash: number | null;
@@ -211,6 +212,13 @@ export default function OverviewPage() {
             status={kpiStatus(metrics?.totalCashCollected, goals?.totalCashCollected, "higher")}
             goal={kpiLabel(goals?.totalCashCollected, "higher", "currency")}
             sub="Collected, not booked"
+          />
+          <HeroStat
+            label="True Cash Collected"
+            value={metrics?.trueCashCollected}
+            format="currency"
+            period={period}
+            sub="Affiliate cash counted only if the portal tracked it"
           />
           <HeroStat
             label="Net Cash"

@@ -78,6 +78,12 @@ export async function GET(request: NextRequest) {
     cashLowTicket !== null || cashHighTicket !== null || webinar.vipCash !== null
       ? (cashLowTicket ?? 0) + (cashHighTicket ?? 0) + (webinar.vipCash ?? 0)
       : null;
+  // True cash: the logged total with affiliate cash swapped for what the portal
+  // actually tracked, so unattributed affiliate sales don't count.
+  const trueCashCollected =
+    totalCashCollected !== null && (attributedCashLowTicket !== null || !cashLowTicket)
+      ? totalCashCollected - (cashLowTicket ?? 0) + (attributedCashLowTicket ?? 0)
+      : null;
   // Paid/organic opt-ins per day: the Leads table is the live source, but on a
   // day it has nothing, fall back to the Scorecard's typed Leads (Paid/Organic).
   const leadDayKey = (l: { createdAt: string | null }) => toEasternDateOnly(l.createdAt);
@@ -284,6 +290,7 @@ export async function GET(request: NextRequest) {
   return Response.json({
     // Tier 1 — Keystone
     totalCashCollected,
+    trueCashCollected,
     collectedPerBookedCallHT,
     // Front-end keystone: Cash Collected — Low Ticket (Paid) ÷ Paid Opt-Ins,
     // not total cash — this is specifically the paid front-end's efficiency.
