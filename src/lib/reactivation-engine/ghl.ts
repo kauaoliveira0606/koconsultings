@@ -245,6 +245,8 @@ export type GhlMessage = {
   /** Set when a person on the team sent it (with source "app"); workflows can carry one too. */
   userId?: string;
   source?: string;
+  /** Calls carry their length here. */
+  meta?: { call?: { duration?: number; status?: string } };
 };
 
 /**

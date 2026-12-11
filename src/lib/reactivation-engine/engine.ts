@@ -39,8 +39,8 @@ import { VOICES } from "./voice";
  */
 
 const DAY = 86_400_000;
-/** Days since opt-in before a lead is cold. Aaron: 3 (user, 2026-12-01). */
-const coldDays = (offer: ReactivationOffer) => (offer === "aaron" ? 3 : 7);
+/** Days since opt-in before a lead is cold. Aaron: 1 (user, 2026-12-11: no pickup / no reply within 24 hours goes to the AI; was 3 days). */
+const coldDays = (offer: ReactivationOffer) => (offer === "aaron" ? 1 : 7);
 const STOP = /^\s*(stop|unsubscribe|remove me|wrong number|cancel|quit|end)\b/i;
 /**
  * User, 2026-11-07 (cost): Haiku writes outbound texts (first texts, follow-ups, no-show touches, 24h callbacks);
@@ -301,8 +301,13 @@ async function skipReason(offer: ReactivationOffer, c: GhlContact, ignoreHours =
   if (offer === "aaron" && (await aaronAlreadyBought(c.id, msgs))) return "already bought";
   if (msgs.some((m) => m.direction === "inbound" && STOP.test(m.body ?? ""))) return "said STOP";
   if (deadNumber(msgs)) return "dead number";
-  // Aaron (user, 2026-12-03): team calls never block, only a text in the last 24 hours does.
-  if (offer === "aaron") return textedInLastDay(msgs) ? "text in the last 24 hours" : null;
+  // Aaron (user, 2026-12-11): a lead the reps reached (a call of a minute or more) stays with them. Otherwise the AI starts
+  // once the lead has gone 24 hours with no pickup and no reply: no text either way, and no rep call or text, in the last 24 hours.
+  if (offer === "aaron") {
+    if (msgs.some((m) => m.messageType === "TYPE_CALL" && m.direction === "outbound" && (m.meta?.call?.duration ?? 0) >= 60)) return "rep already connected";
+    if (textedInLastDay(msgs) || msgs.some((m) => m.messageType === "TYPE_CALL" && Date.now() - Date.parse(m.dateAdded) < DAY)) return "touched in the last 24 hours";
+    return null;
+  }
   const recentRep = msgs.some(
     (m) =>
       m.direction === "outbound" &&
