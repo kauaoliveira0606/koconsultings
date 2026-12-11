@@ -779,7 +779,6 @@ export default function OverviewPage() {
       <DashboardSection title="Affiliate Attribution (Base 44)">
         <AttributionSection
           apiPath="/api/aaron/overview/attribution"
-          byRepPath="/api/aaron/overview/attribution/by-rep"
           brandLabel="Base 44"
           theme="deepspace"
           goal={goals?.attributionRate?.min}
