@@ -80,6 +80,11 @@ type MetricsResponse = {
   cacHighTicketPaid: number | null;
   leadToCloseRate: number | null;
   costPerCallHT: number | null;
+  pnlCosts?: number | null;
+  pnlMargin?: number | null;
+  netCpaPaid?: number | null;
+  disqualifiedCalls?: number | null;
+  dqRate?: number | null;
   costPerLiveCallHT: number | null;
   costPerCallTracked?: boolean;
   avgDaysToClose: number | null;
@@ -269,6 +274,21 @@ export default function OverviewPage() {
           />
           <HeroStat
             size="md"
+            label="Net CPA (Paid)"
+            value={metrics?.netCpaPaid}
+            format="currency"
+            override={!adsActive ? notActive : undefined}
+            sub="(Ad spend + commissions + fees) ÷ paid affiliate sales"
+          />
+          <HeroStat
+            size="md"
+            label="DQ Rate"
+            value={metrics?.dqRate}
+            format="percent"
+            sub="Disqualified calls ÷ calls showed"
+          />
+          <HeroStat
+            size="md"
             label="Cash / Booked Call (HT)"
             value={metrics?.collectedPerBookedCallHT}
             format="currency"
@@ -341,6 +361,28 @@ export default function OverviewPage() {
               {formatStatValue(metrics?.financingFees, "currency")}
             </span>
           </span>
+        </div>
+      </DashboardSection>
+
+      {/* PNL: cash in minus what came off it. */}
+      <DashboardSection title="PNL">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
+          <StatCard label="Cash Collected" value={metrics?.totalCashCollected} format="currency" subtext="Affiliate + high ticket." />
+          <StatCard label="Ad Spend" value={metrics?.adSpend} format="currency" subtext="Meta, from the daily form." />
+          <StatCard
+            label="Commissions"
+            value={(metrics?.lowTicketCommission ?? 0) + (metrics?.highTicketCommission ?? 0)}
+            format="currency"
+            subtext="Affiliate 10% + high ticket 15%."
+          />
+          <StatCard
+            label="Fees"
+            value={(metrics?.processingFees ?? 0) + (metrics?.financingFees ?? 0)}
+            format="currency"
+            subtext="Processing + financing."
+          />
+          <StatCard label="Net Profit" value={metrics?.netCash} format="currency" subtext="Cash − ad spend − commissions − fees." />
+          <StatCard label="Profit Margin" value={metrics?.pnlMargin} format="percent" subtext="Net profit ÷ cash collected." />
         </div>
       </DashboardSection>
 

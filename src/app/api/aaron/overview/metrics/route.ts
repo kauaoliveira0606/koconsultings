@@ -208,6 +208,14 @@ export async function GET(request: NextRequest) {
       ? safeDivide(paidCash - fees.paidFees - paidCommissions, adSpend)
       : null;
 
+  // DQ rate: disqualified calls ÷ calls showed (same definition as the closer leaderboard).
+  const disqualifiedCalls = sum(inRangeCloser.map((r) => r.disqualifiedCalls));
+  // PNL for the range: cash in, minus ad spend, commissions and deal fees (= Net Cash).
+  const pnlCosts = (adSpend ?? 0) + totalCommissions + fees.totalFees;
+  // Net CPA (paid): ad spend + paid commissions + paid fees, per paid affiliate sale.
+  const netCpaPaid =
+    adsActive ? safeDivide((adSpend ?? 0) + paidCommissions + fees.paidFees, salesLowTicketPaid || null) : null;
+
   // Ad spend only buys paid calls (user, 2026-10-19): cost per call is over the
   // paid masterclass Calendly bookings made in range. Blank if they can't be read.
   // Bookings before COST_PER_CALL_TRACKED_FROM were inaccurate (user, 2026-10-27),
@@ -304,6 +312,11 @@ export async function GET(request: NextRequest) {
     lowTicketCommission,
     highTicketCommission,
     adsActive,
+    pnlCosts,
+    pnlMargin: safeDivide(netCash, totalCashCollected || null),
+    netCpaPaid,
+    disqualifiedCalls,
+    dqRate: safeDivide(disqualifiedCalls, highTicketCallsShowed || null),
 
     // Tier 2 — Revenue breakdown
     cashCollectedLowTicket: cashLowTicket,

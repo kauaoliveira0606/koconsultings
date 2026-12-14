@@ -97,7 +97,7 @@ export async function getAaronAffiliateEod(): Promise<BronsonAffiliateEodRow[]> 
 }
 
 // High-ticket closer EOD, Bronson row shape (Aaron's column names match).
-export async function getAaronEodCloserScorecard(): Promise<BronsonEodCloserRow[]> {
+export async function getAaronEodCloserScorecard(): Promise<(BronsonEodCloserRow & { disqualifiedCalls: number | null })[]> {
   const records = await airtableListAll<Record<string, unknown>>(
     AARON_BASE_ID,
     EOD_CLOSER_TABLE_ID
@@ -111,6 +111,7 @@ export async function getAaronEodCloserScorecard(): Promise<BronsonEodCloserRow[
       offersMade: parseNumericText(f["Offers Made"]),
       callsBooked: parseNumericText(f["Calls Booked"]),
       callsShowed: parseNumericText(f["Calls Showed"]),
+      disqualifiedCalls: parseNumericText(f["Disqualified Calls"]),
       cashCollectedHighTicket: parseNumericText(f["Total Cash Collected"]),
       revenueHighTicket: parseNumericText(f["Total Revenue"]),
     };
