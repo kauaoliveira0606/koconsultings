@@ -126,41 +126,33 @@ const TRAINING = [
   },
 ];
 
+function KoGrowthMark({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 64 64" className={className} aria-hidden>
+      <rect width="64" height="64" rx="16" fill="#DC2626" />
+      <rect x="15" y="14" width="8" height="36" fill="#fff" />
+      <path d="M23 35 41 50" stroke="#fff" strokeWidth="8" />
+      <path d="M23 33 40 20" stroke="#fff" strokeWidth="8" />
+      <path d="M33 13h17v17z" fill="#fff" />
+    </svg>
+  );
+}
+
 function KoGrowthLogo() {
   return (
-    <div className="flex flex-col items-center" aria-label="KO Growth">
-      <div className="flex items-stretch gap-3 sm:gap-4" style={{ color: GOLD }}>
-        <span
-          aria-hidden
-          className="w-3 border-y-[7px] border-l-[7px] sm:w-4 sm:border-y-[9px] sm:border-l-[9px]"
-          style={{ borderColor: GOLD }}
-        />
-        <span className="relative py-1 text-6xl leading-none font-black tracking-tight sm:text-8xl">
-          ko
-          <svg
-            aria-hidden
-            viewBox="0 0 24 24"
-            className="absolute -top-1 -right-5 h-6 w-6 sm:-right-7 sm:h-8 sm:w-8"
-            fill="none"
-            stroke={GOLD}
-            strokeWidth={3.5}
-            strokeLinecap="square"
-          >
-            <path d="M5 19 19 5M9 5h10v10" />
-          </svg>
+    <div className="flex items-center gap-4 sm:gap-5" aria-label="KO Growth">
+      <KoGrowthMark className="h-16 w-16 drop-shadow-[0_8px_30px_rgba(220,38,38,0.45)] sm:h-20 sm:w-20" />
+      <div className="flex flex-col items-start leading-none">
+        <span className="text-5xl font-black tracking-tight text-white sm:text-6xl">
+          KO
         </span>
         <span
-          aria-hidden
-          className="ml-3 w-3 border-y-[7px] border-r-[7px] sm:ml-5 sm:w-4 sm:border-y-[9px] sm:border-r-[9px]"
-          style={{ borderColor: GOLD }}
-        />
+          className="mt-1 text-lg font-black tracking-[0.35em] uppercase sm:text-xl"
+          style={{ color: GOLD }}
+        >
+          Growth
+        </span>
       </div>
-      <span
-        className="mt-3 text-sm font-bold tracking-[0.6em] uppercase sm:text-base"
-        style={{ color: GOLD, paddingLeft: "0.6em" }}
-      >
-        Growth
-      </span>
     </div>
   );
 }
