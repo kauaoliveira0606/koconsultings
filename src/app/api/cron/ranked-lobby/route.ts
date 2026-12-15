@@ -10,7 +10,7 @@ export const dynamic = "force-dynamic";
 
 /**
  * Ranked Lobby (vercel.json). Every 30 minutes it re-scores the board.
- * With ?post=1 (11:00 and 12:00 UTC, so one of them is 7 AM Eastern all year) it posts to
+ * With ?post=1 it posts once a day at the offer's postHour Eastern (Aaron 7 AM, Bronson 6 AM; vercel.json fires two hours so one lands on it all year) to
  * Discord once a day: the daily recap, plus the week in review on Sundays and the final
  * standings on the 1st. ?dry=1 writes and posts nothing; add &show=daily|weekly|monthly to read that post.
  */
@@ -36,7 +36,7 @@ async function runOne(offer: LobbyOffer, query: URLSearchParams) {
     const url = LOBBY_CONFIG[offer].discordEnv.map((name) => process.env[name]).find(Boolean);
     const posting = post && !!url;
     if (posting && !dry) {
-      if (hour !== 7) return { skipped: "not 7 AM Eastern" };
+      if (hour !== LOBBY_CONFIG[offer].postHour) return { skipped: `not ${LOBBY_CONFIG[offer].postHour} AM Eastern` };
       if ((await getLastPost(offer)) === today) return { skipped: "already posted today" };
     }
     const kinds = posting ? postsFor(today) : [];

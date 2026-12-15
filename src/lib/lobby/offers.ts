@@ -34,6 +34,8 @@ export type LobbyConfig = {
   firstQuarter: { start: string; end: string };
   keyEnv: string;
   discordEnv: string[];
+  /** Hour (Eastern) the morning Discord post goes out. */
+  postHour: number;
   defaults: { rewardText: string; aliases: Record<string, string>; names: Record<string, string>; cycleStart: string; cycleEnd: string };
 };
 
@@ -61,6 +63,7 @@ export const LOBBY_CONFIG: Record<LobbyOffer, LobbyConfig> = {
     firstQuarter: { start: "2026-12-01", end: "2027-02-28" },
     keyEnv: "AARON_LOBBY_KEY",
     discordEnv: ["DISCORD_AARON_LOBBY_WEBHOOK", "DISCORD_AARON_CHAT_WEBHOOK"],
+    postHour: 7,
     defaults: {
       rewardText: "The top point-earner from December 1 to the end of February wins an all-expenses-paid trip to Miami.",
       aliases: { Ewan: "Evan Smith" },
@@ -86,7 +89,9 @@ export const LOBBY_CONFIG: Record<LobbyOffer, LobbyConfig> = {
     // First reward on the last day of March, then every calendar quarter (user, 2026-12-15).
     firstQuarter: { start: "2026-12-01", end: "2027-03-31" },
     keyEnv: "BRONSON_LOBBY_KEY",
+    // Bronson's sales chat, 6 AM Eastern every day (user, 2026-12-15).
     discordEnv: ["DISCORD_BRONSON_LOBBY_WEBHOOK"],
+    postHour: 6,
     defaults: {
       rewardText: "The top point-earner from now to March 31 wins an all-expenses-paid trip to Miami.",
       aliases: {},

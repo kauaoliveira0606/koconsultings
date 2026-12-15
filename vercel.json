@@ -66,7 +66,7 @@
     },
     {
       "path": "/api/cron/ranked-lobby?post=1&offer=bronson",
-      "schedule": "5 11,12 * * *"
+      "schedule": "5 10,11 * * *"
     }
   ]
 }
