@@ -19,9 +19,9 @@ const jakarta = Plus_Jakarta_Sans({
 });
 
 export const metadata: Metadata = {
-  title: "We're Hiring | KO Consultings",
+  title: "We're Hiring | KO Growth",
   description:
-    "KO Consultings is hiring an SDR for a fast-growing e-commerce offer. Speed, growth, obsession, and excellence — apply now.",
+    "KO Growth is hiring. Speed, growth, obsession, and excellence. Apply now.",
 };
 
 export default function RootLayout({
