@@ -1,5 +1,5 @@
 /** Each offer's GoHighLevel reads for the Ranked Lobby, never faster than one request a second. */
-import { LOBBY_CONFIG, stagesFromNames, type LobbyOffer, type StageSets } from "./offers";
+import { isSalesCallStage, LOBBY_CONFIG, stagesFromNames, type LobbyOffer, type StageSets } from "./offers";
 import type { Call, Opp, User } from "./score";
 
 const API = "https://services.leadconnectorhq.com";
@@ -57,16 +57,24 @@ export async function lobbyStages(offer: LobbyOffer): Promise<{ stages: StageSet
 
 const iso = (v: unknown) => (v ? new Date(v as string | number).toISOString() : "");
 
-export async function lobbyOpps(offer: LobbyOffer): Promise<Opp[]> {
+/** Every deal in the first pipeline; in later pipelines only the deals sitting in a sales-call stage. */
+export async function lobbyOpps(offer: LobbyOffer, pipelines: PipelineInfo[] = []): Promise<Opp[]> {
   const out: Opp[] = [];
-  for (const pipeline of LOBBY_CONFIG[offer].ghl.pipelines) await pipelineOpps(offer, pipeline, out);
+  const [first, ...rest] = LOBBY_CONFIG[offer].ghl.pipelines;
+  await pipelineOpps(offer, first, out);
+  for (const id of rest) {
+    const stages = pipelines.find((p) => p.id === id)?.stages.filter((s) => isSalesCallStage(s.name)) ?? [];
+    for (const stage of stages) await pipelineOpps(offer, id, out, stage.id);
+  }
   return out;
 }
 
-async function pipelineOpps(offer: LobbyOffer, pipeline: string, out: Opp[]): Promise<void> {
+async function pipelineOpps(offer: LobbyOffer, pipeline: string, out: Opp[], stageId?: string): Promise<void> {
   let after: Record<string, string> = {};
   for (let page = 0; page < 100; page++) {
-    const body = await get(offer, "/opportunities/search", { location_id: env(offer).locationId, pipeline_id: pipeline, status: "all", limit: "100", ...after });
+    const query: Record<string, string> = { location_id: env(offer).locationId, pipeline_id: pipeline, status: "all", limit: "100", ...after };
+    if (stageId) query.pipeline_stage_id = stageId;
+    const body = await get(offer, "/opportunities/search", query);
     const list = body.opportunities ?? [];
     for (const o of list) {
       const stages = new Map<string, string>();

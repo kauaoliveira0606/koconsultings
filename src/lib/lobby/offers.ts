@@ -98,18 +98,27 @@ export const LOBBY_CONFIG: Record<LobbyOffer, LobbyConfig> = {
   },
 };
 
-/** Sort a GoHighLevel pipeline's stages into scoring meanings by their names. */
+/**
+ * Sort a GoHighLevel pipeline's stages into scoring meanings by their names. A webinar ticket
+ * ("Masterclass Purchase") is not a rep's close; "Closed High Ticket" is high ticket in any pipeline.
+ */
 export function stagesFromNames(pipelines: { id: string; stages: { id: string; name: string }[] }[], lowPipeline: string): StageSets {
   const out: StageSets = { newOptIn: [], lowClosed: [], highClosed: [], booked: [] };
   for (const p of pipelines) {
     const low = p.id === lowPipeline;
     for (const s of p.stages) {
       const n = s.name.toLowerCase();
-      if (/cancel|no.?show|resched|lost|not |no close|dq|disqual/.test(n)) continue;
-      if (/closed|won|purchas|bought|client|paid in full|deposit/.test(n)) (low ? out.lowClosed : out.highClosed).push(s.id);
+      if (/cancel|no.?show|resched|lost|not |no close|dq|disqual|purchase/.test(n)) continue;
+      if (/closed|won|client|paid in full|deposit/.test(n)) (low && !/high ticket/.test(n) ? out.lowClosed : out.highClosed).push(s.id);
       else if (/booked|call scheduled|gameplan|game plan/.test(n)) out.booked.push(s.id);
       else if (low && /opt.?in|new lead/.test(n)) out.newOptIn.push(s.id);
     }
   }
   return out;
 }
+
+/**
+ * Pipelines after the first can be huge (Bronson's Masterclass pipeline holds every webinar
+ * registrant), so only their sales-call stages are read: booked, no-show, no close, closed.
+ */
+export const isSalesCallStage = (name: string) => /booked|close/i.test(name) && !/purchase/i.test(name);

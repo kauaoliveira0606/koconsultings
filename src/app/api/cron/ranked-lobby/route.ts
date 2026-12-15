@@ -18,7 +18,7 @@ export async function GET(request: Request) {
   if (!cronAllowed(request)) return Response.json({ error: "Unauthorized" }, { status: 401 });
   const query = new URL(request.url).searchParams;
   const only = query.get("offer");
-  // Every offer's lobby each run (Aaron, Bronson); ?offer=bronson runs one.
+  // vercel.json runs one offer per call (?offer=aaron / bronson) so each gets the full 5 minutes; no offer = all.
   const offers = isLobbyOffer(only) ? [only] : LOBBY_OFFERS;
   const results: Record<string, unknown> = {};
   for (const offer of offers) results[offer] = await runOne(offer, query);

@@ -73,13 +73,13 @@ export async function runLobby(offer: LobbyOffer, opts: { dry?: boolean; recheck
     ? await Promise.all([getSettings(offer).catch(() => defaultSettings(offer)), getVerdicts(offer).catch(() => ({}))])
     : await Promise.all([getSettings(offer), getVerdicts(offer)]);
   const cycle = cycleFor(opts.reportDay ?? et(now).day, settings);
-  const [users, opps, calls, form, { stages, pipelines }] = await Promise.all([
+  const { stages, pipelines } = await lobbyStages(offer);
+  const [users, opps, calls, form] = await Promise.all([
     lobbyUsers(offer),
-    lobbyOpps(offer),
+    lobbyOpps(offer, pipelines),
     // From before the cycle too, so dial counts on older deals are right.
     lobbyCalls(offer, new Date(`${addDays(cycle.start, -CALL_LOOKBACK_DAYS)}T00:00:00Z`), now),
     forms(offer),
-    lobbyStages(offer),
   ]);
 
   const verdicts = { ...saved } as Inputs["verdicts"];

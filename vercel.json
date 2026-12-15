@@ -53,12 +53,20 @@
       "schedule": "12 * * * *"
     },
     {
-      "path": "/api/cron/ranked-lobby",
+      "path": "/api/cron/ranked-lobby?offer=aaron",
       "schedule": "13,43 * * * *"
     },
     {
-      "path": "/api/cron/ranked-lobby?post=1",
+      "path": "/api/cron/ranked-lobby?offer=bronson",
+      "schedule": "28,58 * * * *"
+    },
+    {
+      "path": "/api/cron/ranked-lobby?post=1&offer=aaron",
       "schedule": "0 11,12 * * *"
+    },
+    {
+      "path": "/api/cron/ranked-lobby?post=1&offer=bronson",
+      "schedule": "5 11,12 * * *"
     }
   ]
 }

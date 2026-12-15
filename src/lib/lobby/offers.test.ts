@@ -15,12 +15,12 @@ describe("Bronson lobby", () => {
   it("sorts stages by name: closed in the affiliate pipeline is low ticket, elsewhere high ticket", () => {
     const s = stagesFromNames(
       [
-        { id: "aff", stages: [{ id: "a1", name: "New Opt-In" }, { id: "a2", name: "Closed" }, { id: "a3", name: "No Pickup" }] },
-        { id: "mc", stages: [{ id: "m1", name: "Call Booked" }, { id: "m2", name: "Closed Won" }, { id: "m3", name: "No Close" }, { id: "m4", name: "Cancelled Call" }] },
+        { id: "aff", stages: [{ id: "a1", name: "New Opt-In" }, { id: "a2", name: "Closed" }, { id: "a3", name: "No Pickup" }, { id: "a4", name: "Closed High Ticket" }] },
+        { id: "mc", stages: [{ id: "m1", name: "Call Booked" }, { id: "m2", name: "Closed Won" }, { id: "m3", name: "No Close" }, { id: "m4", name: "Cancelled Call" }, { id: "m5", name: "Masterclass Purchase" }] },
       ],
       "aff"
     );
-    expect(s).toEqual({ newOptIn: ["a1"], lowClosed: ["a2"], highClosed: ["m2"], booked: ["m1"] });
+    expect(s).toEqual({ newOptIn: ["a1"], lowClosed: ["a2"], highClosed: ["a4", "m2"], booked: ["m1"] });
   });
 
   it("gives the high ticket close to the closer who filed the note, the show to the setter", () => {
