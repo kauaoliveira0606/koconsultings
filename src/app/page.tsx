@@ -20,7 +20,7 @@ import {
 const APPLICATION_FORM_URL =
   "https://docs.google.com/forms/d/e/1FAIpQLSekDI8-7jydO8QjCVzhs8cAWnPLmoMnKjqVp6IzkI5NPV-P9A/viewform";
 
-const GOLD = "#D4A64A";
+const GOLD = "#EF4444";
 
 const TEAM = [
   {
@@ -167,16 +167,16 @@ function KoGrowthLogo() {
 
 export default function Home() {
   return (
-    <div className="relative flex flex-1 flex-col overflow-x-hidden bg-[#0d0b08] text-white">
+    <div className="relative flex flex-1 flex-col overflow-x-hidden bg-black text-white">
       {/* Ambient warm glow */}
       <div className="pointer-events-none absolute inset-0 overflow-hidden">
-        <div className="absolute top-0 left-1/2 h-[40rem] w-[70rem] -translate-x-1/2 rounded-full bg-[#D4A64A]/10 blur-[140px]" />
+        <div className="absolute top-0 left-1/2 h-[40rem] w-[70rem] -translate-x-1/2 rounded-full bg-[#DC2626]/10 blur-[140px]" />
         <div
-          className="animate-drift absolute top-[60rem] -left-40 h-[28rem] w-[28rem] rounded-full bg-[#D4A64A]/10 blur-[120px]"
+          className="animate-drift absolute top-[60rem] -left-40 h-[28rem] w-[28rem] rounded-full bg-[#DC2626]/10 blur-[120px]"
           style={{ animationDelay: "3s" }}
         />
         <div
-          className="animate-drift absolute bottom-40 -right-40 h-[28rem] w-[28rem] rounded-full bg-[#D4A64A]/10 blur-[120px]"
+          className="animate-drift absolute bottom-40 -right-40 h-[28rem] w-[28rem] rounded-full bg-[#DC2626]/10 blur-[120px]"
           style={{ animationDelay: "6s" }}
         />
       </div>
@@ -220,12 +220,12 @@ export default function Home() {
       {/* Hero */}
       <section className="relative z-10 mx-auto flex max-w-6xl flex-col items-center px-6 pt-12 pb-20 text-center sm:pb-28">
         <div
-          className="animate-fade-in-up mb-6 inline-flex items-center gap-2 rounded-full border border-[#D4A64A]/40 bg-[#D4A64A]/10 px-4 py-1.5 text-sm font-semibold"
+          className="animate-fade-in-up mb-6 inline-flex items-center gap-2 rounded-full border border-[#DC2626]/40 bg-[#DC2626]/10 px-4 py-1.5 text-sm font-semibold"
           style={{ animationDelay: "0.3s", color: GOLD }}
         >
           <span className="relative flex h-2 w-2">
-            <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[#D4A64A] opacity-75" />
-            <span className="relative inline-flex h-2 w-2 rounded-full bg-[#D4A64A]" />
+            <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[#DC2626] opacity-75" />
+            <span className="relative inline-flex h-2 w-2 rounded-full bg-[#DC2626]" />
           </span>
           Now Hiring
         </div>
@@ -249,7 +249,7 @@ export default function Home() {
 
         <a
           href="#apply"
-          className="animate-fade-in-up group mt-10 flex items-center gap-2 rounded-full bg-[#D4A64A] px-8 py-4 text-base font-bold text-black shadow-lg shadow-[#D4A64A]/25 transition-all hover:scale-105 hover:bg-[#e0b65c]"
+          className="animate-fade-in-up group mt-10 flex items-center gap-2 rounded-full bg-[#DC2626] px-8 py-4 text-base font-bold text-white shadow-lg shadow-[#DC2626]/25 transition-all hover:scale-105 hover:bg-[#EF4444]"
           style={{ animationDelay: "0.6s" }}
         >
           Apply Now
@@ -260,7 +260,7 @@ export default function Home() {
       {/* Standards */}
       <section className="relative z-10 mx-auto w-full max-w-6xl px-6 py-24">
         <div
-          className="mb-3 inline-flex items-center gap-2 rounded-full bg-[#D4A64A]/10 px-4 py-1.5 text-xs font-bold tracking-wide uppercase"
+          className="mb-3 inline-flex items-center gap-2 rounded-full bg-[#DC2626]/10 px-4 py-1.5 text-xs font-bold tracking-wide uppercase"
           style={{ color: GOLD }}
         >
           <ShieldCheck className="h-3.5 w-3.5" />
@@ -276,7 +276,7 @@ export default function Home() {
             <ul className="mt-5 space-y-3">
               {STANDARDS.map((item) => (
                 <li key={item} className="flex items-start gap-3 text-base text-white">
-                  <span className="mt-0.5 flex h-5 w-5 flex-shrink-0 items-center justify-center rounded-full bg-[#D4A64A]/20" style={{ color: GOLD }}>
+                  <span className="mt-0.5 flex h-5 w-5 flex-shrink-0 items-center justify-center rounded-full bg-[#DC2626]/20" style={{ color: GOLD }}>
                     <Check className="h-3.5 w-3.5" />
                   </span>
                   {item}
@@ -304,7 +304,7 @@ export default function Home() {
       {/* Training & support */}
       <section className="relative z-10 mx-auto w-full max-w-6xl px-6 py-24">
         <div
-          className="mb-3 inline-flex items-center gap-2 rounded-full bg-[#D4A64A]/10 px-4 py-1.5 text-xs font-bold tracking-wide uppercase"
+          className="mb-3 inline-flex items-center gap-2 rounded-full bg-[#DC2626]/10 px-4 py-1.5 text-xs font-bold tracking-wide uppercase"
           style={{ color: GOLD }}
         >
           <GraduationCap className="h-3.5 w-3.5" />
@@ -325,7 +325,7 @@ export default function Home() {
               className="rounded-2xl border border-white/10 bg-white/[0.03] p-6"
             >
               <div
-                className="mb-4 inline-flex h-11 w-11 items-center justify-center rounded-xl bg-[#D4A64A]/15"
+                className="mb-4 inline-flex h-11 w-11 items-center justify-center rounded-xl bg-[#DC2626]/15"
                 style={{ color: GOLD }}
               >
                 <Icon className="h-5.5 w-5.5" />
@@ -357,7 +357,7 @@ export default function Home() {
           </p>
         </div>
 
-        <div className="overflow-hidden rounded-2xl border border-[#D4A64A]/30 bg-white shadow-2xl shadow-[#D4A64A]/10">
+        <div className="overflow-hidden rounded-2xl border border-[#DC2626]/30 bg-white shadow-2xl shadow-[#DC2626]/10">
           <iframe
             src={`${APPLICATION_FORM_URL}?embedded=true`}
             width="100%"
@@ -414,9 +414,9 @@ export default function Home() {
           {VALUES.map(({ icon: Icon, title, description }) => (
             <div
               key={title}
-              className="group relative overflow-hidden rounded-2xl border border-white/10 bg-white/[0.03] p-6 transition-all hover:-translate-y-1 hover:border-[#D4A64A]/50 hover:bg-white/[0.06]"
+              className="group relative overflow-hidden rounded-2xl border border-white/10 bg-white/[0.03] p-6 transition-all hover:-translate-y-1 hover:border-[#DC2626]/50 hover:bg-white/[0.06]"
             >
-              <div className="mb-4 inline-flex h-11 w-11 items-center justify-center rounded-xl bg-[#D4A64A]/15 text-[#D4A64A] transition-colors group-hover:bg-[#D4A64A] group-hover:text-black">
+              <div className="mb-4 inline-flex h-11 w-11 items-center justify-center rounded-xl bg-[#DC2626]/15 text-[#DC2626] transition-colors group-hover:bg-[#DC2626] group-hover:text-white">
                 <Icon className="h-5.5 w-5.5" />
               </div>
               <h3 className="text-lg font-bold">{title}</h3>
@@ -457,7 +457,7 @@ export default function Home() {
           </p>
           <a
             href="#apply"
-            className="group mx-auto mt-10 inline-flex items-center gap-2 rounded-full bg-[#D4A64A] px-8 py-4 text-base font-bold text-black transition-all hover:scale-105 hover:bg-[#e0b65c]"
+            className="group mx-auto mt-10 inline-flex items-center gap-2 rounded-full bg-[#DC2626] px-8 py-4 text-base font-bold text-white transition-all hover:scale-105 hover:bg-[#EF4444]"
           >
             Apply Now
             <ArrowRight className="h-5 w-5 transition-transform group-hover:translate-x-1" />
@@ -476,7 +476,7 @@ export default function Home() {
       </footer>
 
       {/* Disclaimer */}
-      <div className="relative z-10 border-t-2 border-[#D4A64A] bg-amber-50 px-6 py-6">
+      <div className="relative z-10 border-t-2 border-[#DC2626] bg-amber-50 px-6 py-6">
         <p className="mx-auto flex max-w-4xl items-center justify-center gap-2 text-center text-sm text-black">
           <AlertTriangle className="h-4 w-4 flex-shrink-0 text-black" />
           Individual results vary. Any earnings depend on performance and are
