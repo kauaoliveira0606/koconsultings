@@ -3,6 +3,7 @@
  * three of the week on Sundays (Sunday to Saturday) and everybody's month on the 1st.
  */
 import { TIERS, type Board, type RepRow } from "./rules";
+import { LOBBY_CONFIG, type LobbyOffer } from "./offers";
 import { addDays } from "./score";
 
 export type PostKind = "daily" | "weekly" | "monthly";
@@ -14,8 +15,9 @@ const signed = (n: number) => `${n < 0 ? "-" : "+"}${num(Math.abs(n))}`;
 const date = (day: string, opts: Intl.DateTimeFormatOptions) => new Date(`${day}T12:00:00Z`).toLocaleDateString("en-US", { ...opts, timeZone: "UTC" });
 const short = (day: string) => date(day, { month: "short", day: "numeric" });
 
-export function lobbyLink(): string {
-  return `https://www.koconsultings.com/ranked-lobby?k=${process.env.AARON_LOBBY_KEY ?? ""}`;
+export function lobbyLink(offer: LobbyOffer = "aaron"): string {
+  const key = process.env[LOBBY_CONFIG[offer].keyEnv] ?? "";
+  return `https://www.koconsultings.com/ranked-lobby?k=${key}${offer === "aaron" ? "" : `&o=${offer}`}`;
 }
 
 /** Yesterday, kept inside the board's cycle. */
@@ -40,13 +42,13 @@ const DIVIDER = "▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬";
 type Entry = { r: RepRow; score: string; detail: string[] };
 
 /** Title with trophies, the numbered scores with the leader in bold, a divider, then each rep's stats. */
-function layout(heading: string, scoresTitle: string, entries: Entry[], extra: string[], sendOff: string): string {
+function layout(brand: string, heading: string, scoresTitle: string, entries: Entry[], extra: string[], sendOff: string): string {
   const scores = entries.map(({ r, score }, i) => {
     const line = `${avatar(r.id)} ${r.name} - ${score}`;
     return i === 0 ? `${i + 1}. **${line}**` : `${i + 1}. ${line}`;
   });
   return [
-    "# 🏆 Remote Sales HQ Leaderboard 🏆",
+    `# 🏆 ${brand} Leaderboard 🏆`,
     `**${heading}**`,
     "",
     `**${scoresTitle}**`,
@@ -75,6 +77,7 @@ function daily(board: Board): string {
   const day = reportDay(board);
   const reps = [...board.reps].sort((a, b) => (b.daily[day] ?? 0) - (a.daily[day] ?? 0));
   return layout(
+    board.brand ?? "Remote Sales HQ",
     `Daily Recap  •  ${date(day, { weekday: "long", month: "short", day: "numeric" })}`,
     "Yesterday's Scores:",
     reps.map((r) => ({ r, score: signed(r.daily[day] ?? 0), detail: [stats(r.dailyCloses[day] ?? 0, r.dailyCash[day] ?? 0, r.dailyDials[day] ?? 0), dayFlag(r, day)] })),
@@ -88,6 +91,7 @@ function weekly(board: Board, week: Week): string {
   const live = !!startsOn && week.start >= startsOn;
   const names = (list: RepRow[]) => list.map((r) => r.name).join(" & ") || "Nobody";
   return layout(
+    board.brand ?? "Remote Sales HQ",
     `Week in Review  •  ${short(week.start)} to ${short(week.end)}`,
     "This Week's Top 3:",
     week.rows.slice(0, 3).map((r) => ({ r, score: num(r.points), detail: [stats(r.lowCloses + r.highCloses, r.cash, r.dials)] })),
@@ -102,6 +106,7 @@ function weekly(board: Board, week: Week): string {
 function monthly(board: Board): string {
   const over = board.today > board.cycle.end;
   return layout(
+    board.brand ?? "Remote Sales HQ",
     `${over ? "Final Standings" : "Monthly Board"}  •  ${date(board.cycle.start, { month: "long", year: "numeric" })}`,
     over ? "Final Scores:" : "This Month's Scores:",
     board.reps.map((r) => ({ r, score: num(r.points), detail: [stats(r.lowCloses + r.highCloses, r.cash, r.dials), `Rank: ${TIERS[r.tier].emblem} **${TIERS[r.tier].name}**`] })),

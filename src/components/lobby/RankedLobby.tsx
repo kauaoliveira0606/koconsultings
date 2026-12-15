@@ -137,7 +137,7 @@ export function RankedLobby({
 
       <div className={s.head}>
         <div>
-          <div className={s.eyebrow}>Remote Sales HQ</div>
+          <div className={s.eyebrow}>{board.brand ?? "Remote Sales HQ"}</div>
           <div className={s.title}>Ranked Lobby</div>
           <div className={s.sub}>
             {short(board.cycle.start)} to {short(board.cycle.end)} · updated {new Date(board.updatedAt).toLocaleString("en-US", { timeZone: "America/New_York", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })} ET

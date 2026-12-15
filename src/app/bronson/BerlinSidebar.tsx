@@ -12,6 +12,7 @@ import {
   Plug,
   CalendarDays,
   Users,
+  Trophy,
   CreditCard,
   TrendingUp,
   Layers,
@@ -85,6 +86,7 @@ const GROUPS: Group[] = [
     label: "Sales",
     items: [
       { href: "/bronson/sales-team", label: "Sales Team", icon: Users, color: B.indigo },
+      { href: "/bronson/leaderboard", label: "Leaderboard", icon: Trophy, color: B.amber },
       { href: "/bronson/live-calls", label: "Live Calls", icon: PhoneCall, color: B.blue },
       { href: "/bronson/payment-plans", label: "Payment Plans", icon: CreditCard, color: B.teal },
       { href: "/bronson/upsell-potential", label: "Upsell Potential", icon: TrendingUp, color: B.rose },

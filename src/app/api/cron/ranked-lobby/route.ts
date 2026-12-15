@@ -1,5 +1,6 @@
 import { cronAllowed } from "@/lib/collectors";
 import { postPayload, postsFor, postText, sendPost, type PostKind } from "@/lib/lobby/report";
+import { LOBBY_CONFIG, LOBBY_OFFERS, isLobbyOffer, type LobbyOffer } from "@/lib/lobby/offers";
 import { runLobby } from "@/lib/lobby/run";
 import { addDays, et, sundayOf } from "@/lib/lobby/score";
 import { getLastPost, saveLastPost } from "@/lib/lobby/store";
@@ -16,31 +17,42 @@ export const dynamic = "force-dynamic";
 export async function GET(request: Request) {
   if (!cronAllowed(request)) return Response.json({ error: "Unauthorized" }, { status: 401 });
   const query = new URL(request.url).searchParams;
+  const only = query.get("offer");
+  // Every offer's lobby each run (Aaron, Bronson); ?offer=bronson runs one.
+  const offers = isLobbyOffer(only) ? [only] : LOBBY_OFFERS;
+  const results: Record<string, unknown> = {};
+  for (const offer of offers) results[offer] = await runOne(offer, query);
+  const failed = Object.values(results).some((r) => (r as { error?: string }).error);
+  return Response.json(offers.length === 1 ? results[offers[0]] : results, { status: failed ? 500 : 200 });
+}
+
+async function runOne(offer: LobbyOffer, query: URLSearchParams) {
   const dry = query.get("dry") === "1";
   const post = query.get("post") === "1";
   try {
     const now = new Date();
     const { day: today, hour } = et(now);
-    if (post && !dry) {
-      if (hour !== 7) return Response.json({ skipped: "not 7 AM Eastern" });
-      if ((await getLastPost()) === today) return Response.json({ skipped: "already posted today" });
+    // An offer with no Discord channel yet still gets scored; it just doesn't post.
+    const url = LOBBY_CONFIG[offer].discordEnv.map((name) => process.env[name]).find(Boolean);
+    const posting = post && !!url;
+    if (posting && !dry) {
+      if (hour !== 7) return { skipped: "not 7 AM Eastern" };
+      if ((await getLastPost(offer)) === today) return { skipped: "already posted today" };
     }
-    const kinds = post ? postsFor(today) : [];
+    const kinds = posting ? postsFor(today) : [];
     const show = query.get("show") as PostKind | null;
     // The week that just ended on Sundays; a preview shows the week yesterday falls in.
     const weekStart = kinds.includes("weekly") || show === "weekly" ? sundayOf(addDays(today, -1)) : undefined;
     // The morning post reports the cycle yesterday belonged to (final standings on the 1st).
-    const { board, week, calls, opps } = await runLobby({ dry, weekStart, reportDay: post ? addDays(today, -1) : undefined });
-    if (dry) return Response.json({ calls, opps, board, report: show ? postText(show, board, week) : undefined, payload: show ? postPayload(show, board, week) : undefined });
-    if (post) {
-      const url = process.env.DISCORD_AARON_LOBBY_WEBHOOK || process.env.DISCORD_AARON_CHAT_WEBHOOK;
-      if (!url) throw new Error("Missing DISCORD_AARON_LOBBY_WEBHOOK");
+    const { board, week, calls, opps, stages } = await runLobby(offer, { dry, weekStart, reportDay: posting ? addDays(today, -1) : undefined });
+    if (dry) return { calls, opps, stages, board, report: show ? postText(show, board, week) : undefined, payload: show ? postPayload(show, board, week) : undefined };
+    if (posting && url) {
       for (const kind of kinds) await sendPost(url, kind, board, week);
-      await saveLastPost(today);
+      await saveLastPost(offer, today);
     }
-    return Response.json({ ok: true, posted: post, reps: board.reps.length, calls, opps });
+    return { ok: true, posted: posting, reps: board.reps.length, calls, opps };
   } catch (e) {
-    console.error("ranked lobby cron failed", e);
-    return Response.json({ error: e instanceof Error ? e.message : String(e) }, { status: 500 });
+    console.error(`ranked lobby cron failed (${offer})`, e);
+    return { error: e instanceof Error ? e.message : String(e) };
   }
 }

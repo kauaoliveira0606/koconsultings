@@ -15,20 +15,17 @@ import {
   type Verdict,
   type WeekLeader,
 } from "./rules";
+import { AARON_STAGES, type StageSets } from "./offers";
 
+/** Aaron's Base44 stages, kept for the tests. The scoring reads `input.stages`. */
 export const STAGES = {
-  newOptIn: "26e43061-e256-47b3-ab69-0c9bcbc8f641",
-  noPickup: "44f8b9d2-fbc1-43e5-b3fb-409be567c034",
-  followUp: "a348e4ed-5018-40e8-a980-dc2803057509",
-  lowClosed: "67b2c83a-1e35-4729-94ff-fb9f98b2045b",
-  applied: "84dcd284-2300-44c8-81ad-3eed3c03ca85",
-  bookedSelf: "95c90ce7-f198-44b6-a5b2-dfae70b84a5e",
-  bookedOutbound: "133d3a19-71e7-4a04-bffd-73f9dd952342",
-  noShow: "ec267191-44b5-411a-9898-803f529b6e2f",
-  highClosed: "fa0fbb08-7f2b-46e5-8f12-47de7a5dfa8a",
+  newOptIn: AARON_STAGES.newOptIn[0],
+  lowClosed: AARON_STAGES.lowClosed[0],
+  highClosed: AARON_STAGES.highClosed[0],
+  bookedSelf: AARON_STAGES.booked[0],
+  bookedOutbound: AARON_STAGES.booked[1],
 } as const;
-
-const BOOKED = new Set<string>([STAGES.bookedSelf, STAGES.bookedOutbound]);
+const stagesOf = (input: { stages?: StageSets }) => input.stages ?? AARON_STAGES;
 
 export type Opp = {
   id: string;
@@ -53,7 +50,7 @@ export type FormRow = {
   /** Numbers typed on the Affiliate EOD; absent on closer EODs. */
   affiliate?: { closes: number; cash: number; booked: number; showed: number };
 };
-export type HtNote = { leadName: string; leadEmail: string; outcome: string; setter: string; cash: number; date: string; createdTime: string };
+export type HtNote = { leadName: string; leadEmail: string; outcome: string; setter: string; /** Who took the call; the setter when absent. */ closer?: string; cash: number; date: string; createdTime: string };
 /** One Affiliate PCN: one low ticket close. */
 export type LowNote = { rep: string; leadName: string; leadEmail: string; cash: number; date: string; createdTime: string };
 export type FollowUp = { setter: string; leadName: string; cash: number; date: string };
@@ -72,6 +69,8 @@ export type Inputs = {
   followUps: FollowUp[];
   /** Locked daily compliance verdicts, keyed `repId|YYYY-MM-DD`. */
   verdicts: Record<string, Verdict>;
+  /** GoHighLevel stages by meaning; Aaron's when absent. */
+  stages?: StageSets;
 };
 
 export type LogLine = { day: string; rep: string; points: number; what: string };
@@ -145,7 +144,6 @@ function dealOwner(o: Opp, byContact: Map<string, Call[]>): string | null {
   return o.assignedTo ?? outboundTo(byContact, o.contactId).filter((c) => c.userId).at(-1)?.userId ?? null;
 }
 const isLost = (o: Opp) => o.status === "lost" || o.status === "abandoned";
-const isClosedStage = (id: string) => id === STAGES.lowClosed || id === STAGES.highClosed;
 
 /** The dial that brought a lead back: the first one after 7+ days of silence following an earlier dial. The latest such revival before the close wins. */
 function revivalDial(dials: Call[], closedAt: string): Call | null {
@@ -171,6 +169,8 @@ export type ComplianceCase = {
 export function complianceCases(input: Inputs): ComplianceCase[] {
   const { cycle, now, calls, eods, opps, lowNotes, settings, users, verdicts } = input;
   const resolve = repResolver(users, settings.aliases);
+  const st = stagesOf(input);
+  const isClosedStage = (id: string) => st.lowClosed.includes(id) || st.highClosed.includes(id);
   const today = et(now).day;
   const out: ComplianceCase[] = [];
   for (let day = cycle.start; day <= cycle.end && day < today; day = addDays(day, 1)) {
@@ -186,7 +186,7 @@ export function complianceCases(input: Inputs): ComplianceCase[] {
       if (!eodOnTime) missing.push(filed.length ? "EOD filed late" : "no EOD");
       const connected = [...new Set(mine.filter((c) => c.seconds >= CONNECTED_SECONDS).map((c) => c.contactId))];
       const theirDeals = opps.filter((o) => connected.includes(o.contactId));
-      const undisposed = theirDeals.filter((o) => o.status === "open" && o.stageId === STAGES.newOptIn).length;
+      const undisposed = theirDeals.filter((o) => o.status === "open" && st.newOptIn.includes(o.stageId)).length;
       if (undisposed) missing.push(`${undisposed} connected lead(s) with no disposition`);
       const unowned = theirDeals.filter((o) => !o.assignedTo).length;
       if (unowned) missing.push(`${unowned} connected deal(s) with no owner`);
@@ -198,7 +198,7 @@ export function complianceCases(input: Inputs): ComplianceCase[] {
         (o) =>
           o.assignedTo === u.id &&
           o.status === "won" &&
-          o.stageId === STAGES.lowClosed &&
+          st.lowClosed.includes(o.stageId) &&
           et(o.statusChangedAt).day === day &&
           !lowNotes.some((n) => norm(n.leadEmail) === norm(o.email) && onTime(n.createdTime, day))
       ).length;
@@ -268,7 +268,8 @@ function airtableWins(input: Inputs, resolve: (name: string) => string | null): 
     const email = norm(n.leadEmail);
     const first = !email || !seen.has(`high|${email}`);
     seen.add(`high|${email}`);
-    wins.push({ repId: resolve(n.setter), typedName: n.setter, day: n.date, at: n.createdTime, lead: n.leadName || n.leadEmail, email, cash: n.cash, kind: first ? "high" : "cash" });
+    const closer = n.closer || n.setter;
+    wins.push({ repId: resolve(closer), typedName: closer, day: n.date, at: n.createdTime, lead: n.leadName || n.leadEmail, email, cash: n.cash, kind: first ? "high" : "cash" });
   }
   for (const f of followUps) {
     if (!inCycle(f.date) || !f.cash) continue;
@@ -297,6 +298,7 @@ function firstBonusWeek(startsOn: string): string {
 export function computeBoard(input: Inputs): { board: Board; log: LogLine[] } {
   const { cycle, now, settings, users, opps, calls, eods, htNotes, verdicts } = input;
   const p = settings.points;
+  const st = stagesOf(input);
   const today = et(now).day;
   const inCycle = (day: string) => day >= cycle.start && day <= cycle.end;
   const resolve = repResolver(users, settings.aliases);
@@ -380,7 +382,7 @@ export function computeBoard(input: Inputs): { board: Board; log: LogLine[] } {
   const typedDays = affiliateDays(eods, resolve);
   const bookedBy = new Map<string, string>();
   for (const o of opps) {
-    const hit = o.stages.filter((s) => BOOKED.has(s.id)).sort((a, b) => a.at.localeCompare(b.at))[0];
+    const hit = o.stages.filter((s) => st.booked.includes(s.id)).sort((a, b) => a.at.localeCompare(b.at))[0];
     if (!hit || !o.assignedTo) continue;
     if (o.email) bookedBy.set(norm(o.email), o.assignedTo);
     const day = et(hit.at).day;
@@ -467,7 +469,7 @@ export function computeBoard(input: Inputs): { board: Board; log: LogLine[] } {
     if (!judgeable(day, now)) continue;
     for (const u of users) {
       const notes = input.lowNotes.filter((n) => n.date === day && resolve(n.rep) === u.id);
-      const htFiled = htNotes.filter((n) => n.date === day && resolve(n.setter) === u.id);
+      const htFiled = htNotes.filter((n) => n.date === day && resolve(n.closer || n.setter) === u.id);
       // A day off (no dials, no forms) owes nothing.
       const worked = notes.length > 0 || sorted.some((c) => c.outbound && c.userId === u.id && et(c.at).day === day);
       const filed = eods.filter((e) => e.date === day && resolve(e.name) === u.id);
@@ -480,7 +482,7 @@ export function computeBoard(input: Inputs): { board: Board; log: LogLine[] } {
       }
       // Missing notes: whichever shows more, closes typed on the EOD or deals marked won in GHL.
       const unnoted = opps.filter(
-        (o) => o.assignedTo === u.id && o.status === "won" && o.stageId === STAGES.lowClosed && et(o.statusChangedAt).day === day &&
+        (o) => o.assignedTo === u.id && o.status === "won" && st.lowClosed.includes(o.stageId) && et(o.statusChangedAt).day === day &&
           !input.lowNotes.some((n) => norm(n.leadEmail) === norm(o.email))
       );
       const short = Math.max(0, (eodDays.get(`${u.id}|${day}`)?.closes ?? 0) - notes.length);
@@ -493,7 +495,7 @@ export function computeBoard(input: Inputs): { board: Board; log: LogLine[] } {
   for (const w of wins) {
     if (!w.repId || w.kind === "cash" || !w.email || !judgeable(w.day, now)) continue;
     const updated = opps.some(
-      (o) => norm(o.email) === w.email && o.status === "won" && (o.stageId === STAGES.highClosed || (w.kind === "low" && o.stageId === STAGES.lowClosed))
+      (o) => norm(o.email) === w.email && o.status === "won" && (st.highClosed.includes(o.stageId) || (w.kind === "low" && st.lowClosed.includes(o.stageId)))
     );
     if (!updated) deduct(w.repId, w.day, p.crmNotUpdated, `Closed but not marked won in GoHighLevel: ${w.lead}`);
   }

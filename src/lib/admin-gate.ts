@@ -49,6 +49,7 @@ export async function roleFromCookies(get: (name: string) => string | undefined)
 /** Bronson pages the Sales Team can open. Everything else is admin only. */
 export const SALES_PAGES = [
   "/bronson/sales-team",
+  "/bronson/leaderboard",
   "/bronson/live-calls",
   "/bronson/payment-plans",
   "/bronson/upsell-potential",
@@ -60,6 +61,7 @@ export const SALES_PAGES = [
 /** APIs behind those pages. */
 const SALES_APIS = [
   "/api/bronson/sales-team",
+  "/api/bronson/lobby",
   "/api/bronson/live-calls",
   "/api/bronson/payment-plans",
   "/api/bronson/upsell-potential",

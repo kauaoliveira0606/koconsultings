@@ -8,9 +8,14 @@ import { RankedLobby } from "./RankedLobby";
 import s from "./lobby.module.css";
 
 /** Visitors without the admin login get only the board and the link. */
-type Data = { admin?: boolean; board: Board | null; log: LogLine[]; settings: Settings; link: string; preview: string; error?: string };
+type Data = {
+  admin?: boolean; board: Board | null; log: LogLine[]; settings: Settings; link: string; preview: string; error?: string;
+  /** After a refresh on an offer whose stages are read by name: what each GoHighLevel stage counts as. */
+  ghlStages?: { stages: Record<string, string[]>; pipelines: { id: string; name: string; stages: { id: string; name: string }[] }[] };
+};
 
-export function LobbyPanel() {
+export function LobbyPanel({ offer = "aaron" }: { offer?: "aaron" | "bronson" }) {
+  const api = `/api/${offer}/lobby`;
   const [data, setData] = useState<Data | null>(null);
   const [draft, setDraft] = useState<Settings | null>(null);
   const [aliases, setAliases] = useState("");
@@ -24,14 +29,14 @@ export function LobbyPanel() {
     setAliases(Object.entries(d.settings?.aliases ?? {}).map(([a, b]) => `${a} = ${b}`).join("\n"));
   }
   useEffect(() => {
-    fetch("/api/aaron/lobby")
+    fetch(api)
       .then((r) => r.json())
       .then((d: Data) => (d.link ? take(d) : setStatus(d.error ?? "Could not load the lobby.")))
       .catch(() => setStatus("Could not load the lobby."));
-  }, []);
+  }, [api]);
 
   async function send(body: Record<string, unknown>) {
-    const res = await fetch("/api/aaron/lobby", { method: "POST", body: JSON.stringify(body) });
+    const res = await fetch(api, { method: "POST", body: JSON.stringify(body) });
     return (await res.json()) as Data;
   }
   async function act(action: "save" | "refresh", extra: Record<string, unknown> = {}) {
@@ -107,6 +112,19 @@ export function LobbyPanel() {
             <button type="button" className={s.btn} disabled={busy} onClick={save}>Save and re-score</button>
             <button type="button" className={`${s.btn} ${s.ghost}`} disabled={busy} onClick={() => act("refresh", { recheck: true })}>Re-check every day&apos;s CRM compliance</button>
           </div>
+          {data.ghlStages && data.ghlStages.pipelines.length > 0 && (
+            <>
+              <div className={s.label} style={{ marginTop: 18 }}>GoHighLevel stages the scoring uses (read by stage name)</div>
+              <div className={s.pre}>
+                {data.ghlStages.pipelines
+                  .map((p) => `${p.name}\n` + p.stages.map((st) => {
+                    const role = Object.entries(data.ghlStages!.stages).find(([, ids]) => ids.includes(st.id))?.[0];
+                    return `  ${st.name}${role ? `  ->  ${role}` : ""}`;
+                  }).join("\n"))
+                  .join("\n\n")}
+              </div>
+            </>
+          )}
           <div className={s.label} style={{ marginTop: 18 }}>Next Discord morning post (preview)</div>
           <div className={s.pre}>{data.preview || "Refresh once to build it."}</div>
           <div className={s.label} style={{ marginTop: 18 }}>Scoring log (connections are totaled on the board)</div>

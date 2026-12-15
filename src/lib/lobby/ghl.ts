@@ -1,13 +1,14 @@
-/** Aaron's GoHighLevel reads for the Ranked Lobby, never faster than one request a second. */
+/** Each offer's GoHighLevel reads for the Ranked Lobby, never faster than one request a second. */
+import { LOBBY_CONFIG, stagesFromNames, type LobbyOffer, type StageSets } from "./offers";
 import type { Call, Opp, User } from "./score";
 
 const API = "https://services.leadconnectorhq.com";
-const PIPELINE = "w7cM5INXeZzlkEmxACiU"; // Base44
 
-function env() {
-  const pit = process.env.GHL_AARON_PIT;
-  const locationId = process.env.GHL_AARON_LOCATION_ID;
-  if (!pit || !locationId) throw new Error("Missing GHL_AARON_PIT or GHL_AARON_LOCATION_ID");
+function env(offer: LobbyOffer) {
+  const { pitEnv, locationEnv } = LOBBY_CONFIG[offer].ghl;
+  const pit = process.env[pitEnv];
+  const locationId = process.env[locationEnv];
+  if (!pit || !locationId) throw new Error(`Missing ${pitEnv} or ${locationEnv}`);
   return { pit, locationId };
 }
 
@@ -19,8 +20,8 @@ function throttled<T>(run: () => Promise<T>): Promise<T> {
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-async function get(path: string, query: Record<string, string>, version = "2021-07-28"): Promise<any> {
-  const { pit } = env();
+async function get(offer: LobbyOffer, path: string, query: Record<string, string>, version = "2021-07-28"): Promise<any> {
+  const { pit } = env(offer);
   const url = `${API}${path}?${new URLSearchParams(query)}`;
   for (let attempt = 0; ; attempt++) {
     const res = await throttled(() =>
@@ -32,22 +33,40 @@ async function get(path: string, query: Record<string, string>, version = "2021-
   }
 }
 
-let userCache: { at: number; users: User[] } | null = null;
-export async function lobbyUsers(): Promise<User[]> {
-  if (userCache && Date.now() - userCache.at < 3600_000) return userCache.users;
-  const body = await get("/users/", { locationId: env().locationId });
+const userCache = new Map<LobbyOffer, { at: number; users: User[] }>();
+export async function lobbyUsers(offer: LobbyOffer): Promise<User[]> {
+  const cached = userCache.get(offer);
+  if (cached && Date.now() - cached.at < 3600_000) return cached.users;
+  const body = await get(offer, "/users/", { locationId: env(offer).locationId });
   const users = (body.users ?? []).map((u: { id: string; name: string }) => ({ id: u.id, name: u.name }));
-  userCache = { at: Date.now(), users };
+  userCache.set(offer, { at: Date.now(), users });
   return users;
+}
+
+export type PipelineInfo = { id: string; name: string; stages: { id: string; name: string }[] };
+/** The offer's scoring stages: fixed ids, or sorted from its pipelines' stage names. */
+export async function lobbyStages(offer: LobbyOffer): Promise<{ stages: StageSets; pipelines: PipelineInfo[] }> {
+  const config = LOBBY_CONFIG[offer];
+  if (config.stages) return { stages: config.stages, pipelines: [] };
+  const body = await get(offer, "/opportunities/pipelines", { locationId: env(offer).locationId });
+  const pipelines: PipelineInfo[] = (body.pipelines ?? [])
+    .filter((p: { id: string }) => config.ghl.pipelines.includes(p.id))
+    .map((p: PipelineInfo) => ({ id: p.id, name: p.name, stages: (p.stages ?? []).map((s) => ({ id: s.id, name: s.name })) }));
+  return { stages: stagesFromNames(pipelines, config.ghl.pipelines[0]), pipelines };
 }
 
 const iso = (v: unknown) => (v ? new Date(v as string | number).toISOString() : "");
 
-export async function lobbyOpps(): Promise<Opp[]> {
+export async function lobbyOpps(offer: LobbyOffer): Promise<Opp[]> {
   const out: Opp[] = [];
+  for (const pipeline of LOBBY_CONFIG[offer].ghl.pipelines) await pipelineOpps(offer, pipeline, out);
+  return out;
+}
+
+async function pipelineOpps(offer: LobbyOffer, pipeline: string, out: Opp[]): Promise<void> {
   let after: Record<string, string> = {};
   for (let page = 0; page < 100; page++) {
-    const body = await get("/opportunities/search", { location_id: env().locationId, pipeline_id: PIPELINE, status: "all", limit: "100", ...after });
+    const body = await get(offer, "/opportunities/search", { location_id: env(offer).locationId, pipeline_id: pipeline, status: "all", limit: "100", ...after });
     const list = body.opportunities ?? [];
     for (const o of list) {
       const stages = new Map<string, string>();
@@ -69,21 +88,20 @@ export async function lobbyOpps(): Promise<Opp[]> {
       });
     }
     const m = body.meta;
-    if (!m?.nextPage || !list.length) return out;
+    if (!m?.nextPage || !list.length) return;
     after = { startAfter: String(m.startAfter), startAfterId: String(m.startAfterId) };
   }
-  return out;
 }
 
-export async function lobbyCalls(since: Date, until: Date): Promise<Call[]> {
+export async function lobbyCalls(offer: LobbyOffer, since: Date, until: Date): Promise<Call[]> {
   const seen = new Map<string, Call>();
   let cursor = "";
   for (let page = 0; page < 200; page++) {
     const q: Record<string, string> = {
-      locationId: env().locationId, channel: "Call", startDate: since.toISOString(), endDate: until.toISOString(), limit: "100",
+      locationId: env(offer).locationId, channel: "Call", startDate: since.toISOString(), endDate: until.toISOString(), limit: "100",
     };
     if (cursor) q.cursor = cursor;
-    const body = await get("/conversations/messages/export", q, "2021-04-15");
+    const body = await get(offer, "/conversations/messages/export", q, "2021-04-15");
     const messages = body.messages ?? [];
     for (const m of messages) {
       if (m.messageType !== "TYPE_CALL" || !m.contactId || !m.dateAdded) continue;
@@ -103,7 +121,7 @@ export async function lobbyCalls(since: Date, until: Date): Promise<Call[]> {
 }
 
 /** Dates of the notes on a contact. */
-export async function contactNoteDates(contactId: string): Promise<string[]> {
-  const body = await get(`/contacts/${contactId}/notes`, {});
+export async function contactNoteDates(offer: LobbyOffer, contactId: string): Promise<string[]> {
+  const body = await get(offer, `/contacts/${contactId}/notes`, {});
   return (body.notes ?? []).map((n: { dateAdded?: string }) => iso(n.dateAdded)).filter(Boolean);
 }

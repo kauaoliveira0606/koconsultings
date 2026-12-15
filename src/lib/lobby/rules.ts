@@ -125,13 +125,18 @@ export type Verdict = { ok: boolean; eodOnTime: boolean; missing: string[] };
 export const QUARTER_WINNERS = 1;
 export const QUARTER_PRIZE = "All-expenses-paid Miami trip";
 
-/** Reward quarters run three months from December 1, 2026: Dec-Feb, Mar-May, Jun-Aug, Sep-Nov. */
-export function quarterFor(day: string): { number: number; start: string; end: string } {
+/**
+ * Reward quarters. The first one is set per offer (Aaron: Dec 1 to end of Feb; Bronson: Dec 1 to
+ * Mar 31); every one after it runs the next three calendar months.
+ */
+export function quarterFor(day: string, first: { start: string; end: string } = { start: "2026-12-01", end: "2027-02-28" }): { number: number; start: string; end: string } {
+  if (day <= first.end) return { number: 1, ...first };
+  const [ey, em] = first.end.split("-").map(Number);
   const [y, m] = day.split("-").map(Number);
-  const index = Math.max(0, Math.floor(((y - 2026) * 12 + (m - 12)) / 3));
-  const first = 11 + index * 3; // Months counted from January 2026 = 0.
+  const index = Math.floor(((y - ey) * 12 + (m - em) - 1) / 3); // 0 = the quarter right after the first.
+  const startMonth = em + index * 3; // Months after December of the year before `ey`, 0-based from ey-01.
   const iso = (d: Date) => d.toISOString().slice(0, 10);
-  return { number: index + 1, start: iso(new Date(Date.UTC(2026, first, 1))), end: iso(new Date(Date.UTC(2026, first + 3, 0))) };
+  return { number: index + 2, start: iso(new Date(Date.UTC(ey, startMonth, 1))), end: iso(new Date(Date.UTC(ey, startMonth + 3, 0))) };
 }
 
 /** One month's totals per rep id, kept so the quarter can add them up. */
@@ -186,6 +191,8 @@ export type RepRow = {
 export type WeekLeader = { names: string[]; value: number };
 
 export type Board = {
+  /** Business name over the board; Remote Sales HQ when absent. */
+  brand?: string;
   updatedAt: string;
   cycle: { start: string; end: string };
   today: string;

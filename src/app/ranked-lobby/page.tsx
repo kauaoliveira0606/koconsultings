@@ -10,8 +10,8 @@ export const metadata: Metadata = {
   twitter: { images: [] },
 };
 
-/** The team's link: /ranked-lobby?k=KEY (add &tv=1 for the office screen). */
-export default async function Page({ searchParams }: { searchParams: Promise<{ k?: string; tv?: string }> }) {
-  const { k = "", tv } = await searchParams;
-  return <LobbyView k={k} tv={tv === "1"} />;
+/** The team's link: /ranked-lobby?k=KEY (add &tv=1 for the office screen, &o=bronson for Bronson). */
+export default async function Page({ searchParams }: { searchParams: Promise<{ k?: string; tv?: string; o?: string }> }) {
+  const { k = "", tv, o = "" } = await searchParams;
+  return <LobbyView k={k} tv={tv === "1"} o={o} />;
 }

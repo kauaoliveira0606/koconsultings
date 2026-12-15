@@ -5,10 +5,10 @@ import { RankedLobby } from "@/components/lobby/RankedLobby";
 import s from "@/components/lobby/lobby.module.css";
 import type { Board } from "@/lib/lobby/rules";
 
-export function LobbyView({ k, tv }: { k: string; tv: boolean }) {
+export function LobbyView({ k, tv, o }: { k: string; tv: boolean; o: string }) {
   const [board, setBoard] = useState<Board | null>(null);
   const [message, setMessage] = useState("Loading the Ranked Lobby...");
-  const url = `/api/lobby?k=${encodeURIComponent(k)}`;
+  const url = `/api/lobby?k=${encodeURIComponent(k)}${o ? `&o=${encodeURIComponent(o)}` : ""}`;
 
   const load = useCallback(async () => {
     try {
