@@ -57,7 +57,9 @@ async function listAll(resource: string, extra: Record<string, string> = {}): Pr
     if (after) params.set("after", after);
     const res = await fetch(`${API}/${resource}?${params}`, {
       headers: { Authorization: `Bearer ${process.env.BRONSON_WHOP_API_KEY}` },
-      cache: "no-store",
+      // Not "no-store": Next refuses that in the routes it pre-renders (pacing, webinar
+      // report), which would silently drop this cash from them.
+      next: { revalidate: 60 },
       signal: AbortSignal.timeout(20_000),
     });
     if (!res.ok) throw new Error(`Whop ${resource} request failed (${res.status})`);
