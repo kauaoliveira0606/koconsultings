@@ -1,6 +1,7 @@
 import type { ReactivationOffer } from "@/lib/airtable/reactivation";
 import { checkOptOuts, runReplies, runSends, smsPausedUntil, type RunReport } from "./engine";
 import { SmsLimitError } from "./ghl";
+import { emailsOn, runEmails } from "./email";
 
 /** One cron run for one offer: replies, the opt-out check, then sends. */
 export async function runReactivationCron(offer: ReactivationOffer, request: Request): Promise<Response> {
@@ -26,6 +27,8 @@ export async function runReactivationCron(offer: ReactivationOffer, request: Req
     // New leads every run for both offers (user, 2026-10-28: Aval "we can handle
     // a lot more than 20", Bronson "just get everybody").
     () => runSends(offer, true, started + 240_000, report),
+    // Bronson (user, 2026-12-17): emails from day 10 after opt-in, in whatever time the texts left.
+    ...(emailsOn(offer) ? [() => runEmails(offer, started + 280_000, report)] : []),
   ];
   for (const step of steps) {
     try {

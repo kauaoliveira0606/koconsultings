@@ -178,6 +178,9 @@ function env(offer: ReactivationOffer) {
   return { pat, locationId };
 }
 
+/** The offer's GHL location id (for links and location-wide searches). */
+export const ghlLocationId = (offer: ReactivationOffer) => env(offer).locationId;
+
 export async function ghl<T>(offer: ReactivationOffer, path: string, init?: { method: string; body: unknown }): Promise<T> {
   for (let attempt = 0; ; attempt++) {
     const res = await fetch(`${GHL_API}${path}`, {

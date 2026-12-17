@@ -45,8 +45,8 @@ const coldDays = (offer: ReactivationOffer) => (aaronRules(offer) ? 1 : 7);
  * Bronson (user, 2026-12-17): only the /mrr Base44 opt-ins from 2026-12-15 on. The old Jul-Nov opt-ins and the
  * rows the engine texted before it was killed on 2026-11-03 are never texted, followed up or answered again.
  */
-const OPT_IN_SINCE: Partial<Record<ReactivationOffer, string>> = { bronson: "2026-12-15T05:00:00Z" };
-const beforeCutoff = (offer: ReactivationOffer, iso: string | undefined) => {
+export const OPT_IN_SINCE: Partial<Record<ReactivationOffer, string>> = { bronson: "2026-12-15T05:00:00Z" };
+export const beforeCutoff = (offer: ReactivationOffer, iso: string | undefined) => {
   const since = OPT_IN_SINCE[offer];
   return !!since && (!iso || iso < since);
 };
@@ -68,7 +68,7 @@ const PRICES: Record<string, { in: number; out: number; cacheRead: number }> = {
 // Made on first use: the SDK throws at construction when ANTHROPIC_API_KEY is missing.
 let client: Anthropic | null = null;
 
-type Purpose = "first_text" | "follow_up" | "reply" | "check_in" | "no_show";
+type Purpose = "first_text" | "follow_up" | "reply" | "check_in" | "no_show" | "email";
 
 export async function generate(offer: ReactivationOffer, opts: {
   model: string;
@@ -122,7 +122,7 @@ export async function generate(offer: ReactivationOffer, opts: {
   return text ? text.replace(/\s*—\s*/g, ", ") : null;
 }
 
-function rules(offer: ReactivationOffer): string {
+export function rules(offer: ReactivationOffer): string {
   const v = VOICES[offer];
   return `${v.names}
 Where my-voice.md disagrees with voice.md or the reply playbook, my-voice.md wins.
