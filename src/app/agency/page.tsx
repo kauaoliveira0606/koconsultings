@@ -33,6 +33,9 @@ type SplitInfo = {
   organicRate: number;
   paidLoss: number;
   organicShare: number;
+  expenses: number;
+  expenseShare: number | null;
+  expenseCost: number;
 };
 
 type MetricsResponse = {
@@ -135,6 +138,12 @@ function SplitLegs({ name, split, paidNote }: { name: string; split: SplitInfo |
           <div className="mt-1 text-sm text-[#fff]">{signed(split?.organicNet)} organic cash after its payouts and fees</div>
         </div>
       </div>
+      {split && split.expenseShare !== null && split.expenses > 0 ? (
+        <div className="mt-3 rounded-xl bg-white/[0.04] px-4 py-2.5 text-sm text-[#fff]">
+          Expenses split {pctLabel(split.expenseShare)}: {money(split.expenses)} in bills, your half{" "}
+          <span className="font-bold text-red-400">{minus(split.expenseCost)}</span> comes off your share.
+        </div>
+      ) : null}
       {split && split.paidLoss < 0 ? (
         <div className="mt-3 rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-2.5 text-sm text-[#fff]">
           Paid ran at a loss ({signed(split.paidLoss)}): no paid share, and the loss comes off organic before the {pctLabel(split.organicRate)}.

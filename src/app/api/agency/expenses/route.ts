@@ -7,7 +7,9 @@ import {
   listExpenses,
   parseCost,
   setExpensePaidByMe,
+  withBaselineExpenses,
 } from "@/lib/airtable/expenses";
+import { AGENCY_DATA_START } from "@/lib/agency";
 
 // Always needs live Airtable data.
 export const dynamic = "force-dynamic";
@@ -18,9 +20,16 @@ export async function GET(request: Request) {
   if (!/^\d{4}-\d{2}$/.test(month)) {
     return Response.json({ error: "month query param (YYYY-MM) is required" }, { status: 400 });
   }
-  const bronson = await listExpenses(EXPENSE_TABLES.bronson);
+  const [bronson, aaron] = await Promise.all([
+    listExpenses(EXPENSE_TABLES.bronson),
+    listExpenses(EXPENSE_TABLES.aaron),
+  ]);
+  const from = AGENCY_DATA_START.slice(0, 7);
+  const forMonth = (table: typeof EXPENSE_TABLES.bronson, saved: typeof bronson) =>
+    withBaselineExpenses(effectiveExpenses(table, saved), from).filter((e) => e.month === month);
   return Response.json({
-    bronson: effectiveExpenses(EXPENSE_TABLES.bronson, bronson).filter((e) => e.month === month),
+    bronson: forMonth(EXPENSE_TABLES.bronson, bronson),
+    aaron: forMonth(EXPENSE_TABLES.aaron, aaron),
   });
 }
 

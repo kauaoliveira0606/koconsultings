@@ -12,6 +12,7 @@ import {
   expensesByMonth,
   listExpenses,
   reimbursementsByMonth,
+  withBaselineExpenses,
 } from "@/lib/airtable/expenses";
 import {
   AGENCY_DATA_START,
@@ -67,6 +68,7 @@ export async function GET(request: NextRequest) {
     bronsonMarketing,
     aaronMarketing,
     bronsonExpenses,
+    aaronExpenses,
     bronsonCommissions,
     bronsonPortalCash,
     bronsonFinanced,
@@ -75,6 +77,7 @@ export async function GET(request: NextRequest) {
     getBronsonMarketingDailyMetrics(),
     getAaronMarketingDailyMetrics(),
     listExpenses(EXPENSE_TABLES.bronson),
+    listExpenses(EXPENSE_TABLES.aaron),
     getCommissionsByDay(COMMISSIONS_OFFERS.bronson),
     getPortalCashByDay(COMMISSIONS_OFFERS.bronson),
     getFinancedHighTicketCashByDay(BRONSON_BASE_ID),
@@ -90,13 +93,19 @@ export async function GET(request: NextRequest) {
   // tab, not a cash estimate. All of it shows; only the paid-traffic part comes
   // off the profit split.
   const bronsonEffectiveExpenses = effectiveExpenses(EXPENSE_TABLES.bronson, bronsonExpenses);
+  // Months with no bills entered count the $1K baseline (user 2026-12-17).
+  const baselineFrom = AGENCY_DATA_START.slice(0, 7);
+  const bronsonBills = expensesByMonth(withBaselineExpenses(bronsonEffectiveExpenses, baselineFrom));
+  const aaronBills = expensesByMonth(
+    withBaselineExpenses(effectiveExpenses(EXPENSE_TABLES.aaron, aaronExpenses), baselineFrom)
+  );
   // Bronson's low ticket cash is TRUE cash (what the affiliate portal tracked
   // and pays), not what was logged on the form.
   // Processing and financing fees on high ticket cash come off both clients' profit.
   const bronsonAllRows = withDealFees(
     withAttributedLowTicket(
       withBronsonActualCommissions(
-        buildDailyOfferRows(bronsonMarketing, expensesByMonth(bronsonEffectiveExpenses)),
+        buildDailyOfferRows(bronsonMarketing, bronsonBills),
         bronsonCommissions.paidByDay,
         bronsonCommissions.organicByDay
       ),
@@ -108,7 +117,8 @@ export async function GET(request: NextRequest) {
   // Aaron (user 2026-12-16): 70% of paid profit, 30% of organic profit, for all
   // of his history. Logged cash from his Marketing Daily Metrics form; the sales
   // team payout is the usual cash-based commission (10%/20% LT, 15% HT).
-  const aaronAllRows = withDealFees(buildDailyOfferRows(aaronMarketing), aaronFinanced, DEAL_FEE_RATES.aaron);
+  // Bills are split 50/50 on their own, outside the 70/30 (AARON_DEAL.expenseShare).
+  const aaronAllRows = withDealFees(buildDailyOfferRows(aaronMarketing, aaronBills), aaronFinanced, DEAL_FEE_RATES.aaron);
   // Andy (user 2026-12-16): 7.5% organic, 7.5% paid doubling to 15% in a month
   // over $100K paid cash. His data was deleted in Oct 2026 and isn't connected
   // yet, so his rows are empty and his card shows $0 until it is.
@@ -199,7 +209,9 @@ export async function GET(request: NextRequest) {
       const b = splitBreakdown(rows, deal);
       const paid = b.paidProfit * scale;
       const organic = b.organicNet * scale;
-      return paid < 0 ? deal.organicRate * (organic + paid) : deal.paidRate(b.paidCash * scale) * paid + deal.organicRate * organic;
+      const share = paid < 0 ? deal.organicRate * (organic + paid) : deal.paidRate(b.paidCash * scale) * paid + deal.organicRate * organic;
+      // Bills land once a month, so they come off as they are, not scaled.
+      return share - b.expenseCost;
     };
     const split = bronsonSplitBreakdown(bronsonMonth);
     const bills = sumExpenses(bronsonMonth);

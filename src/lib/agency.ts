@@ -489,18 +489,30 @@ export type ProfitSplitDeal = {
   /** Paid % for a calendar month, given that month's total paid cash. */
   paidRate: (monthPaidCash: number) => number;
   organicRate: number;
+  /**
+   * Set when bills are split at a flat % instead of coming off paid profit
+   * (Aaron: 50/50, user 2026-12-17). Expenses then stay out of paid profit
+   * and this share of them comes off the agency's cut directly.
+   */
+  expenseShare?: number;
 };
 
-export const AARON_DEAL: ProfitSplitDeal = { paidRate: () => 0.7, organicRate: 0.3 };
+export const AARON_DEAL: ProfitSplitDeal = { paidRate: () => 0.7, organicRate: 0.3, expenseShare: 0.5 };
 export const ANDY_PAID_DOUBLES_AT = 100_000;
 export const ANDY_DEAL: ProfitSplitDeal = {
   paidRate: (monthPaidCash) => (monthPaidCash > ANDY_PAID_DOUBLES_AT ? 0.15 : 0.075),
   organicRate: 0.075,
 };
 
-function splitPaidProfit(r: DailyOfferRow): number {
+function splitPaidProfit(r: DailyOfferRow, deal: ProfitSplitDeal): number {
   const { paid } = sumSalesTeamPayout([r]);
-  return paidCash(r) - r.adSpend - paid - r.expenses - (r.fees?.paid ?? 0);
+  const bills = deal.expenseShare === undefined ? r.expenses : 0;
+  return paidCash(r) - r.adSpend - paid - bills - (r.fees?.paid ?? 0);
+}
+
+/** The agency's flat share of that day's bills, for deals that split them separately. */
+function splitExpenseCost(r: DailyOfferRow, deal: ProfitSplitDeal): number {
+  return deal.expenseShare === undefined ? 0 : deal.expenseShare * r.expenses;
 }
 
 function splitOrganicProfit(r: DailyOfferRow): number {
@@ -508,26 +520,27 @@ function splitOrganicProfit(r: DailyOfferRow): number {
   return organicCash(r) - organic - (r.fees?.organic ?? 0);
 }
 
-function monthTotals(allRows: DailyOfferRow[]) {
+function monthTotals(allRows: DailyOfferRow[], deal: ProfitSplitDeal) {
   const byMonth = new Map<string, { paidCash: number; paidProfit: number }>();
   for (const r of allRows) {
     const m = r.date.slice(0, 7);
     const t = byMonth.get(m) ?? { paidCash: 0, paidProfit: 0 };
     t.paidCash += paidCash(r);
-    t.paidProfit += splitPaidProfit(r);
+    t.paidProfit += splitPaidProfit(r, deal);
     byMonth.set(m, t);
   }
   return byMonth;
 }
 
 export function splitAgencyProfitByDay(rows: DailyOfferRow[], deal: ProfitSplitDeal, allRows: DailyOfferRow[] = rows): Map<string, number> {
-  const months = monthTotals(allRows);
+  const months = monthTotals(allRows, deal);
   const map = new Map<string, number>();
   for (const r of rows) {
     const m = months.get(r.date.slice(0, 7)) ?? { paidCash: 0, paidProfit: 0 };
-    const paid = splitPaidProfit(r);
+    const paid = splitPaidProfit(r, deal);
     const organic = splitOrganicProfit(r);
-    map.set(r.date, m.paidProfit < 0 ? deal.organicRate * (organic + paid) : deal.paidRate(m.paidCash) * paid + deal.organicRate * organic);
+    const share = m.paidProfit < 0 ? deal.organicRate * (organic + paid) : deal.paidRate(m.paidCash) * paid + deal.organicRate * organic;
+    map.set(r.date, share - splitExpenseCost(r, deal));
   }
   return map;
 }
@@ -538,16 +551,20 @@ export function splitAgencyProfit(rows: DailyOfferRow[], deal: ProfitSplitDeal, 
 
 /** Both legs of a paid / organic split over a range, so the page can show the math. */
 export function splitBreakdown(rows: DailyOfferRow[], deal: ProfitSplitDeal, allRows: DailyOfferRow[] = rows) {
-  const months = monthTotals(allRows);
+  const months = monthTotals(allRows, deal);
   let paidCashTotal = 0;
   let paidProfitTotal = 0;
   let organicProfit = 0;
   let paidShare = 0;
   let paidLoss = 0;
+  let expenses = 0;
+  let expenseCost = 0;
   const rates = new Set<number>();
   for (const r of rows) {
     const m = months.get(r.date.slice(0, 7)) ?? { paidCash: 0, paidProfit: 0 };
-    const paid = splitPaidProfit(r);
+    const paid = splitPaidProfit(r, deal);
+    if (deal.expenseShare !== undefined) expenses += r.expenses;
+    expenseCost += splitExpenseCost(r, deal);
     paidCashTotal += paidCash(r);
     paidProfitTotal += paid;
     organicProfit += splitOrganicProfit(r);
@@ -571,5 +588,10 @@ export function splitBreakdown(rows: DailyOfferRow[], deal: ProfitSplitDeal, all
     /** Paid loss carried onto organic (zero or negative). */
     paidLoss,
     organicShare: deal.organicRate * (organicProfit + paidLoss),
+    /** Bills split separately (zero when they come off paid profit instead). */
+    expenses,
+    expenseShare: deal.expenseShare ?? null,
+    /** The agency's part of those bills, already taken off the share. */
+    expenseCost,
   };
 }

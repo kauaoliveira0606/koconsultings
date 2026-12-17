@@ -9,8 +9,10 @@ import {
   effectiveExpenses,
   expensesByMonth,
   listExpenses,
+  withBaselineExpenses,
 } from "@/lib/airtable/expenses";
 import {
+  AGENCY_DATA_START,
   buildDailyOfferRows,
   withAttributedLowTicket,
   withBronsonActualCommissions,
@@ -53,6 +55,7 @@ export async function GET(request: NextRequest) {
     bronsonMarketing,
     aaronMarketing,
     bronsonExpenses,
+    aaronExpenses,
     bronsonPaidCommissions,
     bronsonPortalCash,
     bronsonFinanced,
@@ -61,6 +64,7 @@ export async function GET(request: NextRequest) {
     getBronsonMarketingDailyMetrics(),
     getAaronMarketingDailyMetrics(),
     listExpenses(EXPENSE_TABLES.bronson),
+    listExpenses(EXPENSE_TABLES.aaron),
     getPaidCommissionsByDay(COMMISSIONS_OFFERS.bronson),
     getPortalCashByDay(COMMISSIONS_OFFERS.bronson),
     getFinancedHighTicketCashByDay(BRONSON_BASE_ID),
@@ -76,7 +80,9 @@ export async function GET(request: NextRequest) {
       withBronsonActualCommissions(
         buildDailyOfferRows(
           bronsonMarketing,
-          expensesByMonth(effectiveExpenses(EXPENSE_TABLES.bronson, bronsonExpenses))
+          expensesByMonth(
+            withBaselineExpenses(effectiveExpenses(EXPENSE_TABLES.bronson, bronsonExpenses), AGENCY_DATA_START.slice(0, 7))
+          )
         ),
         bronsonPaidCommissions
       ),
@@ -87,7 +93,11 @@ export async function GET(request: NextRequest) {
   );
   // Aaron: 70% paid / 30% organic profit, logged cash (same as the metrics route).
   // Andy has no data connected yet; Aval is no longer a client.
-  const aaronRows = withDealFees(buildDailyOfferRows(aaronMarketing), aaronFinanced, DEAL_FEE_RATES.aaron);
+  // Bills ($1K baseline for months with none entered) split 50/50, outside the 70/30.
+  const aaronBills = expensesByMonth(
+    withBaselineExpenses(effectiveExpenses(EXPENSE_TABLES.aaron, aaronExpenses), AGENCY_DATA_START.slice(0, 7))
+  );
+  const aaronRows = withDealFees(buildDailyOfferRows(aaronMarketing, aaronBills), aaronFinanced, DEAL_FEE_RATES.aaron);
 
   const bronsonAgencyByDay = bronsonAgencyProfitByDay(bronsonRows);
   const aaronAgencyByDay = splitAgencyProfitByDay(aaronRows, AARON_DEAL);

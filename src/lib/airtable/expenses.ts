@@ -26,13 +26,45 @@ export type ExpensesTable = {
   reimbursable?: boolean;
 };
 
-export const EXPENSE_TABLES: Record<"bronson", ExpensesTable> = {
+export const EXPENSE_TABLES: Record<"bronson" | "aaron", ExpensesTable> = {
   bronson: {
     baseId: "appiMw8gpaLv2WITA",
     tableId: "tblSPyipFbLZ3Uqck",
     reimbursable: true,
   },
+  aaron: {
+    baseId: "appuxfqSlDCFgNzn0",
+    tableId: "tblwguWUxLQhVk7iH",
+  },
 };
+
+/**
+ * Baseline software bill per client per month (user 2026-12-17: "roughly
+ * about 1k for each", split 50/50 with Bronson and Aaron). Any month from
+ * `fromMonth` through this month with no bills entered counts this much;
+ * entering real bills for a month replaces it. Agency page only: payouts and
+ * the client's own P&L still use entered bills alone.
+ */
+export const BASELINE_MONTHLY_EXPENSE = 1000;
+export const BASELINE_TOOL = "Baseline estimate";
+
+export function withBaselineExpenses(effective: Expense[], fromMonth: string): Expense[] {
+  const months = new Set(effective.map((e) => e.month));
+  const result = [...effective];
+  const thisMonth = easternDateString().slice(0, 7);
+  for (let month = fromMonth; month <= thisMonth; month = nextMonth(month)) {
+    if (months.has(month)) continue;
+    result.push({
+      id: `baseline-${month}`,
+      tool: BASELINE_TOOL,
+      cost: BASELINE_MONTHLY_EXPENSE,
+      month,
+      paidByMe: false,
+      baseline: true,
+    });
+  }
+  return result;
+}
 
 export type ExpenseOffer = keyof typeof EXPENSE_TABLES;
 
@@ -49,6 +81,8 @@ export type Expense = {
   paidByMe: boolean;
   /** Set when this row is carried over from an earlier month ("YYYY-MM") rather than saved for `month`. */
   carriedFrom?: string;
+  /** Not a real bill: the monthly baseline standing in for a month with none entered. */
+  baseline?: boolean;
 };
 
 type ExpenseRecord = {

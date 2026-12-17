@@ -11,8 +11,9 @@ type Expense = {
   month: string;
   paidByMe: boolean;
   carriedFrom?: string;
+  baseline?: boolean;
 };
-type ExpensesResponse = { bronson: Expense[] };
+type ExpensesResponse = { bronson: Expense[]; aaron: Expense[] };
 type Offer = keyof ExpensesResponse;
 
 type OfferConfig = {
@@ -31,10 +32,14 @@ const OFFERS: OfferConfig[] = [
     key: "bronson",
     label: "Bronson",
     dot: "#f97316",
-    note: "Comes off paid profit before your 50%. Entered at the end of each month, nothing comes off until then.",
-    pendingNote:
-      "No bills entered yet. Expect roughly $2,000 to $3,000 of software this month (estimate only, not deducted).",
+    note: "Split 50/50: comes off paid profit before your 50%. Until you enter the month's bills, a $1,000 baseline counts.",
     reimbursable: true,
+  },
+  {
+    key: "aaron",
+    label: "Aaron",
+    dot: "#38bdf8",
+    note: "Split 50/50, separate from the 70/30. Until you enter the month's bills, a $1,000 baseline counts.",
   },
 ];
 
@@ -63,7 +68,7 @@ function monthLabel(month: string): string {
 const sum = (list: Expense[] | undefined) => (list ?? []).reduce((t, e) => t + e.cost, 0);
 
 /**
- * Monthly tool expenses per offer (Bronson only, Aval has none),
+ * Monthly tool expenses per client (Bronson + Aaron, split 50/50),
  * written straight on the page. Each bill counts in full for its month and
  * comes off profit before the profit split, so saving one refreshes every
  * number on the Agency page.
@@ -138,6 +143,7 @@ function OfferExpenses({
   const [error, setError] = useState(false);
 
   const paidByMe = sum(expenses?.filter((e) => e.paidByMe));
+  const yourHalf = sum(expenses) / 2;
   const carriedFrom = expenses?.find((e) => e.carriedFrom)?.carriedFrom;
   const costNumber = Number.parseFloat(cost.replace(/[^0-9.]/g, ""));
   const canAdd = tool.trim() !== "" && Number.isFinite(costNumber) && !busy;
@@ -179,6 +185,11 @@ function OfferExpenses({
       <div className="mt-2 text-4xl font-bold text-red-400">
         {expenses ? formatStatValue(sum(expenses), "currency") : "—"}
       </div>
+      {expenses ? (
+        <div className="mt-1 text-sm font-medium text-[var(--text-strong)]">
+          Your half: {formatStatValue(yourHalf, "currency")}
+        </div>
+      ) : null}
       <div className="mt-1 text-xs text-[var(--text-muted)]">{offer.note}</div>
       {paidByMe > 0 ? (
         <div className="mt-2 text-xs text-emerald-400">
@@ -197,9 +208,16 @@ function OfferExpenses({
         <ul className="mt-4 divide-y divide-[var(--panel-border)] text-sm">
           {expenses.map((e) => (
             <li key={e.id} className="flex items-center justify-between gap-3 py-2">
-              <span className="truncate text-[var(--text-strong)]">{e.tool}</span>
+              <span className="truncate text-[var(--text-strong)]">
+                {e.tool}
+                {e.baseline ? (
+                  <span className="ml-2 text-xs text-[var(--text-muted)]">
+                    replaced once you add this month&apos;s bills
+                  </span>
+                ) : null}
+              </span>
               <span className="flex shrink-0 items-center gap-3">
-                {offer.reimbursable ? (
+                {offer.reimbursable && !e.baseline ? (
                   <button
                     type="button"
                     onClick={() => send("PATCH", { id: e.id, paidByMe: !e.paidByMe })}
@@ -215,6 +233,7 @@ function OfferExpenses({
                   </button>
                 ) : null}
                 <span className="text-red-400">{formatStatValue(e.cost, "currency")}</span>
+                {e.baseline ? null : (
                 <button
                   type="button"
                   onClick={() => send("DELETE", { id: e.id })}
@@ -224,6 +243,7 @@ function OfferExpenses({
                 >
                   ✕
                 </button>
+                )}
               </span>
             </li>
           ))}
