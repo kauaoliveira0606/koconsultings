@@ -71,6 +71,8 @@ type MetricsResponse = {
     organicNet: number;
     paidLoss: number;
     organicShare: number;
+    expenses: number;
+    expenseCost: number;
   };
   splits: { aaron: SplitInfo; andy: SplitInfo };
   andyConnected: boolean;
@@ -356,6 +358,12 @@ export default function AgencyPage() {
                 <div className="mt-1 text-sm text-[#fff]">{money(split?.organicNet)} organic cash after fees</div>
               </div>
             </div>
+            {split && split.expenses > 0 ? (
+              <div className="mt-3 rounded-xl bg-white/[0.04] px-4 py-2.5 text-sm text-[#fff]">
+                Expenses split 50%: {money(split.expenses)} in bills, your half{" "}
+                <span className="font-bold text-red-400">{minus(split.expenseCost)}</span> comes off your share.
+              </div>
+            ) : null}
             {split && split.paidLoss < 0 ? (
               <div className="mt-3 rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-2.5 text-sm text-[#fff]">
                 Paid ran at a loss ({signed(split.paidLoss)}): no 50% share, and the loss comes off organic before the 20%.

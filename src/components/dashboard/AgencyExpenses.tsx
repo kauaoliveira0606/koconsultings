@@ -32,7 +32,7 @@ const OFFERS: OfferConfig[] = [
     key: "bronson",
     label: "Bronson",
     dot: "#f97316",
-    note: "Split 50/50: comes off paid profit before your 50%. Until you enter the month's bills, a $1,000 baseline counts.",
+    note: "Split 50/50, separate from the 50/20. Until you enter the month's bills, a $1,000 baseline counts.",
     reimbursable: true,
   },
   {

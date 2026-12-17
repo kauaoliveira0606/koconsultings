@@ -215,10 +215,12 @@ export async function GET(request: NextRequest) {
     };
     const split = bronsonSplitBreakdown(bronsonMonth);
     const bills = sumExpenses(bronsonMonth);
-    const paidProfit = (split.paidProfit + bills) * scale - bills;
+    const paidProfit = split.paidProfit * scale;
     const organicNet = split.organicNet * scale;
     // Same rule as the split: a losing paid month comes off organic before the 20%.
-    const bronsonShare = paidProfit < 0 ? 0.2 * (organicNet + paidProfit) : 0.5 * paidProfit + 0.2 * organicNet;
+    // Bills land once a month and are split 50/50 on their own, not scaled.
+    const bronsonShare =
+      (paidProfit < 0 ? 0.2 * (organicNet + paidProfit) : 0.5 * paidProfit + 0.2 * organicNet) - 0.5 * bills;
     const aaronShare = paceSplit(aaronMonth, AARON_DEAL);
     const andyShare = paceSplit(andyMonth, ANDY_DEAL);
     const cashToDate = sumCash(bronsonMonth) + sumCash(aaronMonth) + sumCash(andyMonth);

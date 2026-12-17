@@ -347,8 +347,12 @@ export function profit(rows: DailyOfferRow[]): number {
 /** Paid profit that day: paid cash after ad spend, paid commissions, expenses and paid fees. */
 function bronsonPaidProfit(r: DailyOfferRow): number {
   const { paid: payoutPaid } = sumSalesTeamPayout([r]);
-  return paidCash(r) - r.adSpend - payoutPaid - r.expenses - (r.fees?.paid ?? 0);
+  // Bills are split 50/50 on their own (user 2026-12-17), so they stay out of paid profit.
+  return paidCash(r) - r.adSpend - payoutPaid - (r.fees?.paid ?? 0);
 }
+
+/** The agency's half of Bronson's bills: always 50%, win or lose on paid. */
+export const BRONSON_EXPENSE_SHARE = 0.5;
 
 /** Organic cash that day after its fees (nothing else comes off organic). */
 function bronsonOrganicNet(r: DailyOfferRow): number {
@@ -380,7 +384,8 @@ export function bronsonAgencyProfitByDay(rows: DailyOfferRow[]): Map<string, num
     const organicNet = bronsonOrganicNet(r);
     map.set(
       r.date,
-      losing.has(r.date.slice(0, 7)) ? 0.2 * (organicNet + paidProfit) : 0.5 * paidProfit + 0.2 * organicNet
+      (losing.has(r.date.slice(0, 7)) ? 0.2 * (organicNet + paidProfit) : 0.5 * paidProfit + 0.2 * organicNet) -
+        BRONSON_EXPENSE_SHARE * r.expenses
     );
   }
   return map;
@@ -394,8 +399,10 @@ export function bronsonSplitBreakdown(rows: DailyOfferRow[]) {
   let organicNet = 0;
   let paidGain = 0;
   let paidLoss = 0;
+  let expenses = 0;
   for (const r of rows) {
     const paidProfit = bronsonPaidProfit(r);
+    expenses += r.expenses;
     paidCashTotal += paidCash(r);
     paidCosts += paidCash(r) - paidProfit;
     organicNet += bronsonOrganicNet(r);
@@ -411,6 +418,10 @@ export function bronsonSplitBreakdown(rows: DailyOfferRow[]) {
     /** Paid loss carried onto organic (zero or negative). */
     paidLoss,
     organicShare: 0.2 * (organicNet + paidLoss),
+    /** Bills, split 50/50 outside the 50/20. */
+    expenses,
+    expenseShare: BRONSON_EXPENSE_SHARE,
+    expenseCost: BRONSON_EXPENSE_SHARE * expenses,
   };
 }
 
