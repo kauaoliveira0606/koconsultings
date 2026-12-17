@@ -127,7 +127,7 @@ export function AddOnOrders({ range, period }: { range: RangeState; period: stri
         </div>
       </div>
       <p className="text-sm text-[var(--text-strong)]">
-        Straight from Whop: every product except Ecom MBA, the masterclass, Adventur LLC and Bronson AI. New products show up on their own. Not added to Total Cash Collected.
+        Straight from Whop: every product except Ecom MBA, the masterclass, Adventur LLC, Bronson AI and the $27 VIP upgrade (counted under VIP). New products show up on their own. Counts in Total Cash Collected, with a 2.4% transaction fee and no sales commission.
       </p>
     </div>
   );

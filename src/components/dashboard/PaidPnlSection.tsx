@@ -58,7 +58,7 @@ export function PaidPnlSection({
           <PnlCard
             label="Cash Collected"
             value={data?.cash}
-            subtext={`True cash: high ticket ${money(data?.paidCashHighTicket)} + VIP ${money(data?.paidCashVip)} + Bronson AI ${money(data?.paidCashAi)}${data?.paidCashLowTicket ? ` + old affiliate ${money(data.paidCashLowTicket)}` : ""}.`}
+            subtext={`True cash: high ticket ${money(data?.paidCashHighTicket)} + VIP ${money(data?.paidCashVip)} + Bronson AI ${money(data?.paidCashAi)} + templates ${money(data?.paidCashAddOns)}${data?.paidCashLowTicket ? ` + old affiliate ${money(data.paidCashLowTicket)}` : ""}.`}
           />
           <PnlCard
             label="Sales Team Commission"
@@ -76,7 +76,7 @@ export function PaidPnlSection({
           <PnlCard
             label="Fees"
             value={data?.fees}
-            subtext="2.5% processing on high ticket, VIP and Bronson AI, plus 15% on financed high ticket deals. From October 2026."
+            subtext="2.5% processing on high ticket and VIP, 2.4% on Bronson AI and templates, plus 15% on financed high ticket deals. From October 2026."
             cost
           />
           <PnlCard
@@ -92,12 +92,12 @@ export function PaidPnlSection({
           <PnlCard
             label="Cash Collected"
             value={data?.organicCash}
-            subtext="True cash: high ticket + VIP + Bronson AI (plus any old affiliate cash in range)."
+            subtext="True cash: high ticket + VIP + Bronson AI + templates (plus any old affiliate cash in range)."
           />
           <PnlCard
             label="Fees"
             value={data?.organicFees}
-            subtext="2.5% processing on high ticket, VIP and Bronson AI, plus 15% on financed high ticket deals. The only thing that comes off organic."
+            subtext="2.5% processing on high ticket and VIP, 2.4% on Bronson AI and templates, plus 15% on financed high ticket deals. The only thing that comes off organic."
             cost
           />
           <PnlCard
@@ -107,7 +107,8 @@ export function PaidPnlSection({
           />
           <PnlCard label="High Ticket" value={data?.organicCashHighTicket} />
           <PnlCard label="VIP" value={data?.organicCashVip} subtext="Webinar VIP purchases from organic." />
-          <PnlCard label="Bronson AI" value={data?.organicCashAi} subtext="$147/mo subscriptions from organic." />
+          <PnlCard label="Bronson AI" value={data?.organicCashAi} subtext="$97/mo subscriptions from organic." />
+          <PnlCard label="Templates & SOPs" value={data?.organicCashAddOns} subtext="Sold on Whop, from organic." />
         </div>
       </DashboardSection>
     </>

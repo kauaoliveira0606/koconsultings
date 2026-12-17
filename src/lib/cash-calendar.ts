@@ -2,7 +2,7 @@ import type { MarketingDailyMetricRow } from "./airtable/tables";
 
 export type CashByDay = Record<string, number>;
 
-/** Sums affiliate + high-ticket + webinar VIP + Bronson AI cash collected per date (YYYY-MM-DD). */
+/** Sums affiliate + high-ticket + webinar VIP + Bronson AI + template cash collected per date (YYYY-MM-DD). */
 export function getCashByDay(rows: MarketingDailyMetricRow[]): CashByDay {
   const byDay: CashByDay = {};
   for (const row of rows) {
@@ -13,7 +13,9 @@ export function getCashByDay(rows: MarketingDailyMetricRow[]): CashByDay {
       (row.vipCashPaid ?? 0) +
       (row.vipCashOrganic ?? 0) +
       (row.bronsonAiCashPaid ?? 0) +
-      (row.bronsonAiCashOrganic ?? 0);
+      (row.bronsonAiCashOrganic ?? 0) +
+      (row.addOnCashPaid ?? 0) +
+      (row.addOnCashOrganic ?? 0);
     byDay[row.date] = (byDay[row.date] ?? 0) + dayTotal;
   }
   return byDay;
@@ -37,12 +39,14 @@ export function getCashSourceByDay(rows: MarketingDailyMetricRow[]): CashSourceB
       (row.cashCollectedLowTicketPaid ?? 0) +
       (row.cashCollectedHighTicketPaid ?? 0) +
       (row.vipCashPaid ?? 0) +
-      (row.bronsonAiCashPaid ?? 0);
+      (row.bronsonAiCashPaid ?? 0) +
+      (row.addOnCashPaid ?? 0);
     const organic =
       (row.cashCollectedLowTicketOrganic ?? 0) +
       (row.cashCollectedHighTicketOrganic ?? 0) +
       (row.vipCashOrganic ?? 0) +
-      (row.bronsonAiCashOrganic ?? 0);
+      (row.bronsonAiCashOrganic ?? 0) +
+      (row.addOnCashOrganic ?? 0);
     const prev = byDay[row.date] ?? { paid: 0, organic: 0 };
     byDay[row.date] = { paid: prev.paid + paid, organic: prev.organic + organic };
   }

@@ -52,7 +52,7 @@ export const AREAS: Area[] = [
   {
     id: "tickets",
     label: "High & low ticket",
-    about: "The offers people pay for: the coaching program (high ticket) and the $27 VIP upgrade, $147/mo AI offer and affiliate software (low ticket).",
+    about: "The offers people pay for: the coaching program (high ticket) and the $27 VIP upgrade, $97/mo AI offer and affiliate software (low ticket).",
     words: ["high ticket", "low ticket", "close rate", "closing", "pricing", "payment plan", "deposit", "sales call", "sls-", "objection", "pitch", "aov", "affiliate", "vip", "order bump", "ai offer", "front-end", "front end", "software"],
     focus: "Both offer tiers. High ticket: close rate, cash collected vs contract value, payment plans and deposits, objections and pricing. Low ticket: VIP and AI offer take rates, front-end cash per registration, and how low ticket buyers ascend to high ticket.",
     pillar: "sales",

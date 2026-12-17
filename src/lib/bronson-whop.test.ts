@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { whopCashByDay, whopCashFields } from "./bronson-whop-cash";
 import { BRONSON_AI_PRODUCT, summarizeWhop, toPayment, toSubscription } from "./bronson-whop";
 
 const pay = (o: Record<string, unknown>) =>
@@ -37,5 +38,25 @@ describe("bronson whop", () => {
     const { ai, addOns } = summarizeWhop({ products: [], payments, subscriptions }, all);
     expect(ai).toEqual({ mrr: 341, active: 3, cancelling: 1, started: 5, ended: 1, cash: 97 });
     expect(addOns.orders).toBe(0);
+  });
+
+  it("leaves the $27 VIP upgrade out, since the form already logs it as VIP", () => {
+    const vip = [pay({ product: { id: "prod_fJLT3PMWAuiPm", title: "Starter Kit" }, usd_total: 27 })].filter((p) => p !== null);
+    expect(summarizeWhop({ products: [], payments: vip, subscriptions: [] }, all).addOns.orders).toBe(0);
+    expect(whopCashByDay(vip, new Map()).size).toBe(0);
+  });
+
+  it("splits cash by the buyer's opt-in and never counts Bronson AI twice", () => {
+    const ai = { id: BRONSON_AI_PRODUCT, title: "Bronson AI" };
+    const payments = [
+      pay({ user: { id: "u1", email: "Paid@x.com" } }),
+      pay({ id: "p2", user: { id: "u2", email: "unknown@x.com" } }),
+      pay({ id: "p3", product: ai, usd_total: 97 }),
+    ].filter((p) => p !== null);
+    const day = whopCashByDay(payments, new Map([["paid@x.com", "Base44 Paid"]])).get("2026-12-17")!;
+    expect(day).toEqual({ addOns: { paid: 47, organic: 47 }, ai: { paid: 0, organic: 97 } });
+    const form = (n: number | null) => ({ bronsonAiCash: n, bronsonAiCashPaid: n, bronsonAiCashOrganic: null });
+    expect(whopCashFields(day, form(null))).toMatchObject({ bronsonAiCash: 97, bronsonAiCashPaid: 0, bronsonAiCashOrganic: 97 });
+    expect(whopCashFields(day, form(97))).toEqual({ addOnCashPaid: 47, addOnCashOrganic: 47 });
   });
 });

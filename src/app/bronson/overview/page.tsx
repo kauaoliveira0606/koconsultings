@@ -25,6 +25,9 @@ import { cellStatus, type GoalDirection } from "@/lib/weekly-scorecard";
 import type { GoalsConfig } from "@/lib/goals";
 
 type MetricsResponse = {
+  /** Templates and SOPs sold on Whop. */
+  addOnCashPaid: number | null;
+  addOnCashOrganic: number | null;
   totalCashCollected: number | null;
   collectedPerBookedCallHT: number | null;
   cashCollectedPerOptInPaid: number | null;
@@ -152,12 +155,13 @@ export default function OverviewPage() {
   const { data: goals } = useSectionData<GoalsConfig>("/api/bronson/goals", range);
 
   const adsActive = metrics?.adsActive ?? false;
-  // Paid ROAS counts ALL paid cash: high ticket, webinar VIP and Bronson AI (plus any old affiliate cash), as split on the form.
+  // Paid ROAS counts ALL paid cash: high ticket, webinar VIP, Bronson AI and templates (plus any old affiliate cash).
   const paidCash = addCash(
     metrics?.cashCollectedLowTicketPaid,
     metrics?.cashCollectedHighTicketPaid,
     metrics?.webinar.vipCashPaid,
-    metrics?.bronsonAi?.cashPaid
+    metrics?.bronsonAi?.cashPaid,
+    metrics?.addOnCashPaid
   );
   const paidRoas =
     paidCash !== null && metrics?.adSpend ? paidCash / metrics.adSpend : null;
@@ -300,7 +304,7 @@ export default function OverviewPage() {
             </span>
           </span>
           <span>
-            Processing fees (2.5% of high ticket and VIP cash):{" "}
+            Processing fees (2.5% of high ticket and VIP, 2.4% of Bronson AI and templates):{" "}
             <span className="font-semibold text-[var(--text)]">
               {formatStatValue(metrics?.processingFees, "currency")}
             </span>
@@ -326,6 +330,8 @@ export default function OverviewPage() {
           vipPaid={metrics?.webinar.vipCashPaid}
           aiOrganic={metrics?.bronsonAi?.cashOrganic ?? null}
           aiPaid={metrics?.bronsonAi?.cashPaid ?? null}
+          templatesOrganic={metrics?.addOnCashOrganic ?? null}
+          templatesPaid={metrics?.addOnCashPaid ?? null}
           revenueHighTicket={metrics?.revenueHighTicket}
           adSpend={metrics?.adSpend}
         />
@@ -456,7 +462,7 @@ export default function OverviewPage() {
                   label: "New Monthly Billing",
                   value: metrics?.bronsonAi?.newMonthly,
                   format: "currency",
-                  subtext: "Sold × $147: what the new subscribers add each month.",
+                  subtext: "Sold × $97: what the new subscribers add each month.",
                 },
               ],
             },
@@ -468,7 +474,7 @@ export default function OverviewPage() {
                   label: "Lost Monthly Billing",
                   value: metrics?.bronsonAi?.lostMonthly,
                   format: "currency",
-                  subtext: "Churned × $147: what we stop collecting every month.",
+                  subtext: "Churned × $97: what we stop collecting every month.",
                 },
                 {
                   label: "Lost Over 12 Months",
@@ -493,7 +499,7 @@ export default function OverviewPage() {
           ]}
         />
         <p className="mt-3 text-sm text-[var(--text-muted)]">
-          The four cards on top come straight from Whop. The rest is from the Marketing Daily Metrics form (the closers&apos; EOD fills the Sold count on days the form left blank). Bronson AI cash counts in Total Cash Collected, ROAS, Net Cash and the paid / organic splits, with 2.5% processing and no sales commission.
+          The four cards on top come straight from Whop. Sold and churned below come from the Marketing Daily Metrics form (the closers&apos; EOD fills the Sold count on days the form left blank). For cash, each day uses the bigger of Whop and the form, never both. It counts in Total Cash Collected, ROAS, Net Cash and the paid / organic splits, with a 2.4% transaction fee and no sales commission.
         </p>
       </DashboardSection>
 

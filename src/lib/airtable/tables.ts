@@ -1,6 +1,9 @@
 import { airtableListAll, airtableListAllIncremental } from "./client";
 import { parseDateOnly, parseNumericText } from "./parse";
 import { toEasternDateOnly } from "@/lib/date-range";
+import { getWhopPayments } from "@/lib/bronson-whop";
+import { whopCashByDay, whopCashFields, type WhopCashDay } from "@/lib/bronson-whop-cash";
+import { buildLeadSourceLookup } from "./lead-source-lookup";
 
 export type TableIds = {
   leads: string;
@@ -123,8 +126,9 @@ export type MarketingDailyMetricRow = {
   htVslPlays: number | null;
   htVslPlayRate: number | null;
   htVslEngagementRate: number | null;
-  // Bronson AI ($147/mo subscription), added to Bronson's form 2026-10-15,
-  // split Paid / Organic like VIP. Totals are Paid + Organic.
+  // Bronson AI ($97/mo subscription), added to Bronson's form 2026-10-15,
+  // split Paid / Organic like VIP. Totals are Paid + Organic. Cash is the
+  // bigger of the form and Whop for the day, never both.
   bronsonAiSales: number | null;
   bronsonAiSalesPaid: number | null;
   bronsonAiSalesOrganic: number | null;
@@ -132,6 +136,9 @@ export type MarketingDailyMetricRow = {
   bronsonAiCashPaid: number | null;
   bronsonAiCashOrganic: number | null;
   bronsonAiChurned: number | null;
+  /** Templates and SOPs sold on Whop. Bronson only, straight from Whop (no form field). */
+  addOnCashPaid: number | null;
+  addOnCashOrganic: number | null;
 };
 
 export type EodDialerRow = {
@@ -240,6 +247,8 @@ export type MarketingFormOptions = {
   plainColumnsAreOrganic?: boolean;
   /** Aaron: no webinar, so the form's "Leads (Paid/Organic)" are daily opt-in counts. */
   leadsColumnsAreOptIns?: boolean;
+  /** Bronson: templates and Bronson AI sold on Whop count as cash on their day. */
+  includeWhopCash?: boolean;
 };
 
 export function createAirtableTables(
@@ -307,6 +316,12 @@ export function createAirtableTables(
     return byDate;
   }
 
+  async function getWhopCash(): Promise<Map<string, WhopCashDay>> {
+    if (!formOptions.includeWhopCash) return new Map();
+    const payments = await getWhopPayments();
+    return payments.length ? whopCashByDay(payments, buildLeadSourceLookup(await getLeads())) : new Map();
+  }
+
   /**
    * Marketing Daily Metrics rows, with VSL Views / Play Rate / Engagement Rate
    * filled from VTurb's "VSL Daily Stats" on days the form has no VSL numbers
@@ -318,16 +333,17 @@ export function createAirtableTables(
    * old refund columns only count on days that table has no row for.
    */
   async function getMarketingDailyMetrics(): Promise<MarketingDailyMetricRow[]> {
-    const [rawFormRecords, vslByDate, htVslByDate, refundsByDate] = await Promise.all([
+    const [rawFormRecords, vslByDate, htVslByDate, refundsByDate, whopByDate] = await Promise.all([
       airtableListAll<Record<string, unknown>>(baseId, tableIds.marketingDailyMetrics),
       getVslDailyStats(tableIds.vslDailyStats),
       getVslDailyStats(tableIds.htVslDailyStats),
       getRefundsByDate(),
+      getWhopCash(),
     ]);
     const formRecords = mergeSameDateRecords(rawFormRecords);
     const formDates = new Set(formRecords.map((r) => parseDateOnly(r.fields.Date)));
     const extraDates = new Set(
-      [...vslByDate.keys(), ...htVslByDate.keys(), ...refundsByDate.keys()].filter(
+      [...vslByDate.keys(), ...htVslByDate.keys(), ...refundsByDate.keys(), ...whopByDate.keys()].filter(
         (date) => !formDates.has(date)
       )
     );
@@ -383,13 +399,18 @@ export function createAirtableTables(
     rows.forEach((row, i) => {
       if (row.date) lastRowOfDate.set(row.date, i);
     });
-    return rows.map((row, i) => {
+    const withRefunds = rows.map((row, i) => {
       const refunds = row.date ? refundsByDate.get(row.date) : undefined;
       if (!refunds || !row.date) return row;
       if (lastRowOfDate.get(row.date) !== i) {
         return { ...row, refundCount: null, refundDollars: null, chargebackCount: null, chargebackDollars: null };
       }
       return { ...row, ...refunds };
+    });
+    // Same-date form rows are already merged, so each day has one row to put its Whop cash on.
+    return withRefunds.map((row) => {
+      const whop = row.date ? whopByDate.get(row.date) : undefined;
+      return whop ? { ...row, ...whopCashFields(whop, row) } : row;
     });
   }
 
@@ -608,6 +629,8 @@ export function createAirtableTables(
       bronsonAiCashPaid: parseNumericText(f["Bronson AI Cash Collected (Paid)"]),
       bronsonAiCashOrganic: parseNumericText(f["Bronson AI Cash Collected (Organic)"]),
       bronsonAiChurned: parseNumericText(f["Bronson AI Churned"]),
+      addOnCashPaid: null,
+      addOnCashOrganic: null,
     };
   }
 
@@ -685,7 +708,7 @@ export const {
   getEodDialer,
   getSpeedToLead,
   getLeaderboard,
-} = createAirtableTables(BRONSON_BASE_ID, BRONSON_TABLE_IDS);
+} = createAirtableTables(BRONSON_BASE_ID, BRONSON_TABLE_IDS, { includeWhopCash: true });
 
 // Per-call closer log — richer than EOD Closer's daily aggregate (tracks the
 // actual tier pitched and where the lead came from, per call), so this is
@@ -973,7 +996,7 @@ export type BronsonEodCloserRow = {
   cancelledCalls?: number | null;
   cashCollectedHighTicket: number | null;
   revenueHighTicket: number | null;
-  // Bronson AI ($147/mo), on Bronson's EOD Closer form only.
+  // Bronson AI ($97/mo), on Bronson's EOD Closer form only.
   bronsonAiSales?: number | null;
   bronsonAiCash?: number | null;
 };

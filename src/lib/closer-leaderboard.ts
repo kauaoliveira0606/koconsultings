@@ -55,7 +55,7 @@ export type CloserStats = {
   aov: number | null;
   /** Revenue as the closer logged it (deal size, payment plans included). Never mixed into the cash rows. */
   revenue: number;
-  /** Bronson AI ($147/mo) subscriptions sold and cash from them. Bronson only. */
+  /** Bronson AI ($97/mo) subscriptions sold and cash from them. Bronson only. */
   bronsonAiSales: number;
   bronsonAiCash: number;
   /** High ticket closer commission, this calendar month so far. */

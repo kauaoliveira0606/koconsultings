@@ -43,9 +43,12 @@ export type PaidPnl = {
   /** Webinar VIP purchases, as logged on the form. */
   paidCashVip: number;
   organicCashVip: number;
-  /** Bronson AI ($147/mo), as logged on the form. */
+  /** Bronson AI ($97/mo): the bigger of the form and Whop per day. */
   paidCashAi: number;
   organicCashAi: number;
+  /** Templates and SOPs sold on Whop. */
+  paidCashAddOns: number;
+  organicCashAddOns: number;
   /** Low ticket as logged on the Marketing Daily Metrics form, before attribution. */
   loggedLowTicketPaid: number;
   loggedLowTicketOrganic: number;
@@ -108,7 +111,9 @@ export async function getBronsonPaidPnl(range: ResolvedRange): Promise<PaidPnl> 
   const organicCashVip = sumOf(rows, (r) => r.vipCashOrganic ?? 0);
   const paidCashAi = sumOf(rows, (r) => r.aiCashPaid ?? 0);
   const organicCashAi = sumOf(rows, (r) => r.aiCashOrganic ?? 0);
-  const cash = paidCashLowTicket + paidCashHighTicket + paidCashVip + paidCashAi;
+  const paidCashAddOns = sumOf(rows, (r) => r.addOnCashPaid ?? 0);
+  const organicCashAddOns = sumOf(rows, (r) => r.addOnCashOrganic ?? 0);
+  const cash = paidCashLowTicket + paidCashHighTicket + paidCashVip + paidCashAi + paidCashAddOns;
   const salesTeamCommission = sumSalesTeamPayout(rows).paid;
   const adSpend = sumOf(rows, (r) => r.adSpend);
   const expensesTotal = sumOf(rows, (r) => r.expenses);
@@ -120,7 +125,7 @@ export async function getBronsonPaidPnl(range: ResolvedRange): Promise<PaidPnl> 
     expenses: expensesTotal,
     fees,
     profit: cash - salesTeamCommission - adSpend - expensesTotal - fees,
-    organicCash: organicCashLowTicket + organicCashHighTicket + organicCashVip + organicCashAi,
+    organicCash: organicCashLowTicket + organicCashHighTicket + organicCashVip + organicCashAi + organicCashAddOns,
     organicFees,
     organicCashLowTicket,
     organicCashHighTicket,
@@ -130,6 +135,8 @@ export async function getBronsonPaidPnl(range: ResolvedRange): Promise<PaidPnl> 
     organicCashVip,
     paidCashAi,
     organicCashAi,
+    paidCashAddOns,
+    organicCashAddOns,
     loggedLowTicketPaid,
     loggedLowTicketOrganic,
     portalLowTicketCash,

@@ -282,7 +282,7 @@ export default function AgencyPage() {
         { label: "Ad spend", value: data.totalAdSpend, kind: "minus" },
         { label: "Sales team payouts", value: data.totalSalesTeamPayout, kind: "minus" },
         { label: "Expenses", value: data.totalExpenses, kind: "minus" },
-        { label: "Fees", value: data.totalFees, kind: "minus", note: "2.5% processing on high ticket, VIP and Bronson AI, plus 15% on financed deals (from Oct 2026)." },
+        { label: "Fees", value: data.totalFees, kind: "minus", note: "2.5% processing on high ticket and VIP, 2.4% on Bronson AI and templates, plus 15% on financed deals (from Oct 2026)." },
         { label: "Total profit", value: data.totalProfit, kind: "total" },
         { label: "Clients' part of the profit", value: data.totalProfit - data.totalAgencyProfit, kind: "minus", note: "Each client keeps the rest under their own profit-share deal." },
         { label: "Agency profit", value: data.totalAgencyProfit, kind: "total" },

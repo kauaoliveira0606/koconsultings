@@ -134,13 +134,16 @@ export function PayoutsSection({
           />
           <PayoutCard label="VIP" value={data?.cashVip} subtext="Webinar VIP purchases." />
           {bronson ? (
-            <PayoutCard label="Bronson AI" value={data?.cashAi} subtext="$147/mo subscriptions." />
+            <>
+              <PayoutCard label="Bronson AI" value={data?.cashAi} subtext="$97/mo subscriptions." />
+              <PayoutCard label="Templates & SOPs" value={data?.cashAddOns} subtext="Sold on Whop." />
+            </>
           ) : null}
           <PayoutCard label="High Ticket" value={data?.cashHighTicket} />
           <PayoutCard
             label="Total Cash Collected"
             value={data?.totalCash}
-            subtext={bronson ? "Affiliate + VIP + Bronson AI + high ticket." : "Affiliate + VIP + high ticket."}
+            subtext={bronson ? "Affiliate + VIP + Bronson AI + templates + high ticket." : "Affiliate + VIP + high ticket."}
           />
         </div>
       </div>

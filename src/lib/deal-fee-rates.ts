@@ -15,3 +15,6 @@ export const DEAL_FEE_RATES = {
 
 /** Processing on webinar VIP purchases: 2.5% of every VIP dollar, both offers. Nothing is financed. */
 export const VIP_PROCESSING_RATE = 0.025;
+
+/** Whop's transaction fee on templates and Bronson AI (user, 2026-12-17). Their only cost: no sales commission, no financing. */
+export const WHOP_PROCESSING_RATE = 0.024;

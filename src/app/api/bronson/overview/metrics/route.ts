@@ -23,7 +23,7 @@ import { average, safeDivide, sum, vslTotals, formFirstByDay, sumByDate, webinar
 export const revalidate = 60;
 
 /** Bronson AI subscription price per month. */
-const BRONSON_AI_MONTHLY_PRICE = 147;
+const BRONSON_AI_MONTHLY_PRICE = 97;
 
 export async function GET(request: NextRequest) {
   const range = parseRangeFromRequest(request);
@@ -73,14 +73,23 @@ export async function GET(request: NextRequest) {
   // Webinar VIP purchases count as cash, split paid / organic like affiliate
   // cash. No sales commission comes off them; 2.5% processing does.
   const webinar = webinarTotals(inRangeMarketing);
-  // Bronson AI ($147/mo) cash, split paid / organic on the form. Counts like
-  // VIP: in every total, ROAS and split, 2.5% processing, no commission, never financed.
+  // Bronson AI ($97/mo) cash, split paid / organic: the bigger of the form and
+  // Whop per day. Counts in every total, ROAS and split; 2.4% Whop fee, no
+  // commission, never financed. Templates and SOPs (Whop only) work the same.
   const aiCashPaid = sum(inRangeMarketing.map((r) => r.bronsonAiCashPaid));
   const aiCashOrganic = sum(inRangeMarketing.map((r) => r.bronsonAiCashOrganic));
   const aiCash = sum(inRangeMarketing.map((r) => r.bronsonAiCash));
+  const addOnCashPaid = sum(inRangeMarketing.map((r) => r.addOnCashPaid));
+  const addOnCashOrganic = sum(inRangeMarketing.map((r) => r.addOnCashOrganic));
+  const whopCash = (aiCash ?? 0) + (addOnCashPaid ?? 0) + (addOnCashOrganic ?? 0);
+  const whopCashPaid = (aiCashPaid ?? 0) + (addOnCashPaid ?? 0);
   const totalCashCollected =
-    cashLowTicket !== null || cashHighTicket !== null || webinar.vipCash !== null || aiCash !== null
-      ? (cashLowTicket ?? 0) + (cashHighTicket ?? 0) + (webinar.vipCash ?? 0) + (aiCash ?? 0)
+    cashLowTicket !== null ||
+    cashHighTicket !== null ||
+    webinar.vipCash !== null ||
+    aiCash !== null ||
+    addOnCashPaid !== null
+      ? (cashLowTicket ?? 0) + (cashHighTicket ?? 0) + (webinar.vipCash ?? 0) + whopCash
       : null;
   // Real paid-lead count from the Leads table, not the manually-typed form field.
   const optInsPaid = inRangeLeads.filter((l) => isPaidSource(l.source)).length || null;
@@ -150,25 +159,27 @@ export async function GET(request: NextRequest) {
   const fees = dealFees({
     cashHighTicket,
     cashHighTicketPaid: cashHighTicketPaidForm,
-    // VIP and Bronson AI share the same 2.5% processing and are never financed.
-    vipCash: (webinar.vipCash ?? 0) + (aiCash ?? 0),
-    vipCashPaid: (webinar.vipCashPaid ?? 0) + (aiCashPaid ?? 0),
+    vipCash: webinar.vipCash,
+    vipCashPaid: webinar.vipCashPaid,
+    whopCash,
+    whopCashPaid,
     financedCash: await getFinancedHighTicketCash(PAYMENT_PLAN_OFFERS.bronson.baseId, range),
   }, DEAL_FEE_RATES.bronson);
   const netCash =
     totalCashCollected !== null
       ? totalCashCollected - (adSpend ?? 0) - totalCommissions - fees.totalFees
       : null;
-  // Front-End ROAS: paid cash (low ticket + high ticket + VIP + Bronson AI) after its fees, per ad dollar.
+  // Front-End ROAS: paid cash (low ticket + high ticket + VIP + Bronson AI + templates) after its fees, per ad dollar.
   const paidCash =
     cashLowTicketPaid !== null ||
     cashHighTicketPaidForm !== null ||
     webinar.vipCashPaid !== null ||
-    aiCashPaid !== null
+    aiCashPaid !== null ||
+    addOnCashPaid !== null
       ? (cashLowTicketPaid ?? 0) +
         (cashHighTicketPaidForm ?? 0) +
         (webinar.vipCashPaid ?? 0) +
-        (aiCashPaid ?? 0)
+        whopCashPaid
       : null;
   const frontEndRoas =
     adsActive && paidCash !== null ? safeDivide(paidCash - fees.paidFees, adSpend) : null;
@@ -236,9 +247,8 @@ export async function GET(request: NextRequest) {
   // Total cash collected minus refunds and chargebacks in the same range.
   const cashAfterRefunds =
     totalCashCollected !== null ? totalCashCollected - (refundChargebackDollars ?? 0) : null;
-  // Bronson AI ($147/mo): sold is form first per day with the closers' EOD
-  // filling blank days (like high ticket deals closed); cash is the form only,
-  // same as every other cash figure. Churn only lives on the form. Lost billing
+  // Bronson AI ($97/mo): sold is form first per day with the closers' EOD
+  // filling blank days (like high ticket deals closed). Churn only lives on the form. Lost billing
   // is what those cancelled subscribers won't pay from now on.
   const bronsonAiSales = formFirstByDay(inRangeMarketing, (r) => r.date, (r) => r.bronsonAiSales, [
     sumByDate(inRangeCloser, (r) => r.date, (r) => r.bronsonAiSales ?? null),
@@ -377,6 +387,8 @@ export async function GET(request: NextRequest) {
 
     webinar,
     bronsonAi,
+    addOnCashPaid,
+    addOnCashOrganic,
     attributedCashLowTicket,
 
     refundCount,

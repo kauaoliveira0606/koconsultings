@@ -228,9 +228,11 @@ const dVipCashPaid = (c: DayCtx) => (c.m ? num(c.m.vipCashPaid) : null);
 const dVipCashOrg = (c: DayCtx) => (c.m ? num(c.m.vipCashOrganic) : null);
 const dAiCashPaid = (c: DayCtx) => (c.m ? num(c.m.bronsonAiCashPaid) : null);
 const dAiCashOrg = (c: DayCtx) => (c.m ? num(c.m.bronsonAiCashOrganic) : null);
-// Total cash: affiliate + high ticket + webinar VIP + Bronson AI.
+const dAddOnCashPaid = (c: DayCtx) => (c.m ? num(c.m.addOnCashPaid) : null);
+const dAddOnCashOrg = (c: DayCtx) => (c.m ? num(c.m.addOnCashOrganic) : null);
+// Total cash: affiliate + high ticket + webinar VIP + Bronson AI + templates.
 const dTotalCash = (c: DayCtx) => {
-  const parts = [dCashLT(c), dCashHT(c), dVipCashPaid(c), dVipCashOrg(c), dAiCashPaid(c), dAiCashOrg(c)];
+  const parts = [dCashLT(c), dCashHT(c), dVipCashPaid(c), dVipCashOrg(c), dAiCashPaid(c), dAiCashOrg(c), dAddOnCashPaid(c), dAddOnCashOrg(c)];
   if (parts.every((v) => v === null)) return null;
   return parts.reduce((t: number, v) => t + (v ?? 0), 0);
 };
@@ -259,14 +261,14 @@ const dCashLTPaid = (c: DayCtx) => (c.m ? num(c.m.cashCollectedLowTicketPaid) : 
 const dCashLTOrg = (c: DayCtx) => (c.m ? num(c.m.cashCollectedLowTicketOrganic) : null);
 const dCashHTPaid = (c: DayCtx) => (c.m ? num(c.m.cashCollectedHighTicketPaid) : null);
 const dCashHTOrg = (c: DayCtx) => (c.m ? num(c.m.cashCollectedHighTicketOrganic) : null);
-/** All paid cash that day, affiliate + high ticket + webinar VIP + Bronson AI: what ROAS is measured on. */
+/** All paid cash that day, affiliate + high ticket + webinar VIP + Bronson AI + templates: what ROAS is measured on. */
 const dCashPaid = (c: DayCtx) => {
-  const parts = [dCashLTPaid(c), dCashHTPaid(c), dVipCashPaid(c), dAiCashPaid(c)];
+  const parts = [dCashLTPaid(c), dCashHTPaid(c), dVipCashPaid(c), dAiCashPaid(c), dAddOnCashPaid(c)];
   return parts.every((v) => v === null) ? null : parts.reduce((t: number, v) => t + (v ?? 0), 0);
 };
-/** All organic cash that day, the same four parts. */
+/** All organic cash that day, the same five parts. */
 const dCashOrg = (c: DayCtx) => {
-  const parts = [dCashLTOrg(c), dCashHTOrg(c), dVipCashOrg(c), dAiCashOrg(c)];
+  const parts = [dCashLTOrg(c), dCashHTOrg(c), dVipCashOrg(c), dAiCashOrg(c), dAddOnCashOrg(c)];
   return parts.every((v) => v === null) ? null : parts.reduce((t: number, v) => t + (v ?? 0), 0);
 };
 

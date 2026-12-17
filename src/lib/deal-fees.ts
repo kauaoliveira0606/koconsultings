@@ -19,7 +19,7 @@ import { parseDateOnly, parseNumericText } from "@/lib/airtable/parse";
 import { isDateInRange, type ResolvedRange } from "@/lib/date-range";
 import { emailKey, nameKey, text } from "@/lib/payment-plans";
 
-import { VIP_PROCESSING_RATE, type DealFeeRates } from "@/lib/deal-fee-rates";
+import { VIP_PROCESSING_RATE, WHOP_PROCESSING_RATE, type DealFeeRates } from "@/lib/deal-fee-rates";
 
 // Same table IDs in every offer's base (the bases were cloned from one template).
 const POST_CALL_NOTE_TABLE_ID = "tbltiRXQvojxiTJaM";
@@ -81,6 +81,9 @@ export function dealFees(
     financedCash: number;
     vipCash?: number | null;
     vipCashPaid?: number | null;
+    /** Templates and Bronson AI: 2.4% on Whop. */
+    whopCash?: number | null;
+    whopCashPaid?: number | null;
   },
   rates: DealFeeRates
 ) {
@@ -88,8 +91,8 @@ export function dealFees(
   const paid = input.cashHighTicketPaid ?? 0;
   // Never more financed cash than there is high ticket cash on the form.
   const financed = Math.min(input.financedCash, total);
-  const vipFees = (input.vipCash ?? 0) * VIP_PROCESSING_RATE;
-  const vipPaidFees = (input.vipCashPaid ?? 0) * VIP_PROCESSING_RATE;
+  const vipFees = (input.vipCash ?? 0) * VIP_PROCESSING_RATE + (input.whopCash ?? 0) * WHOP_PROCESSING_RATE;
+  const vipPaidFees = (input.vipCashPaid ?? 0) * VIP_PROCESSING_RATE + (input.whopCashPaid ?? 0) * WHOP_PROCESSING_RATE;
   const processingFees = total * rates.processing + vipFees;
   const financingFees = financed * rates.financing;
   const paidShare = total > 0 ? Math.min(1, paid / total) : 0;

@@ -4,7 +4,7 @@
  * KOconsultings actually take home." Every individual offer dashboard
  * stays isolated to its own base; this is the deliberate aggregator.
  */
-import { VIP_PROCESSING_RATE, type DealFeeRates } from "./deal-fee-rates";
+import { VIP_PROCESSING_RATE, WHOP_PROCESSING_RATE, type DealFeeRates } from "./deal-fee-rates";
 import { sumByDate } from "./metrics";
 
 /** Data before this date is out of scope for the agency rollup entirely, per the client. */
@@ -39,9 +39,12 @@ export type DailyOfferRow = {
   /** Webinar VIP purchases. No sales commission; processing comes off in `withDealFees`. */
   vipCashPaid?: number;
   vipCashOrganic?: number;
-  /** Bronson AI ($147/mo). Same as VIP: no sales commission, 2.5% processing, never financed. */
+  /** Bronson AI ($97/mo): 2.4% Whop fee, no sales commission, never financed. */
   aiCashPaid?: number;
   aiCashOrganic?: number;
+  /** Templates and SOPs sold on Whop: same costs as Bronson AI. */
+  addOnCashPaid?: number;
+  addOnCashOrganic?: number;
   adSpend: number;
   /** Monthly tool expenses, booked in full on the 1st of their month. Bronson only. */
   expenses: number;
@@ -63,6 +66,8 @@ type MarketingRowLike = {
   vipCashOrganic?: number | null;
   bronsonAiCashPaid?: number | null;
   bronsonAiCashOrganic?: number | null;
+  addOnCashPaid?: number | null;
+  addOnCashOrganic?: number | null;
   adSpendMeta: number | null;
 };
 
@@ -106,6 +111,8 @@ export function buildDailyOfferRows(
   const vipOrganicByDay = sumByDate(marketing, (r) => r.date, (r) => r.vipCashOrganic ?? null);
   const aiPaidByDay = sumByDate(marketing, (r) => r.date, (r) => r.bronsonAiCashPaid ?? null);
   const aiOrganicByDay = sumByDate(marketing, (r) => r.date, (r) => r.bronsonAiCashOrganic ?? null);
+  const addOnPaidByDay = sumByDate(marketing, (r) => r.date, (r) => r.addOnCashPaid ?? null);
+  const addOnOrganicByDay = sumByDate(marketing, (r) => r.date, (r) => r.addOnCashOrganic ?? null);
   const adSpendByDay = sumByDate(marketing, (r) => r.date, (r) => r.adSpendMeta);
 
   // Monthly bills land in full on the 1st of their month, so any range that
@@ -128,6 +135,8 @@ export function buildDailyOfferRows(
     ...vipOrganicByDay.keys(),
     ...aiPaidByDay.keys(),
     ...aiOrganicByDay.keys(),
+    ...addOnPaidByDay.keys(),
+    ...addOnOrganicByDay.keys(),
     ...adSpendByDay.keys(),
     ...expensesByDay.keys(),
   ]);
@@ -150,6 +159,8 @@ export function buildDailyOfferRows(
       vipCashOrganic: vipOrganicByDay.get(date) ?? 0,
       aiCashPaid: aiPaidByDay.get(date) ?? 0,
       aiCashOrganic: aiOrganicByDay.get(date) ?? 0,
+      addOnCashPaid: addOnPaidByDay.get(date) ?? 0,
+      addOnCashOrganic: addOnOrganicByDay.get(date) ?? 0,
       adSpend: adSpendByDay.get(date) ?? 0,
       expenses: expensesByDay.get(date) ?? 0,
     });
@@ -157,14 +168,14 @@ export function buildDailyOfferRows(
   return rows;
 }
 
-/** Paid cash that day: affiliate + high ticket + webinar VIP + Bronson AI. */
+/** Paid cash that day: affiliate + high ticket + webinar VIP + Bronson AI + templates. */
 export function paidCash(r: DailyOfferRow): number {
-  return r.ltCashPaid + r.htCashPaid + (r.vipCashPaid ?? 0) + (r.aiCashPaid ?? 0);
+  return r.ltCashPaid + r.htCashPaid + (r.vipCashPaid ?? 0) + (r.aiCashPaid ?? 0) + (r.addOnCashPaid ?? 0);
 }
 
-/** Organic cash that day: affiliate + high ticket + webinar VIP + Bronson AI. */
+/** Organic cash that day: affiliate + high ticket + webinar VIP + Bronson AI + templates. */
 export function organicCash(r: DailyOfferRow): number {
-  return r.ltCashOrganic + r.htCashOrganic + (r.vipCashOrganic ?? 0) + (r.aiCashOrganic ?? 0);
+  return r.ltCashOrganic + r.htCashOrganic + (r.vipCashOrganic ?? 0) + (r.aiCashOrganic ?? 0) + (r.addOnCashOrganic ?? 0);
 }
 
 export function cash(r: DailyOfferRow): number {
@@ -233,9 +244,14 @@ export function withDealFees(
     return {
       ...r,
       fees: {
-        paid: r.htCashPaid * rate + ((r.vipCashPaid ?? 0) + (r.aiCashPaid ?? 0)) * VIP_PROCESSING_RATE,
+        paid:
+          r.htCashPaid * rate +
+          (r.vipCashPaid ?? 0) * VIP_PROCESSING_RATE +
+          ((r.aiCashPaid ?? 0) + (r.addOnCashPaid ?? 0)) * WHOP_PROCESSING_RATE,
         organic:
-          r.htCashOrganic * rate + ((r.vipCashOrganic ?? 0) + (r.aiCashOrganic ?? 0)) * VIP_PROCESSING_RATE,
+          r.htCashOrganic * rate +
+          (r.vipCashOrganic ?? 0) * VIP_PROCESSING_RATE +
+          ((r.aiCashOrganic ?? 0) + (r.addOnCashOrganic ?? 0)) * WHOP_PROCESSING_RATE,
       },
     };
   });

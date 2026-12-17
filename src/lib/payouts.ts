@@ -81,6 +81,8 @@ export type Payouts = {
   cashVip: number;
   /** Bronson AI subscriptions. Always 0 on Aval. */
   cashAi: number;
+  /** Templates and SOPs sold on Whop. Bronson only. */
+  cashAddOns: number;
   cashHighTicket: number;
   totalCash: number;
   adSpend: number;
@@ -158,6 +160,7 @@ export async function getPayouts(offer: PayoutsOffer, range: ResolvedRange): Pro
   const cashAffiliate = sumOf((r) => r.ltCashPaid + r.ltCashOrganic);
   const cashVip = sumOf((r) => (r.vipCashPaid ?? 0) + (r.vipCashOrganic ?? 0));
   const cashAi = sumOf((r) => (r.aiCashPaid ?? 0) + (r.aiCashOrganic ?? 0));
+  const cashAddOns = sumOf((r) => (r.addOnCashPaid ?? 0) + (r.addOnCashOrganic ?? 0));
   const cashHighTicket = sumOf((r) => r.htCashPaid + r.htCashOrganic);
   const adSpend = sumAdSpend(rows);
   const payout = sumSalesTeamPayout(rows);
@@ -174,8 +177,9 @@ export async function getPayouts(offer: PayoutsOffer, range: ResolvedRange): Pro
     cashAffiliate,
     cashVip,
     cashAi,
+    cashAddOns,
     cashHighTicket,
-    totalCash: cashAffiliate + cashVip + cashAi + cashHighTicket,
+    totalCash: cashAffiliate + cashVip + cashAi + cashAddOns + cashHighTicket,
     adSpend,
     salesTeamPayout: payout.paid + payout.organic,
     fees: fees.paid + fees.organic,

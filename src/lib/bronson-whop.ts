@@ -2,8 +2,8 @@
  * Bronson's add-on sales, read straight from Whop: the templates and SOPs sold
  * as their own products (tracked like order bumps) and Bronson AI's MRR.
  *
- * These numbers stand alone. They are NOT added to Total Cash Collected, ROAS,
- * payouts or the P&L, which come from the forms.
+ * The cash also counts in Total Cash Collected, ROAS, the P&L and payouts:
+ * `getMarketingDailyMetrics` puts it on each day's row (see bronson-whop-cash.ts).
  */
 import { isDateInRange, toEasternDateOnly, type ResolvedRange } from "./date-range";
 import { staleWhileRevalidate } from "./swr-cache";
@@ -19,15 +19,20 @@ const NOT_ADD_ONS = new Set([
   "prod_RgJ3EZ05og6B0", // Masterclass
   "prod_y2TBMMnTsQ5Mr", // Adventur LLC
   "prod_367Tbzw0kzw9t", // Free Course
+  // Starter Kit = the webinar's $27 VIP upgrade. The form already logs it as VIP
+  // (checked 2026-12-17: the same sales on the same days), so it must not count twice.
+  "prod_fJLT3PMWAuiPm",
 ]);
+
+export const isAddOn = (productId: string) => !NOT_ADD_ONS.has(productId);
 
 /** Subscriptions that are still billing. A trial has paid nothing yet, so it is not MRR. */
 const BILLING = new Set(["active", "past_due"]);
 
 type Product = { id: string; title: string; archived: boolean };
-type Payment = { id: string; productId: string; product: string; buyer: string | null; buyerId: string; date: string; gross: number; refunded: number };
+export type WhopPayment = { id: string; productId: string; product: string; buyer: string | null; buyerId: string; email: string | null; date: string; gross: number; refunded: number };
 type Subscription = { monthly: number; status: string; cancelling: boolean; started: string | null; ended: string | null };
-type WhopData = { products: Product[]; payments: Payment[]; subscriptions: Subscription[] };
+type WhopData = { products: Product[]; payments: WhopPayment[]; subscriptions: Subscription[] };
 
 export type AddOnOrder = { id: string; product: string; buyer: string | null; date: string; amount: number; refunded: boolean };
 export type AddOnProduct = { id: string; title: string; orders: number; cash: number };
@@ -73,11 +78,11 @@ function money(value: unknown): number {
 const str = (v: unknown): string | null => (typeof v === "string" && v ? v : null);
 
 /** A paid Whop payment, or null when it never went through. */
-export function toPayment(p: Record<string, unknown>): Payment | null {
+export function toPayment(p: Record<string, unknown>): WhopPayment | null {
   const product = p.product as { id?: string; title?: string } | null;
   const date = toEasternDateOnly(str(p.paid_at) ?? str(p.created_at));
   if (p.status !== "paid" || !product?.id || !date) return null;
-  const user = p.user as { id?: string; name?: string; username?: string } | null;
+  const user = p.user as { id?: string; name?: string; username?: string; email?: string } | null;
   const gross = money(p.usd_total);
   // Whop's own automatic refunds leave refunded_amount at 0, so the status decides those.
   const full = p.auto_refunded === true || p.substatus === "auto_refunded" || p.substatus === "refunded";
@@ -87,6 +92,7 @@ export function toPayment(p: Record<string, unknown>): Payment | null {
     product: product.title ?? "Untitled product",
     buyer: user?.name || user?.username || null,
     buyerId: user?.id ?? String(p.id),
+    email: user?.email ?? null,
     date,
     gross,
     refunded: full ? gross : Math.min(gross, money(p.refunded_amount)),
@@ -126,13 +132,13 @@ const sum = (ns: number[]) => Math.round(ns.reduce((a, b) => a + b, 0) * 100) / 
 
 export function summarizeWhop(data: WhopData, range: ResolvedRange): Omit<BronsonWhopResponse, "configured"> {
   const inRange = data.payments.filter((p) => isDateInRange(p.date, range));
-  const addOns = inRange.filter((p) => !NOT_ADD_ONS.has(p.productId));
+  const addOns = inRange.filter((p) => isAddOn(p.productId));
   const kept = addOns.filter((p) => p.gross - p.refunded > 0);
 
   // Every product on sale gets a row, sold or not. Archived ones show only if they sold.
   const rows = new Map<string, AddOnProduct>();
   for (const p of data.products) {
-    if (!NOT_ADD_ONS.has(p.id) && !p.archived) rows.set(p.id, { id: p.id, title: p.title, orders: 0, cash: 0 });
+    if (isAddOn(p.id) && !p.archived) rows.set(p.id, { id: p.id, title: p.title, orders: 0, cash: 0 });
   }
   for (const p of kept) {
     const row = rows.get(p.productId) ?? { id: p.productId, title: p.product, orders: 0, cash: 0 };
@@ -166,11 +172,25 @@ export function summarizeWhop(data: WhopData, range: ResolvedRange): Omit<Bronso
   };
 }
 
+const whopData = () => staleWhileRevalidate("bronson-whop-v2", readWhop, 5 * 60, 24 * 60 * 60);
+
+/**
+ * Every paid Whop payment, for the cash totals. If Whop can't be read at all
+ * the rest of the dashboard still loads, without this cash, and it is logged.
+ */
+export async function getWhopPayments(): Promise<WhopPayment[]> {
+  if (!whopConfigured()) return [];
+  try {
+    return (await whopData()).payments;
+  } catch (e) {
+    console.error("Whop cash left out of the totals:", e);
+    return [];
+  }
+}
+
 export async function getBronsonWhop(range: ResolvedRange): Promise<BronsonWhopResponse> {
   const configured = whopConfigured();
-  const data = configured
-    ? await staleWhileRevalidate("bronson-whop-v1", readWhop, 5 * 60, 60 * 60)
-    : { products: [], payments: [], subscriptions: [] };
+  const data = configured ? await whopData() : { products: [], payments: [], subscriptions: [] };
   return { configured, ...summarizeWhop(data, range) };
 }
 
