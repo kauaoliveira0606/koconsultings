@@ -167,7 +167,7 @@ function Bar({ value, goal, color }: { value: number | null; goal?: number; colo
   return (
     <div className="relative mt-3 h-2.5 rounded-full bg-white/10">
       <div className="h-2.5 rounded-full" style={{ width: `${w}%`, background: color }} />
-      {goal !== undefined && <div className="absolute -top-1 h-[18px] w-0.5 rounded bg-white" style={{ left: `${goal * 100}%` }} title={`Goal ${pct(goal)}`} />}
+      {goal !== undefined && <div className="absolute -top-1 h-[18px] w-0.5 rounded bg-[#fff]" style={{ left: `${goal * 100}%` }} title={`Goal ${pct(goal)}`} />}
     </div>
   );
 }
