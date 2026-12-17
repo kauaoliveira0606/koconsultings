@@ -12,7 +12,7 @@ import { ghl, ghlLocationId, getContact, history, pipelineLeads, GHL_OFFERS, typ
  * the team on Discord and gets no more automatic emails.
  */
 const DAY = 86_400_000;
-const EMAIL_PLAN: Partial<Record<ReactivationOffer, { baseId: string; table: string; startDay: number; everyDays: number; forDays: number; from: string; footer: string }>> = {
+export const EMAIL_PLAN: Partial<Record<ReactivationOffer, { baseId: string; table: string; startDay: number; everyDays: number; forDays: number; from: string; footer: string }>> = {
   bronson: {
     baseId: BRONSON_BASE_ID,
     table: "tblN283JZPD7amsKl", // Reactivation Emails
@@ -53,7 +53,7 @@ async function rows(offer: ReactivationOffer): Promise<Row[]> {
   return out;
 }
 
-async function addRow(offer: ReactivationOffer, fields: Record<string, unknown>): Promise<void> {
+export async function addRow(offer: ReactivationOffer, fields: Record<string, unknown>): Promise<void> {
   const p = EMAIL_PLAN[offer]!;
   const res = await fetch(`https://api.airtable.com/v0/${p.baseId}/${p.table}`, {
     method: "POST",
@@ -85,7 +85,7 @@ Email rules:
 
 Return JSON: {"subject": "...", "body": "..."} with the body as plain text, a blank line between paragraphs.`;
 
-function toHtml(body: string, footer: string): string {
+export function toHtml(body: string, footer: string): string {
   const esc = (t: string) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
   const paras = body
     .trim()
@@ -95,7 +95,7 @@ function toHtml(body: string, footer: string): string {
   return `<div style="font-family:Arial,sans-serif;font-size:15px;line-height:1.5;color:#000">${paras}<p style="font-size:12px;color:#000;margin-top:24px">${footer}</p></div>`;
 }
 
-async function sendEmail(offer: ReactivationOffer, contactId: string, subject: string, html: string): Promise<void> {
+export async function sendEmail(offer: ReactivationOffer, contactId: string, subject: string, html: string): Promise<void> {
   await ghl(offer, "/conversations/messages", {
     method: "POST",
     body: { type: "Email", contactId, subject, html, emailFrom: EMAIL_PLAN[offer]!.from },
