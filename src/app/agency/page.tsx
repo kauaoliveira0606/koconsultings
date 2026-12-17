@@ -122,7 +122,15 @@ export default function AgencyPage() {
             offer&apos;s profit-share.
           </p>
         </div>
-        <RangeFilterBar value={range} onChange={setRange} />
+        <div className="flex flex-wrap items-center gap-3">
+          <a
+            href="/agency/affiliates"
+            className="rounded-full border border-[var(--panel-border)] bg-[var(--panel-subtle)] px-3 py-1.5 text-sm font-medium text-[var(--text-strong)] hover:border-[var(--accent)]"
+          >
+            Affiliate Tracker →
+          </a>
+          <RangeFilterBar value={range} onChange={setRange} />
+        </div>
       </div>
 
       <DashboardSection title="Keystone Metrics">
