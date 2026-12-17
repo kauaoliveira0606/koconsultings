@@ -22,6 +22,19 @@ type ClientMetrics = {
   personalProfit: number;
 };
 
+type SplitInfo = {
+  paidCash: number;
+  paidCosts: number;
+  paidProfit: number;
+  paidRate: number;
+  paidRateMixed: boolean;
+  paidShare: number;
+  organicNet: number;
+  organicRate: number;
+  paidLoss: number;
+  organicShare: number;
+};
+
 type MetricsResponse = {
   pacing: {
     monthStart: string;
@@ -32,7 +45,8 @@ type MetricsResponse = {
     cash: number;
     myProfitToDate: number;
     bronsonShare: number;
-    avalShare: number;
+    aaronShare: number;
+    andyShare: number;
     myProfit: number;
   } | null;
   totalCashCollected: number;
@@ -55,18 +69,22 @@ type MetricsResponse = {
     paidLoss: number;
     organicShare: number;
   };
+  splits: { aaron: SplitInfo; andy: SplitInfo };
+  andyConnected: boolean;
   blendedRoas: number | null;
   clients: {
     bronson: ClientMetrics;
-    aval: ClientMetrics;
+    aaron: ClientMetrics;
+    andy: ClientMetrics;
   };
   byDay: { date: string; cash: number; adSpend: number }[];
 };
 
 const CLIENTS = {
   bronson: { name: "Bronson", logo: "/brand/bronson-logo.png", color: "#F97316" },
-  aval: { name: "Aval", logo: "/brand/aval-logo.png", color: "#A855F7" },
-} as const;
+  aaron: { name: "Aaron", logo: "/brand/aaron-logo.png", color: "#60A5FA" },
+  andy: { name: "Andy", logo: null, color: "#34D399" },
+} as Record<string, { name: string; logo: string | null; color: string }>;
 
 /* ------------------------------------------------------------------ format */
 
@@ -79,11 +97,51 @@ const signed = (v: number | undefined) => (v === undefined ? "—" : v < 0 ? `�
 
 /* ------------------------------------------------------------------ pieces */
 
-function Logo({ src, size = 44 }: { src: string; size?: number }) {
+function Logo({ src, name, color, size = 44 }: { src: string | null; name: string; color: string; size?: number }) {
+  if (!src)
+    return (
+      <span className="flex shrink-0 items-center justify-center rounded-xl text-xl font-black text-[#000]" style={{ width: size, height: size, background: color }}>
+        {name.charAt(0)}
+      </span>
+    );
   return (
     <span className="flex shrink-0 items-center justify-center overflow-hidden rounded-xl bg-[#fff]" style={{ width: size, height: size }}>
       <Image src={src} alt="" width={size - 6} height={size - 6} className="object-contain" />
     </span>
+  );
+}
+
+const pctLabel = (r: number) => `${+(r * 100).toFixed(1)}%`;
+
+/** Paid × % and organic × % legs for a profit-split client, with the losing-month note. */
+function SplitLegs({ name, split, paidNote }: { name: string; split: SplitInfo | undefined; paidNote?: string }) {
+  return (
+    <div className="mt-5">
+      <div className="mb-2 text-sm font-bold text-[#fff]">How your {name} share is worked out</div>
+      <div className="grid grid-cols-2 gap-3">
+        <div className="rounded-xl bg-white/[0.04] p-3">
+          <div className="text-xs font-semibold text-[#fff]">
+            Paid profit × {split ? pctLabel(split.paidRate) : "—"}
+            {split?.paidRateMixed ? " (some months)" : ""}
+          </div>
+          <div className="mt-1 text-xl font-black text-[#fff] tabular-nums">{signed(split?.paidShare)}</div>
+          <div className="mt-1 text-sm text-[#fff]">
+            {money(split?.paidCash)} paid cash, {minus(split?.paidCosts)} costs = {signed(split?.paidProfit)}
+          </div>
+        </div>
+        <div className="rounded-xl bg-white/[0.04] p-3">
+          <div className="text-xs font-semibold text-[#fff]">Organic profit × {split ? pctLabel(split.organicRate) : "—"}</div>
+          <div className="mt-1 text-xl font-black text-[#fff] tabular-nums">{signed(split?.organicShare)}</div>
+          <div className="mt-1 text-sm text-[#fff]">{signed(split?.organicNet)} organic cash after its payouts and fees</div>
+        </div>
+      </div>
+      {split && split.paidLoss < 0 ? (
+        <div className="mt-3 rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-2.5 text-sm text-[#fff]">
+          Paid ran at a loss ({signed(split.paidLoss)}): no paid share, and the loss comes off organic before the {pctLabel(split.organicRate)}.
+        </div>
+      ) : null}
+      {paidNote ? <div className="mt-3 text-sm text-[#fff]">{paidNote}</div> : null}
+    </div>
   );
 }
 
@@ -154,7 +212,7 @@ function ClientCard({
   c,
   children,
 }: {
-  client: keyof typeof CLIENTS;
+  client: string;
   c: ClientMetrics | undefined;
   children?: React.ReactNode;
 }) {
@@ -163,7 +221,7 @@ function ClientCard({
     <div className="relative overflow-hidden rounded-2xl border border-white/10 bg-white/[0.04] p-6">
       <div className="absolute inset-x-0 top-0 h-1" style={{ background: meta.color }} />
       <div className="flex items-center gap-4">
-        <Logo src={meta.logo} size={48} />
+        <Logo src={meta.logo} name={meta.name} color={meta.color} size={48} />
         <div className="text-xl font-black text-[#fff]">{meta.name}</div>
       </div>
 
@@ -237,7 +295,7 @@ export default function AgencyPage() {
 
       {/* Headline */}
       <section className="mt-8">
-        <p className="text-base font-semibold text-[#fff]">Bronson + Aval · {period ?? "All time"}</p>
+        <p className="text-base font-semibold text-[#fff]">Bronson + Aaron + Andy · {period ?? "All time"}</p>
         <div className="mt-2 flex flex-wrap items-end gap-x-6 gap-y-2">
           <div className={`text-6xl font-black tracking-tight tabular-nums sm:text-7xl ${(data?.myProfit ?? 0) < 0 ? "text-red-400" : "text-[#fff]"}`}>
             {data ? signed(data.myProfit) : "…"}
@@ -271,7 +329,7 @@ export default function AgencyPage() {
       </KoPanel>
 
       {/* Clients */}
-      <div className="mt-6 grid gap-6 lg:grid-cols-2">
+      <div className="mt-6 grid gap-6 lg:grid-cols-2 2xl:grid-cols-3">
         <ClientCard client="bronson" c={data?.clients.bronson}>
           <div className="mt-5">
             <div className="mb-2 text-sm font-bold text-[#fff]">How your Bronson share is worked out</div>
@@ -307,20 +365,21 @@ export default function AgencyPage() {
           </div>
         </ClientCard>
 
-        <ClientCard client="aval" c={data?.clients.aval}>
-          <div className="mt-5">
-            <div className="mb-2 text-sm font-bold text-[#fff]">How your Aval share is worked out</div>
-            <div className="rounded-xl bg-white/[0.04] p-3">
-              <div className="text-xs font-semibold text-[#fff]">Profit × 11.5%</div>
-              <div className="mt-1 text-xl font-black text-[#fff] tabular-nums">{signed(data?.clients.aval.agencyProfit)}</div>
-              <div className="mt-1 text-sm text-[#fff]">
-                11.5% of {signed(data?.clients.aval.profit)} profit. Before Oct 2026 it was 11.5% of cash minus ad spend, nothing else off.
-              </div>
+        <ClientCard client="aaron" c={data?.clients.aaron}>
+          <SplitLegs name="Aaron" split={data?.splits.aaron} />
+        </ClientCard>
+
+        <ClientCard client="andy" c={data?.clients.andy}>
+          {data && !data.andyConnected ? (
+            <div className="mt-5 rounded-xl border border-amber-400/40 bg-amber-400/10 px-4 py-3 text-sm text-[#fff]">
+              Andy&apos;s numbers aren&apos;t connected yet, so his card shows $0. The deal below is already set up and kicks in as soon as his data is.
             </div>
-            <div className="mt-3 text-sm text-[#fff]">
-              Sales team (from Oct 2026): 10% / 20% weekday / weekend on Affiliate, 15% on High Ticket (5% setter + 10% closer).
-            </div>
-          </div>
+          ) : null}
+          <SplitLegs
+            name="Andy"
+            split={data?.splits.andy}
+            paidNote="Paid is 7.5%, and doubles to 15% of that whole month's paid profit once his paid cash passes $100K in the month."
+          />
         </ClientCard>
       </div>
 
@@ -339,11 +398,12 @@ export default function AgencyPage() {
             <div className="h-2.5 rounded-full bg-white/10">
               <div className="h-2.5 rounded-full bg-[#DC2626]" style={{ width: `${(pace.daysElapsed / pace.daysTotal) * 100}%` }} />
             </div>
-            <div className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            <div className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-5">
               <Stat label="My profit pace" value={signed(pace.myProfit)} sub={`${signed(pace.myProfitToDate)} so far`} />
-              <Stat label="Cash pace" value={money(pace.cash)} sub={`${money(pace.cashToDate)} so far, Bronson + Aval`} />
-              <Stat label="Bronson share pace" value={signed(pace.bronsonShare)} sub="Paid and organic each projected, then the split." />
-              <Stat label="Aval share pace" value={signed(pace.avalShare)} sub="11.5% of projected profit." />
+              <Stat label="Cash pace" value={money(pace.cash)} sub={`${money(pace.cashToDate)} so far, every client`} />
+              <Stat label="Bronson share pace" value={signed(pace.bronsonShare)} sub="50% paid / 20% organic, projected." />
+              <Stat label="Aaron share pace" value={signed(pace.aaronShare)} sub="70% paid / 30% organic, projected." />
+              <Stat label="Andy share pace" value={signed(pace.andyShare)} sub="7.5% / 7.5% (15% paid over $100K), projected." />
             </div>
           </>
         ) : null}

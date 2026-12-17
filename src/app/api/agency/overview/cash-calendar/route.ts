@@ -3,7 +3,7 @@ import {
   BRONSON_BASE_ID,
   getMarketingDailyMetrics as getBronsonMarketingDailyMetrics,
 } from "@/lib/airtable/tables";
-import { AVAL_BASE_ID, getAvalMarketingDailyMetrics } from "@/lib/airtable/tables-aval";
+import { AARON_BASE_ID, getAaronMarketingDailyMetrics } from "@/lib/airtable/tables-aaron";
 import {
   EXPENSE_TABLES,
   effectiveExpenses,
@@ -14,11 +14,11 @@ import {
   buildDailyOfferRows,
   withAttributedLowTicket,
   withBronsonActualCommissions,
-  withAvalProfitSplit,
   withDealFees,
   cash,
   bronsonAgencyProfitByDay,
-  avalAgencyProfitByDay,
+  splitAgencyProfitByDay,
+  AARON_DEAL,
   bronsonSalesManagerCutByDay,
   type DailyOfferRow,
 } from "@/lib/agency";
@@ -51,20 +51,20 @@ export async function GET(request: NextRequest) {
 
   const [
     bronsonMarketing,
-    avalMarketing,
+    aaronMarketing,
     bronsonExpenses,
     bronsonPaidCommissions,
     bronsonPortalCash,
     bronsonFinanced,
-    avalFinanced,
+    aaronFinanced,
   ] = await Promise.all([
     getBronsonMarketingDailyMetrics(),
-    getAvalMarketingDailyMetrics(),
+    getAaronMarketingDailyMetrics(),
     listExpenses(EXPENSE_TABLES.bronson),
     getPaidCommissionsByDay(COMMISSIONS_OFFERS.bronson),
     getPortalCashByDay(COMMISSIONS_OFFERS.bronson),
     getFinancedHighTicketCashByDay(BRONSON_BASE_ID),
-    getFinancedHighTicketCashByDay(AVAL_BASE_ID),
+    getFinancedHighTicketCashByDay(AARON_BASE_ID),
   ]);
 
   // Everything comes straight from each offer's Marketing Daily Metrics
@@ -85,23 +85,20 @@ export async function GET(request: NextRequest) {
     bronsonFinanced,
     DEAL_FEE_RATES.bronson
   );
-  // Aval stays on logged cash: it is paid out differently, per the client.
-  const avalRows = withDealFees(
-    withAvalProfitSplit(buildDailyOfferRows(avalMarketing)),
-    avalFinanced,
-    DEAL_FEE_RATES.aval
-  );
+  // Aaron: 70% paid / 30% organic profit, logged cash (same as the metrics route).
+  // Andy has no data connected yet; Aval is no longer a client.
+  const aaronRows = withDealFees(buildDailyOfferRows(aaronMarketing), aaronFinanced, DEAL_FEE_RATES.aaron);
 
   const bronsonAgencyByDay = bronsonAgencyProfitByDay(bronsonRows);
-  const avalAgencyByDay = avalAgencyProfitByDay(avalRows);
+  const aaronAgencyByDay = splitAgencyProfitByDay(aaronRows, AARON_DEAL);
   const bronsonCashByDay = cashByDay(bronsonRows);
-  const avalCashByDay = cashByDay(avalRows);
+  const aaronCashByDay = cashByDay(aaronRows);
   // Sales manager's 5% cut, Bronson only (no cut on Aval), same
   // rule as the top-level stat cards and By Client table, applied per day.
   const bronsonManagerCutByDay = bronsonSalesManagerCutByDay(bronsonRows);
 
   const dates = new Set<string>(
-    [...bronsonRows, ...avalRows].map((r) => r.date).filter((d) => d.startsWith(month))
+    [...bronsonRows, ...aaronRows].map((r) => r.date).filter((d) => d.startsWith(month))
   );
 
   const byDay: Record<
@@ -110,7 +107,7 @@ export async function GET(request: NextRequest) {
       agencyProfit: number;
       totalCash: number;
       myProfit: number;
-      byClient: { bronson: number; aval: number };
+      byClient: { bronson: number; aaron: number; andy: number };
     }
   > = {};
 
@@ -120,9 +117,9 @@ export async function GET(request: NextRequest) {
 
   for (const date of dates) {
     const bronsonAgency = bronsonAgencyByDay.get(date) ?? 0;
-    const avalAgency = avalAgencyByDay.get(date) ?? 0;
-    const agencyProfit = bronsonAgency + avalAgency;
-    const totalCash = (bronsonCashByDay.get(date) ?? 0) + (avalCashByDay.get(date) ?? 0);
+    const aaronAgency = aaronAgencyByDay.get(date) ?? 0;
+    const agencyProfit = bronsonAgency + aaronAgency;
+    const totalCash = (bronsonCashByDay.get(date) ?? 0) + (aaronCashByDay.get(date) ?? 0);
     const bronsonManagerCut = bronsonManagerCutByDay.get(date) ?? 0;
     const salesManagerCut = bronsonManagerCut;
     const myProfit = agencyProfit - salesManagerCut;
@@ -130,7 +127,8 @@ export async function GET(request: NextRequest) {
     // minus the sales manager's cut on it — so B + A = myProfit.
     const byClient = {
       bronson: bronsonAgency - bronsonManagerCut,
-      aval: avalAgency,
+      aaron: aaronAgency,
+      andy: 0,
     };
 
     byDay[date] = { agencyProfit, totalCash, myProfit, byClient };

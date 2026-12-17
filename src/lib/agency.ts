@@ -471,3 +471,105 @@ function sumMapValues(map: Map<string, number>): number {
   for (const v of map.values()) total += v;
   return total;
 }
+
+/* ------------------------------------------------------------------ paid / organic profit splits (Aaron, Andy) */
+
+/**
+ * A client deal that splits PROFIT by traffic source (user 2026-12-16):
+ *  - Aaron: 70% of paid profit, 30% of organic profit.
+ *  - Andy: 7.5% of organic profit; 7.5% of paid profit, or 15% of all of that
+ *    month's paid profit once the month's paid cash passes $100K.
+ * Paid profit = paid cash − ad spend − paid commissions − expenses − paid fees.
+ * Organic profit = organic cash − organic commissions − organic fees.
+ * Losing paid month (same rule as Bronson): no paid share, the paid loss comes
+ * off organic profit before the organic %. Paid rate and losing months are
+ * decided on the whole calendar month (`allRows`), not just the picked range.
+ */
+export type ProfitSplitDeal = {
+  /** Paid % for a calendar month, given that month's total paid cash. */
+  paidRate: (monthPaidCash: number) => number;
+  organicRate: number;
+};
+
+export const AARON_DEAL: ProfitSplitDeal = { paidRate: () => 0.7, organicRate: 0.3 };
+export const ANDY_PAID_DOUBLES_AT = 100_000;
+export const ANDY_DEAL: ProfitSplitDeal = {
+  paidRate: (monthPaidCash) => (monthPaidCash > ANDY_PAID_DOUBLES_AT ? 0.15 : 0.075),
+  organicRate: 0.075,
+};
+
+function splitPaidProfit(r: DailyOfferRow): number {
+  const { paid } = sumSalesTeamPayout([r]);
+  return paidCash(r) - r.adSpend - paid - r.expenses - (r.fees?.paid ?? 0);
+}
+
+function splitOrganicProfit(r: DailyOfferRow): number {
+  const { organic } = sumSalesTeamPayout([r]);
+  return organicCash(r) - organic - (r.fees?.organic ?? 0);
+}
+
+function monthTotals(allRows: DailyOfferRow[]) {
+  const byMonth = new Map<string, { paidCash: number; paidProfit: number }>();
+  for (const r of allRows) {
+    const m = r.date.slice(0, 7);
+    const t = byMonth.get(m) ?? { paidCash: 0, paidProfit: 0 };
+    t.paidCash += paidCash(r);
+    t.paidProfit += splitPaidProfit(r);
+    byMonth.set(m, t);
+  }
+  return byMonth;
+}
+
+export function splitAgencyProfitByDay(rows: DailyOfferRow[], deal: ProfitSplitDeal, allRows: DailyOfferRow[] = rows): Map<string, number> {
+  const months = monthTotals(allRows);
+  const map = new Map<string, number>();
+  for (const r of rows) {
+    const m = months.get(r.date.slice(0, 7)) ?? { paidCash: 0, paidProfit: 0 };
+    const paid = splitPaidProfit(r);
+    const organic = splitOrganicProfit(r);
+    map.set(r.date, m.paidProfit < 0 ? deal.organicRate * (organic + paid) : deal.paidRate(m.paidCash) * paid + deal.organicRate * organic);
+  }
+  return map;
+}
+
+export function splitAgencyProfit(rows: DailyOfferRow[], deal: ProfitSplitDeal, allRows: DailyOfferRow[] = rows): number {
+  return sumMapValues(splitAgencyProfitByDay(rows, deal, allRows));
+}
+
+/** Both legs of a paid / organic split over a range, so the page can show the math. */
+export function splitBreakdown(rows: DailyOfferRow[], deal: ProfitSplitDeal, allRows: DailyOfferRow[] = rows) {
+  const months = monthTotals(allRows);
+  let paidCashTotal = 0;
+  let paidProfitTotal = 0;
+  let organicProfit = 0;
+  let paidShare = 0;
+  let paidLoss = 0;
+  const rates = new Set<number>();
+  for (const r of rows) {
+    const m = months.get(r.date.slice(0, 7)) ?? { paidCash: 0, paidProfit: 0 };
+    const paid = splitPaidProfit(r);
+    paidCashTotal += paidCash(r);
+    paidProfitTotal += paid;
+    organicProfit += splitOrganicProfit(r);
+    if (m.paidProfit < 0) paidLoss += paid;
+    else {
+      const rate = deal.paidRate(m.paidCash);
+      rates.add(rate);
+      paidShare += rate * paid;
+    }
+  }
+  return {
+    paidCash: paidCashTotal,
+    paidCosts: paidCashTotal - paidProfitTotal,
+    paidProfit: paidProfitTotal,
+    /** The paid % used (one value, or the highest when a range spans months at different rates). */
+    paidRate: rates.size ? Math.max(...rates) : deal.paidRate(0),
+    paidRateMixed: rates.size > 1,
+    paidShare,
+    organicNet: organicProfit,
+    organicRate: deal.organicRate,
+    /** Paid loss carried onto organic (zero or negative). */
+    paidLoss,
+    organicShare: deal.organicRate * (organicProfit + paidLoss),
+  };
+}

@@ -5,7 +5,7 @@ import {
   BRONSON_BASE_ID,
   getMarketingDailyMetrics as getBronsonMarketingDailyMetrics,
 } from "@/lib/airtable/tables";
-import { AVAL_BASE_ID, getAvalMarketingDailyMetrics } from "@/lib/airtable/tables-aval";
+import { AARON_BASE_ID, getAaronMarketingDailyMetrics } from "@/lib/airtable/tables-aaron";
 import {
   EXPENSE_TABLES,
   effectiveExpenses,
@@ -18,7 +18,6 @@ import {
   buildDailyOfferRows,
   withAttributedLowTicket,
   withBronsonActualCommissions,
-  withAvalProfitSplit,
   withDealFees,
   sumCash,
   sumAdSpend,
@@ -28,7 +27,11 @@ import {
   profit,
   bronsonAgencyProfit,
   bronsonSplitBreakdown,
-  avalAgencyProfit,
+  splitAgencyProfit,
+  splitBreakdown,
+  AARON_DEAL,
+  ANDY_DEAL,
+  type ProfitSplitDeal,
   bronsonSalesManagerCut,
   type DailyOfferRow,
   paidCash,
@@ -62,20 +65,20 @@ export async function GET(request: NextRequest) {
 
   const [
     bronsonMarketing,
-    avalMarketing,
+    aaronMarketing,
     bronsonExpenses,
     bronsonCommissions,
     bronsonPortalCash,
     bronsonFinanced,
-    avalFinanced,
+    aaronFinanced,
   ] = await Promise.all([
     getBronsonMarketingDailyMetrics(),
-    getAvalMarketingDailyMetrics(),
+    getAaronMarketingDailyMetrics(),
     listExpenses(EXPENSE_TABLES.bronson),
     getCommissionsByDay(COMMISSIONS_OFFERS.bronson),
     getPortalCashByDay(COMMISSIONS_OFFERS.bronson),
     getFinancedHighTicketCashByDay(BRONSON_BASE_ID),
-    getFinancedHighTicketCashByDay(AVAL_BASE_ID),
+    getFinancedHighTicketCashByDay(AARON_BASE_ID),
   ]);
 
   // Everything — cash, ad spend, Paid/Organic splits — comes straight from
@@ -102,12 +105,15 @@ export async function GET(request: NextRequest) {
     bronsonFinanced,
     DEAL_FEE_RATES.bronson
   );
-  // Aval stays on logged cash: it is paid out differently, per the client.
-  const avalAllRows = withDealFees(
-    withAvalProfitSplit(buildDailyOfferRows(avalMarketing)),
-    avalFinanced,
-    DEAL_FEE_RATES.aval
-  );
+  // Aaron (user 2026-12-16): 70% of paid profit, 30% of organic profit, for all
+  // of his history. Logged cash from his Marketing Daily Metrics form; the sales
+  // team payout is the usual cash-based commission (10%/20% LT, 15% HT).
+  const aaronAllRows = withDealFees(buildDailyOfferRows(aaronMarketing), aaronFinanced, DEAL_FEE_RATES.aaron);
+  // Andy (user 2026-12-16): 7.5% organic, 7.5% paid doubling to 15% in a month
+  // over $100K paid cash. His data was deleted in Oct 2026 and isn't connected
+  // yet, so his rows are empty and his card shows $0 until it is.
+  const andyAllRows: DailyOfferRow[] = [];
+  // Aval is no longer a client and is left out of the Agency rollup entirely.
 
   // Bills the agency owner paid on his own card, booked on the 1st like every
   // expense. Bronson sends these back in full, on top of the profit split.
@@ -118,7 +124,8 @@ export async function GET(request: NextRequest) {
   }
 
   const bronsonRows = bronsonAllRows.filter((r) => isDateInRange(r.date, range));
-  const avalRows = avalAllRows.filter((r) => isDateInRange(r.date, range));
+  const aaronRows = aaronAllRows.filter((r) => isDateInRange(r.date, range));
+  const andyRows = andyAllRows.filter((r) => isDateInRange(r.date, range));
 
   // Personal Profit = Agency Profit minus the sales manager's 5% cut, which
   // comes out of the agency owner's own split (Bronson only, and only
@@ -132,24 +139,30 @@ export async function GET(request: NextRequest) {
     { ...clientSummary(bronsonRows), agencyProfit: bronsonAgencyProfit(bronsonRows) },
     bronsonSalesManagerCut(bronsonRows)
   );
-  const aval = withPersonal(
-    { ...clientSummary(avalRows), agencyProfit: avalAgencyProfit(avalRows) },
+  const aaron = withPersonal(
+    { ...clientSummary(aaronRows), agencyProfit: splitAgencyProfit(aaronRows, AARON_DEAL, aaronAllRows) },
+    0
+  );
+  const andy = withPersonal(
+    { ...clientSummary(andyRows), agencyProfit: splitAgencyProfit(andyRows, ANDY_DEAL, andyAllRows) },
     0
   );
 
-  const clients = { bronson, aval };
-  const totalCashCollected = bronson.cash + aval.cash;
-  const totalAdSpend = bronson.adSpend + aval.adSpend;
-  const totalProfit = bronson.profit + aval.profit;
-  const totalExpenses = bronson.expenses + aval.expenses;
-  const totalSalesTeamPayout = bronson.salesTeamPayout + aval.salesTeamPayout;
-  const totalFees = bronson.fees + aval.fees;
-  const totalAgencyProfit = bronson.agencyProfit + aval.agencyProfit;
-  const salesManagerCut = bronson.salesManagerCut + aval.salesManagerCut;
-  const myProfit = bronson.personalProfit + aval.personalProfit;
+  const clients = { bronson, aaron, andy };
+  const list = Object.values(clients);
+  const total = (k: keyof typeof bronson) => list.reduce((t, c) => t + c[k], 0);
+  const totalCashCollected = total("cash");
+  const totalAdSpend = total("adSpend");
+  const totalProfit = total("profit");
+  const totalExpenses = total("expenses");
+  const totalSalesTeamPayout = total("salesTeamPayout");
+  const totalFees = total("fees");
+  const totalAgencyProfit = total("agencyProfit");
+  const salesManagerCut = total("salesManagerCut");
+  const myProfit = total("personalProfit");
 
   const byDayMap = new Map<string, { cash: number; adSpend: number }>();
-  for (const rows of [bronsonRows, avalRows]) {
+  for (const rows of [bronsonRows, aaronRows, andyRows]) {
     for (const r of rows) {
       const cash = paidCash(r) + organicCash(r);
       const existing = byDayMap.get(r.date) ?? { cash: 0, adSpend: 0 };
@@ -168,7 +181,7 @@ export async function GET(request: NextRequest) {
   // off the projection as they are instead of being scaled up.
   const today = easternDateString();
   const yesterday = addDaysToDateString(today, -1);
-  const formsIn = [bronsonMarketing, avalMarketing].every((rows) => rows.some((r) => r.date === yesterday));
+  const formsIn = [bronsonMarketing, aaronMarketing].every((rows) => rows.some((r) => r.date === yesterday));
   const through = formsIn ? yesterday : addDaysToDateString(yesterday, -1);
   const monthStart = `${today.slice(0, 7)}-01`;
   const [year, month] = today.split("-").map(Number);
@@ -179,15 +192,24 @@ export async function GET(request: NextRequest) {
   if (daysElapsed > 0) {
     const scale = daysTotal / daysElapsed;
     const bronsonMonth = bronsonAllRows.filter(inMonth);
-    const avalMonth = avalAllRows.filter(inMonth);
+    const aaronMonth = aaronAllRows.filter(inMonth);
+    const andyMonth = andyAllRows.filter(inMonth);
+    // Same rules as the split, on the month projected at the daily rate so far.
+    const paceSplit = (rows: DailyOfferRow[], deal: ProfitSplitDeal) => {
+      const b = splitBreakdown(rows, deal);
+      const paid = b.paidProfit * scale;
+      const organic = b.organicNet * scale;
+      return paid < 0 ? deal.organicRate * (organic + paid) : deal.paidRate(b.paidCash * scale) * paid + deal.organicRate * organic;
+    };
     const split = bronsonSplitBreakdown(bronsonMonth);
     const bills = sumExpenses(bronsonMonth);
     const paidProfit = (split.paidProfit + bills) * scale - bills;
     const organicNet = split.organicNet * scale;
     // Same rule as the split: a losing paid month comes off organic before the 20%.
     const bronsonShare = paidProfit < 0 ? 0.2 * (organicNet + paidProfit) : 0.5 * paidProfit + 0.2 * organicNet;
-    const avalShare = avalAgencyProfit(avalMonth) * scale;
-    const cashToDate = sumCash(bronsonMonth) + sumCash(avalMonth);
+    const aaronShare = paceSplit(aaronMonth, AARON_DEAL);
+    const andyShare = paceSplit(andyMonth, ANDY_DEAL);
+    const cashToDate = sumCash(bronsonMonth) + sumCash(aaronMonth) + sumCash(andyMonth);
     pacing = {
       monthStart,
       through,
@@ -195,10 +217,12 @@ export async function GET(request: NextRequest) {
       daysTotal,
       cashToDate,
       cash: cashToDate * scale,
-      myProfitToDate: bronsonAgencyProfit(bronsonMonth) + avalAgencyProfit(avalMonth),
+      myProfitToDate:
+        bronsonAgencyProfit(bronsonMonth) + splitAgencyProfit(aaronMonth, AARON_DEAL) + splitAgencyProfit(andyMonth, ANDY_DEAL),
       bronsonShare,
-      avalShare,
-      myProfit: bronsonShare + avalShare,
+      aaronShare,
+      andyShare,
+      myProfit: bronsonShare + aaronShare + andyShare,
     };
   }
 
@@ -216,6 +240,11 @@ export async function GET(request: NextRequest) {
     bronsonReimbursement,
     bronsonTotalOwed: bronson.agencyProfit + bronsonReimbursement,
     bronsonSplit: bronsonSplitBreakdown(bronsonRows),
+    splits: {
+      aaron: splitBreakdown(aaronRows, AARON_DEAL, aaronAllRows),
+      andy: splitBreakdown(andyRows, ANDY_DEAL, andyAllRows),
+    },
+    andyConnected: andyAllRows.length > 0,
     blendedRoas: totalAdSpend > 0 ? totalCashCollected / totalAdSpend : null,
     clients,
     byDay,
