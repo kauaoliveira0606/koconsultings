@@ -15,6 +15,13 @@ const CLIENT_STYLE: Record<string, { color: string; logo: string }> = {
   "ad-ventur": { color: "#F97316", logo: "/brand/bronson-logo.png" },
   setterhq: { color: "#60A5FA", logo: "/brand/aaron-logo.png" },
 };
+/** Where we log in to each client's affiliate portals. */
+const PORTAL_LINKS: Record<string, { label: string; href: string }[]> = {
+  "ad-ventur": [
+    { label: "GoHighLevel", href: "https://launchpartners.affiliates.express/home" },
+    { label: "Shopify + Base44", href: "https://app.affiliateconsulting.com/#" },
+  ],
+};
 const BRAND_COLOR: Record<string, string> = { base44: "#F472B6", wix: "#FACC15", gohighlevel: "#34D399" };
 const ATTRIBUTION_GOAL = 0.9;
 
@@ -210,6 +217,26 @@ function ClientCard({ row, prev }: { row: TrackerResponse["byAccount"][number]; 
           <div className="text-sm text-white">Portal account: {row.label}</div>
         </div>
       </div>
+
+      {PORTAL_LINKS[row.key] && (
+        <div className="mt-5">
+          <div className="text-xs font-bold tracking-[0.18em] text-white uppercase">Portal logins</div>
+          <div className="mt-2 grid gap-2 sm:grid-cols-2">
+            {PORTAL_LINKS[row.key].map((l) => (
+              <a
+                key={l.href}
+                href={l.href}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="flex items-center justify-between gap-2 rounded-xl border border-white/20 bg-white/[0.06] px-4 py-3 text-sm font-bold whitespace-nowrap text-white transition hover:border-white/50 hover:bg-white/15"
+              >
+                {l.label}
+                <span aria-hidden>↗</span>
+              </a>
+            ))}
+          </div>
+        </div>
+      )}
 
       <div className="mt-6 text-xs font-bold tracking-[0.18em] text-white uppercase">Cash earned</div>
       <div className="mt-1 text-5xl font-black tracking-tight text-white tabular-nums">{money(row.cash)}</div>
