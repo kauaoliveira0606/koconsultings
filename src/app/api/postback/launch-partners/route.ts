@@ -83,6 +83,8 @@ async function save(payload: Payload, webhookType: string) {
     "Received At": new Date().toISOString(),
   };
   if (Number.isFinite(amount)) fields.Commission = amount;
+  // A later event (e.g. a reversal) often leaves these blank: never wipe what an earlier event filled in.
+  for (const k of ["Billing Period", "Plan", "Status"]) if (fields[k] === "") delete fields[k];
 
   const res = await fetch(`https://api.airtable.com/v0/${BRONSON_BASE_ID}/${TABLE}`, {
     method: "PATCH",
