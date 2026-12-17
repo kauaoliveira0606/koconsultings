@@ -100,7 +100,8 @@ export const GHL_OFFERS: Record<ReactivationOffer, GhlOffer> = {
   },
   bronson: {
     envPrefix: "GHL_BRONSON",
-    pipeline: "fV02CzJidh5FBHJ4HFoM", // Affiliate (the old Base44 free course opt-ins)
+    // Affiliate: the /mrr Base44 opt-ins land here. User, 2026-12-17: only opt-ins from 2026-12-15 on (OPT_IN_SINCE in engine.ts).
+    pipeline: "fV02CzJidh5FBHJ4HFoM",
     // User, 2026-10-28: Affiliate stages that don't need reactivating.
     blockedStages: new Set([
       "0ad0cb36-eb34-4a14-b119-bf95d15b6016", // Affiliate Closed
@@ -126,8 +127,8 @@ export const GHL_OFFERS: Record<ReactivationOffer, GhlOffer> = {
     // User, 2026-10-28: a number we can't text goes to the dead pile. Trash is blocked above.
     failedStage: "c755a89e-03b2-4ebb-83cc-2b712545314f", // Trash
     bookedWebhookEnv: "DISCORD_BRONSON_REACTIVATION_WEBHOOK",
-    // User, 2026-10-28: the team stopped selling Base44 a while back, so say it on every alert.
-    bookedContext: "⚠️ **Base44 lead.** Old Base44 free course opt-in: give them free course access and get them started on the AI tools.",
+    // User, 2026-12-17: booked + rep-mention alerts go to the new reactivation channel (webhook in discord_bronson.env).
+    bookedContext: "MRR (Base44) opt-in from ad-ventur.com/mrr: get them set up with the free program and the AI tool on a 5-10 min call. Setup only, no high ticket pitch.",
   },
   // Show-rate engine: answers masterclass registrants, never books or moves stages.
   bronsonMasterclass: {

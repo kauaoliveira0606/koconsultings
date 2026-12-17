@@ -27,7 +27,7 @@ import {
   type GhlContact,
   type GhlMessage,
 } from "./ghl";
-import { aaronAlreadyBought } from "./aaron-buyers";
+import { aaronRules, alreadyBought } from "./aaron-buyers";
 import { VOICES } from "./voice";
 
 /**
@@ -40,7 +40,16 @@ import { VOICES } from "./voice";
 
 const DAY = 86_400_000;
 /** Days since opt-in before a lead is cold. Aaron: 1 (user, 2026-12-11: no pickup / no reply within 24 hours goes to the AI; was 3 days). */
-const coldDays = (offer: ReactivationOffer) => (offer === "aaron" ? 1 : 7);
+const coldDays = (offer: ReactivationOffer) => (aaronRules(offer) ? 1 : 7);
+/**
+ * Bronson (user, 2026-12-17): only the /mrr Base44 opt-ins from 2026-12-15 on. The old Jul-Nov opt-ins and the
+ * rows the engine texted before it was killed on 2026-11-03 are never texted, followed up or answered again.
+ */
+const OPT_IN_SINCE: Partial<Record<ReactivationOffer, string>> = { bronson: "2026-12-15T05:00:00Z" };
+const beforeCutoff = (offer: ReactivationOffer, iso: string | undefined) => {
+  const since = OPT_IN_SINCE[offer];
+  return !!since && (!iso || iso < since);
+};
 const STOP = /^\s*(stop|unsubscribe|remove me|wrong number|cancel|quit|end)\b/i;
 /**
  * User, 2026-11-07 (cost): Haiku writes outbound texts (first texts, follow-ups, no-show touches, 24h callbacks);
@@ -145,7 +154,7 @@ Send nothing ("reply" is "") instead when any of these is true: their no already
 When their latest text answers our why question: "reply" is one short thank you with no question and no pitch (like "Got it, appreciate you letting me know. Best of luck!"), and "action" is "not_now". If the answer shows they want in after all, book the call as usual.
 "Not right now" / "busy" / "later" are not a no; keep booking those.`;
 
-const flatNoRule = (offer: ReactivationOffer) => (offer === "aaron" ? AARON_FLAT_NO : FLAT_NO);
+const flatNoRule = (offer: ReactivationOffer) => (aaronRules(offer) ? AARON_FLAT_NO : FLAT_NO);
 
 export const replySystem = (offer: ReactivationOffer) => `You answer a lead's texts. The goal is a booked call time. Follow these files exactly.
 
@@ -298,12 +307,12 @@ async function skipReason(offer: ReactivationOffer, c: GhlContact, ignoreHours =
   if (!ignoreHours && !inWindow(w)) return "outside send hours";
   if (await inBlockedStage(offer, c.id)) return "blocked stage";
   const msgs = await history(offer, c.id);
-  if (offer === "aaron" && (await aaronAlreadyBought(c.id, msgs))) return "already bought";
+  if (aaronRules(offer) && (await alreadyBought(offer, c.id, msgs))) return "already bought";
   if (msgs.some((m) => m.direction === "inbound" && STOP.test(m.body ?? ""))) return "said STOP";
   if (deadNumber(msgs)) return "dead number";
   // Aaron (user, 2026-12-11): a lead the reps reached (a call of a minute or more) stays with them. Otherwise the AI starts
   // once the lead has gone 24 hours with no pickup and no reply: no text either way, and no rep call or text, in the last 24 hours.
-  if (offer === "aaron") {
+  if (aaronRules(offer)) {
     if (msgs.some((m) => m.messageType === "TYPE_CALL" && m.direction === "outbound" && (m.meta?.call?.duration ?? 0) >= 60)) return "rep already connected";
     if (textedInLastDay(msgs) || msgs.some((m) => m.messageType === "TYPE_CALL" && Date.now() - Date.parse(m.dateAdded) < DAY)) return "touched in the last 24 hours";
     return null;
@@ -482,7 +491,7 @@ export async function runSends(
   }
 
   // 2. Follow-ups: max 2 more, 3 days apart, only if they never replied.
-  for (const lead of leads.filter((l) => l.fields.Status === "Texted")) {
+  for (const lead of leads.filter((l) => l.fields.Status === "Texted" && !beforeCutoff(offer, s(l.fields["First Texted At"])))) {
     if (report.off || Date.now() > deadline || (capsFollowUps && firstToday >= settings.dailyCap)) return;
     const id = s(lead.fields["GHL Contact ID"]);
     const mine = sentOut.filter((m) => m.fields["GHL Contact ID"] === id).sort((a, b) => s(a.fields["Sent At"]).localeCompare(s(b.fields["Sent At"])));
@@ -505,11 +514,11 @@ export async function runSends(
       await updateReactivationRow(offer, "leads", lead.id, { Status: "Skipped" });
       continue;
     }
-    if (offer === "aaron" && (await aaronAlreadyBought(id, msgs))) {
+    if (aaronRules(offer) && (await alreadyBought(offer, id, msgs))) {
       await updateReactivationRow(offer, "leads", lead.id, { Status: "Skipped" });
       continue;
     }
-    if (offer === "aaron" && textedInLastDay(msgs)) continue;
+    if (aaronRules(offer) && textedInLastDay(msgs)) continue;
     const body = await generate(offer, {
       model: MODELS.firstText,
       system: firstTextSystem(offer),
@@ -553,6 +562,8 @@ async function* coldLeads(
     if (!more()) return;
     if (seen.has(contactId)) continue;
     seen.add(contactId);
+    // Newest first, so everything after this is older too.
+    if (beforeCutoff(offer, createdAt)) return;
     if (Date.now() - Date.parse(createdAt) < coldDays(offer) * DAY) continue;
     const quick = quickSkip(offer, contact?.phone, ignoreHours);
     if (quick) {
@@ -635,6 +646,7 @@ export async function runReplies(offer: ReactivationOffer, report: RunReport): P
     if (conv.lastMessageDate < cutoff) break;
     const lead = leadById.get(conv.contactId);
     if (!lead || lead.fields.Status === "Opted out" || conv.lastMessageDirection !== "inbound") continue;
+    if (beforeCutoff(offer, s(lead.fields["First Texted At"]))) continue;
     // Compared to the second: Airtable may drop milliseconds.
     const handledUpTo = s(lead.fields["Last Message At"]).slice(0, 19);
     if (new Date(conv.lastMessageDate).toISOString().slice(0, 19) <= handledUpTo) continue;
@@ -666,13 +678,13 @@ export async function runReplies(offer: ReactivationOffer, report: RunReport): P
     }
     if (lead.fields.Status === "Texted") fields.Status = "Replied";
 
-    const bought = offer === "aaron" && (await aaronAlreadyBought(conv.contactId, msgs));
+    const bought = aaronRules(offer) && (await alreadyBought(offer, conv.contactId, msgs));
     if (settings.engineOn && !bought && !(await deferReply(offer, conv.contactId))) {
       const c = await getContact(offer, conv.contactId);
       const timeZone = sendWindow(offer, c)?.timeZone ?? c.timezone ?? "America/New_York";
       const out = await generate(offer, {
         // User, 2026-12-01: Aaron runs on Haiku end to end (cost).
-        model: offer === "aaron" ? MODELS.firstText : MODELS.reply,
+        model: aaronRules(offer) ? MODELS.firstText : MODELS.reply,
         system: replySystem(offer),
         prompt: `Lead first name: ${firstNameOf(c) ?? "(unknown, don't use a name)"}
 Their local time now: ${localTime(timeZone)}
@@ -696,7 +708,7 @@ Answer their latest text.`,
           report.replies++;
         }
         // User, 2026-12-11: a lead who says they already talk to a specific rep gets posted to the team on Discord.
-        if (offer === "aaron" && parsed.rep_mentioned?.trim()) await flagRepMention(offer, c, parsed.rep_mentioned.trim(), fresh.map((m) => m.body ?? "").join(" / "));
+        if (aaronRules(offer) && parsed.rep_mentioned?.trim()) await flagRepMention(offer, c, parsed.rep_mentioned.trim(), fresh.map((m) => m.body ?? "").join(" / "));
         if (parsed.action === "booked") {
           Object.assign(fields, { Status: "Booked", "Booked At": new Date().toISOString(), "Booked For": parsed.booked_for });
           await flagBooked(offer, c, parsed.booked_for);
