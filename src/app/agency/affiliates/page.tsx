@@ -91,6 +91,7 @@ function previous(r: Range): Range | null {
 const money = (v: number) => v.toLocaleString("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 });
 const pct = (v: number | null) => (v === null || !Number.isFinite(v) ? "—" : `${(v * 100).toFixed(0)}%`);
 const num = (v: number) => v.toLocaleString("en-US");
+const plural = (n: number, word: string) => `${num(n)} ${word}${n === 1 ? "" : "s"}`;
 const fmtDay = (d: string, withYear = true) =>
   new Date(d + "T12:00:00Z").toLocaleDateString("en-US", { month: "short", day: "numeric", ...(withYear ? { year: "numeric" } : {}), timeZone: "UTC" });
 function periodText(r: Range): string {
@@ -257,8 +258,8 @@ function ClientCard({ row, prev }: { row: TrackerResponse["byAccount"][number]; 
         <div className="mb-3 text-sm font-bold text-white">Plans</div>
         <SplitBar
           parts={[
-            { label: "Monthly", value: row.monthly.cash, color, sub: `${num(row.monthly.purchases)} purchases` },
-            { label: "Yearly", value: row.yearly.cash, color: "#ffffff", sub: `${num(row.yearly.purchases)} purchases` },
+            { label: "Monthly", value: row.monthly.cash, color, sub: plural(row.monthly.purchases, "purchase") },
+            { label: "Yearly", value: row.yearly.cash, color: "#ffffff", sub: plural(row.yearly.purchases, "purchase") },
           ]}
         />
       </div>
@@ -308,7 +309,7 @@ function CashChart({ data, accounts }: { data: TrackerResponse; accounts: string
               </span>
             ))}
             <span>
-              {num(h.purchases)} purchases · {num(h.signups)} signups
+              {plural(h.purchases, "purchase")} · {plural(h.signups, "signup")}
             </span>
           </>
         ) : (
@@ -558,7 +559,7 @@ export default function AffiliateTrackerPage() {
                     </div>
                     <Bar value={t.cash ? b.cash / t.cash : 0} color={BRAND_COLOR[b.brand] ?? "#fff"} />
                     <div className="mt-1.5 text-sm text-white">
-                      {num(b.purchases)} purchases · {num(b.signups)} signups · {pct(b.conversion)} signup → buy
+                      {plural(b.purchases, "purchase")} · {plural(b.signups, "signup")} · {pct(b.conversion)} signup → buy
                       {b.reversals.count ? ` · ${num(b.reversals.count)} reversed` : ""}
                     </div>
                   </div>
@@ -568,8 +569,8 @@ export default function AffiliateTrackerPage() {
             <Panel title="Monthly vs yearly" sub="How buyers are paying.">
               <SplitBar
                 parts={[
-                  { label: "Monthly plans", value: t.monthly.cash, color: RED, sub: `${num(t.monthly.purchases)} purchases` },
-                  { label: "Yearly plans", value: t.yearly.cash, color: "#ffffff", sub: `${num(t.yearly.purchases)} purchases` },
+                  { label: "Monthly plans", value: t.monthly.cash, color: RED, sub: plural(t.monthly.purchases, "purchase") },
+                  { label: "Yearly plans", value: t.yearly.cash, color: "#ffffff", sub: plural(t.yearly.purchases, "purchase") },
                 ]}
               />
               <div className="mt-6 flex items-center justify-between rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3">
@@ -583,7 +584,11 @@ export default function AffiliateTrackerPage() {
         )}
 
         {data && (
-          <Panel className="mt-6" title="Every purchase" sub={data.recent.length === 200 ? "Newest 200 in this range." : `${num(data.recent.length)} in this range.`}>
+          <Panel className="mt-6" title="Every purchase" sub={(() => {
+              const rev = data.recent.filter((e) => e.reversed).length;
+              const base = data.recent.length === 200 ? "Newest 200 in this range" : `${plural(data.recent.length, "purchase")} in this range`;
+              return rev ? `${base}, ${num(rev)} of them reversed (crossed out, not in cash).` : `${base}.`;
+            })()}>
             <div className="max-h-[560px] overflow-auto pr-1">
               {data.recent.length === 0 && <div className="py-10 text-center text-white">No purchases in this range.</div>}
               <ul className="divide-y divide-white/10">
