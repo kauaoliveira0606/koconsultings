@@ -6,6 +6,7 @@ import { RevenueBreakdown, addCash } from "@/components/dashboard/RevenueBreakdo
 import { OfferSplitSection } from "@/components/dashboard/OfferSplitSection";
 import { SalesCycleSection } from "@/components/dashboard/SalesCycleSection";
 import type { SalesCycleResponse } from "@/lib/sales-cycle";
+import { AddOnOrders, BronsonAiMrr } from "@/components/dashboard/BronsonWhopSections";
 import { MetricGroups } from "@/components/dashboard/MetricGroups";
 import { HeroStat } from "@/components/dashboard/HeroStat";
 import { rangePeriodLabel } from "@/lib/range-label";
@@ -430,8 +431,16 @@ export default function OverviewPage() {
         <SalesCycleSection apiPath="/api/bronson/overview/sales-cycle" range={range} period={period} />
       </DashboardSection>
 
-      {/* BRONSON AI: the $147/mo subscription, its own product (not part of the webinar). */}
-      <DashboardSection title="Bronson AI ($147/mo)">
+      {/* TEMPLATES & SOPS: sold on their own on Whop, tracked like order bumps. */}
+      <DashboardSection title="Templates & SOPs">
+        <AddOnOrders range={range} period={period} />
+      </DashboardSection>
+
+      {/* BRONSON AI: the monthly subscription, its own product (not part of the webinar). MRR is live from Whop; the rest is the form. */}
+      <DashboardSection title="Bronson AI">
+        <div className="mb-4">
+          <BronsonAiMrr range={range} period={period} />
+        </div>
         <MetricGroups
           groups={[
             {
@@ -484,7 +493,7 @@ export default function OverviewPage() {
           ]}
         />
         <p className="mt-3 text-sm text-[var(--text-muted)]">
-          From the Marketing Daily Metrics form (the closers&apos; EOD fills the Sold count on days the form left blank). Bronson AI cash counts in Total Cash Collected, ROAS, Net Cash and the paid / organic splits, with 2.5% processing and no sales commission.
+          The four cards on top come straight from Whop. The rest is from the Marketing Daily Metrics form (the closers&apos; EOD fills the Sold count on days the form left blank). Bronson AI cash counts in Total Cash Collected, ROAS, Net Cash and the paid / organic splits, with 2.5% processing and no sales commission.
         </p>
       </DashboardSection>
 

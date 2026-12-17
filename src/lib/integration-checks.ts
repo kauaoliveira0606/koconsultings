@@ -1,4 +1,5 @@
 import { airtableListFresh } from "@/lib/airtable/client";
+import { checkWhop, whopConfigured } from "@/lib/bronson-whop";
 import { easternDateString } from "@/lib/date-range";
 import { jeremyConfigured, listJeremyTools } from "@/lib/jeremy-mcp";
 
@@ -140,7 +141,9 @@ const CHECKS: Record<string, Check> = {
   },
 
   async Whop() {
-    return { state: "unverified", detail: "The dashboard has no Whop key, so it can't check this. Payments reach Discord through n8n." };
+    if (!whopConfigured()) return { state: "unverified", detail: "The dashboard has no Whop key here, so it can't check this." };
+    const products = await checkWhop();
+    return { state: "connected", detail: `Whop answered with ${products} products. Feeds Templates & SOPs and Bronson AI MRR on the Overview.` };
   },
   async Supabase() {
     return { state: "unverified", detail: "The dashboard has no Supabase key and doesn't read from it." };
