@@ -198,7 +198,7 @@ function SplitBar({ parts }: { parts: { label: string; value: number; color: str
 function ClientLogo({ account, size = 44 }: { account: string; size?: number }) {
   const s = CLIENT_STYLE[account];
   return (
-    <span className="flex shrink-0 items-center justify-center overflow-hidden rounded-lg bg-white" style={{ width: size, height: size }}>
+    <span className="flex shrink-0 items-center justify-center overflow-hidden rounded-lg bg-[#fff]" style={{ width: size, height: size }}>
       {s ? <Image src={s.logo} alt="" width={size - 6} height={size - 6} className="object-contain" /> : null}
     </span>
   );
@@ -402,7 +402,7 @@ export default function AffiliateTrackerPage() {
   return (
     <div className="relative -m-4 min-h-screen sm:-m-6 lg:-m-8">
       {/* Full-bleed KO Growth backdrop, same as the hiring page. */}
-      <div className="pointer-events-none fixed inset-0 z-0 bg-black">
+      <div className="pointer-events-none fixed inset-0 z-0 bg-[#000]">
         <div className="absolute top-[-12rem] left-1/2 h-[36rem] w-[70rem] -translate-x-1/2 rounded-full bg-[#DC2626]/15 blur-[140px]" />
       </div>
 
@@ -437,7 +437,7 @@ export default function AffiliateTrackerPage() {
         </header>
 
         {/* Filters */}
-        <div className="sticky top-0 z-20 -mx-4 mt-6 border-b border-white/10 bg-black/85 px-4 py-3 backdrop-blur sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8">
+        <div className="sticky top-0 z-20 -mx-4 mt-6 border-b border-white/10 bg-[#000]/85 px-4 py-3 backdrop-blur sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8">
           <div className="flex flex-wrap items-center gap-3">
             <Segmented
               value={client}
@@ -593,7 +593,7 @@ export default function AffiliateTrackerPage() {
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="font-bold text-white">{e.accountLabel}</span>
-                        <span className="rounded-full px-2 py-0.5 text-xs font-bold text-black" style={{ background: BRAND_COLOR[e.brand] ?? "#fff" }}>
+                        <span className="rounded-full px-2 py-0.5 text-xs font-bold text-[#000]" style={{ background: BRAND_COLOR[e.brand] ?? "#fff" }}>
                           {e.brandLabel}
                         </span>
                         {e.billing && (
