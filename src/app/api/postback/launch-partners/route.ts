@@ -50,20 +50,35 @@ function easternDay(raw: string): string {
   return new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit" }).format(date);
 }
 
+/**
+ * Payload (from the portal's own preview, 2026-12-16):
+ * { event: "conversion_lead" | "conversion_purchase" | "conversion_reversed",
+ *   brand: { id, name: "High Level" },
+ *   conversion: { actionId, eventType: "lead" | "purchase", status, plan, planName, promoCode ("yearly"...),
+ *                 commission, reversedCommission (on reversals, where commission is 0), conversionDate },
+ *   customer, lead, tracking: { subid1, subid2, subid3 } }
+ * A reversal keeps the purchase's actionId + eventType, so it updates the purchase row in place.
+ */
 async function save(payload: Payload, webhookType: string) {
   const f = flatten(payload);
   const raw = JSON.stringify(payload);
-  const id = pick(f, ["conversionid", "actionid", "eventid", "transactionid", "orderid", "id"]);
-  const amount = Number(pick(f, ["affiliaterevenue", "commission", "commissionamount", "payout", "revenue", "amount"]).replace(/[$,]/g, ""));
+  const conv = (payload.conversion ?? {}) as Payload;
+  const brandObj = payload.brand as Payload | string | undefined;
+  const event = String(payload.event ?? webhookType ?? "");
+  const eventType = String(conv.eventType ?? pick(f, ["eventtype", "type"]) ?? "").toLowerCase() || event.replace(/^conversion_/, "");
+  const actionId = String(conv.actionId ?? pick(f, ["actionid", "conversionid", "transactionid", "orderid"]) ?? "");
+  const reversed = event.includes("revers") || String(conv.status ?? "").toLowerCase() === "reversed";
+  const amount = Number(reversed && conv.reversedCommission != null ? conv.reversedCommission : conv.commission ?? pick(f, ["commission", "affiliaterevenue", "payout"]));
+  const billingHint = `${conv.promoCode ?? ""} ${conv.planName ?? ""} ${conv.plan ?? ""}`.toLowerCase();
   const fields: Payload = {
-    Key: id || `noid-${createHash("sha1").update(raw + randomUUID()).digest("hex").slice(0, 16)}`,
-    Date: easternDay(pick(f, ["conversiondate", "eventdate", "date", "createdat", "timestamp"])),
-    Brand: pick(f, ["brandname", "brand", "brandslug", "campaignname", "campaign"]) || "GoHighLevel",
-    Event: pick(f, ["eventtype", "event", "type", "conversiontype"]) || webhookType,
-    Status: pick(f, ["status", "state"]),
-    "Billing Period": pick(f, ["billingperiod", "billingcycle", "interval", "period"]),
-    Plan: pick(f, ["planname", "plan", "product", "productname"]),
-    "Webhook Type": webhookType,
+    Key: actionId ? `${actionId}::${eventType}` : `noid-${createHash("sha1").update(raw + randomUUID()).digest("hex").slice(0, 16)}`,
+    Date: easternDay(String(conv.conversionDate ?? pick(f, ["conversiondate", "date", "createdat", "receivedat"]))),
+    Brand: (typeof brandObj === "object" ? String(brandObj?.name ?? "") : String(brandObj ?? "")) || "GoHighLevel",
+    Event: eventType || event,
+    Status: reversed ? "REVERSED" : String(conv.status ?? pick(f, ["status"])).toUpperCase(),
+    "Billing Period": /year|annual/.test(billingHint) ? "yearly" : /month/.test(billingHint) ? "monthly" : "",
+    Plan: String(conv.planName ?? conv.plan ?? ""),
+    "Webhook Type": event,
     Raw: raw.slice(0, 90_000),
     "Received At": new Date().toISOString(),
   };
@@ -90,7 +105,7 @@ export async function POST(request: Request) {
   }
   const b = body as Payload | null;
   const webhookType = String(request.headers.get("x-webhook-event") ?? b?.event ?? b?.type ?? "");
-  const list = Array.isArray(body) ? body : Array.isArray(b?.data) ? (b!.data as unknown[]) : [b?.data && typeof b.data === "object" ? { ...b, ...(b.data as Payload) } : body];
+  const list = Array.isArray(body) ? body : [body];
   try {
     for (const ev of list.slice(0, 100)) await save((ev ?? {}) as Payload, webhookType);
   } catch (err) {
