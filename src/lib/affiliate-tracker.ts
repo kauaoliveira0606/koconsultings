@@ -31,12 +31,10 @@ const CACHE_MS = 5 * 60 * 1000;
 
 export type AccountKey = "ad-ventur" | "setterhq" | "ecom-mba" | "section-8-playbook" | string;
 
-/** Accounts we know. Any other account the login can see still shows, under its portal name. */
+/** The clients we track (user 2026-12-16: only Bronson and Aaron; other accounts on the login are ignored). */
 export const ACCOUNTS: { key: AccountKey; label: string; client: string | null; affconId: string | null; pcn: "bronson" | "aaron" | null }[] = [
   { key: "ad-ventur", label: "Ad-ventur", client: "Bronson", affconId: "7e6a9358-a3be-47d0-9706-f361dd1688eb", pcn: "bronson" },
   { key: "setterhq", label: "SetterHQ", client: "Aaron", affconId: "f1da3126-38b4-43dd-9b98-5f398729fa4c", pcn: "aaron" },
-  { key: "ecom-mba", label: "Ecom MBA", client: "eComMBA", affconId: "ec7c7741-f9c3-4b98-9dd5-1607338b0d48", pcn: null },
-  { key: "section-8-playbook", label: "Section 8 Playbook", client: "Kaden & Caleb", affconId: "c9eca14e-f501-4496-9426-0ada6654d25a", pcn: null },
 ];
 /** Launch Partners (GoHighLevel) belongs to Bronson's account. */
 const LAUNCH_PARTNERS_ACCOUNT: AccountKey = "ad-ventur";
@@ -137,9 +135,10 @@ async function loadAffcon(): Promise<{ events: TrackerEvent[]; extraAccounts: { 
   for (const a of affiliates) {
     const known = ACCOUNTS.find((x) => x.affconId === a.id);
     keyById.set(a.id, known?.key ?? a.slug);
-    if (!known) extraAccounts.push({ key: a.slug, label: a.name });
+
   }
-  const ids = affiliates.map((a) => a.id).join(",");
+  const ids = affiliates.filter((a) => ACCOUNTS.some((x) => x.affconId === a.id)).map((a) => a.id).join(",");
+  if (!ids) return { events: [], extraAccounts: [] };
   const select = "action_id,affiliate_id,brand,event_type,status,commission_amount,billing_period,plan,affiliate_local_date";
   const rows: AffconRow[] = [];
   for (let offset = 0; offset < 200_000; offset += 1000) {
@@ -327,7 +326,7 @@ export type TrackerResponse = {
   totals: Metrics;
   byAccount: ({ key: string; label: string; client: string | null } & Metrics)[];
   byBrand: ({ brand: string; label: string } & Metrics)[];
-  series: { date: string; cash: number; purchases: number; signups: number }[];
+  series: { date: string; cash: number; purchases: number; signups: number; byAccount: Record<string, number> }[];
   seriesUnit: "day" | "month";
   recent: (TrackerEvent & { accountLabel: string; brandLabel: string })[];
   sources: SourceStatus[];
@@ -381,11 +380,11 @@ export function buildTracker(data: Loaded, opts: { start: string | null; end: st
     const days = Math.round((Date.parse(sEnd) - Date.parse(sStart)) / 86400000) + 1;
     seriesUnit = days > 124 ? "month" : "day";
     const keyOf = (d: string) => (seriesUnit === "month" ? d.slice(0, 7) : d);
-    const buckets = new Map<string, { cash: number; purchases: number; signups: number }>();
+    const buckets = new Map<string, { cash: number; purchases: number; signups: number; byAccount: Record<string, number> }>();
     const cur = new Date(sStart + "T12:00:00Z");
     const last = new Date(sEnd + "T12:00:00Z");
     while (cur <= last) {
-      buckets.set(keyOf(cur.toISOString().slice(0, 10)), { cash: 0, purchases: 0, signups: 0 });
+      buckets.set(keyOf(cur.toISOString().slice(0, 10)), { cash: 0, purchases: 0, signups: 0, byAccount: {} });
       cur.setUTCDate(cur.getUTCDate() + 1);
     }
     for (const e of scoped) {
@@ -395,6 +394,7 @@ export function buildTracker(data: Loaded, opts: { start: string | null; end: st
       if (e.type === "purchase" && !e.reversed) {
         b.purchases++;
         b.cash += e.cash;
+        b.byAccount[e.account] = (b.byAccount[e.account] ?? 0) + e.cash;
       }
     }
     series = [...buckets.entries()].map(([date, v]) => ({ date, ...v }));
