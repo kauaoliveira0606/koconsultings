@@ -211,7 +211,8 @@ export default function AffiliateTrackerPage() {
         : `${shortDate(range.start)} – ${shortDate(range.end)}`
       : "All Time";
   const t = data?.totals;
-  const accountLabel = account === "all" ? "All accounts" : data?.accounts.find((a) => a.key === account)?.label ?? account;
+  const acct = data?.accounts.find((a) => a.key === account);
+  const accountLabel = account === "all" ? "All clients" : acct ? `${acct.client ?? acct.label}${acct.client ? ` (${acct.label})` : ""}` : account;
   const brandText = brand === "all" ? "all brands" : data?.byBrand.find((b) => b.brand === brand)?.label ?? brand;
   const failing = data?.sources.filter((s) => !s.ok) ?? [];
 
@@ -229,7 +230,7 @@ export default function AffiliateTrackerPage() {
             </span>
           </h1>
           <p className="mt-2 text-sm text-[var(--text)]">
-            Every affiliate account in one place, straight from the partner portals: Affiliate Consulting (Base44, Wix) and
+            Every client&apos;s affiliate account in one place, straight from the partner portals: Affiliate Consulting (Base44, Wix) and
             Launch Partners (GoHighLevel). Cash is commission on purchases that weren&apos;t reversed. Refreshes every 5 minutes.
           </p>
         </div>
@@ -250,14 +251,14 @@ export default function AffiliateTrackerPage() {
 
       <div className="mb-8 space-y-3 rounded-lg border border-[var(--panel-border)] bg-[var(--panel-bg)] p-4">
         <div className="flex flex-wrap items-center gap-2">
-          <span className="w-20 text-xs font-semibold uppercase tracking-wide text-[var(--text-strong)]">Account</span>
+          <span className="w-20 text-xs font-semibold uppercase tracking-wide text-[var(--text-strong)]">Client</span>
           <Pill active={account === "all"} onClick={() => setAccount("all")}>
-            All Accounts
+            All Clients
           </Pill>
           {(data?.accounts ?? []).map((a) => (
             <Pill key={a.key} active={account === a.key} onClick={() => setAccount(a.key)}>
-              {a.label}
-              {a.client ? ` (${a.client})` : ""}
+              {a.client ?? a.label}
+              <span className="ml-1.5 text-xs opacity-80">{a.client ? a.label : ""}</span>
             </Pill>
           ))}
         </div>
@@ -357,9 +358,9 @@ export default function AffiliateTrackerPage() {
       </DashboardSection>
 
       {data && account === "all" && (
-        <DashboardSection title="By Account">
+        <DashboardSection title="By Client">
           <MetricsTable
-            rows={data.byAccount.map((a) => ({ ...a, name: a.label, sub: a.client }))}
+            rows={data.byAccount.map((a) => ({ ...a, name: a.client ?? a.label, sub: a.client ? a.label : null }))}
             total={data.totals}
           />
         </DashboardSection>
@@ -378,7 +379,7 @@ export default function AffiliateTrackerPage() {
               <thead className="sticky top-0 bg-[#0c1734]">
                 <tr className="text-left text-xs font-semibold uppercase tracking-wide text-[var(--text-strong)]">
                   <th className="px-3 py-2.5">Date</th>
-                  <th className="px-3 py-2.5">Account</th>
+                  <th className="px-3 py-2.5">Client</th>
                   <th className="px-3 py-2.5">Brand</th>
                   <th className="px-3 py-2.5">Plan</th>
                   <th className="px-3 py-2.5">Billing</th>

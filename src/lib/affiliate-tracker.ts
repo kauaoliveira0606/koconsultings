@@ -74,20 +74,36 @@ const isReversedStatus = (s: string) => /revers|refund|cancel|declin|reject|char
 // ---------- Affiliate Consulting ----------
 let affconToken: { token: string; exp: number } | null = null;
 
+/**
+ * Access token for the portal. Normal path: the n8n workflow "Agency · Affiliate Tracker
+ * token broker" (vGF1Ut8WSSa51ITg) signs in with the login saved in n8n and returns a
+ * 1-hour token, so the password never has to live on Vercel (env AFFCON_TOKEN_BROKER_URL +
+ * AFFCON_TOKEN_BROKER_KEY). AFFCON_EMAIL + AFFCON_PASSWORD, if ever set, are used instead.
+ * Cached per server instance until 2 minutes before it expires (~1 n8n execution an hour at most per instance).
+ */
 async function affconLogin(): Promise<string> {
-  if (affconToken && affconToken.exp > Date.now() + 60_000) return affconToken.token;
+  if (affconToken && affconToken.exp > Date.now() + 120_000) return affconToken.token;
   const email = process.env.AFFCON_EMAIL;
   const password = process.env.AFFCON_PASSWORD;
-  if (!email || !password) throw new Error("Affiliate Consulting login is not set up (AFFCON_EMAIL / AFFCON_PASSWORD missing on Vercel).");
-  const res = await fetch(`${AFFCON_API}/auth/v1/token?grant_type=password`, {
-    method: "POST",
-    headers: { apikey: AFFCON_KEY, "Content-Type": "application/json" },
-    body: JSON.stringify({ email, password }),
-    cache: "no-store",
-  });
+  const brokerUrl = process.env.AFFCON_TOKEN_BROKER_URL;
+  const brokerKey = process.env.AFFCON_TOKEN_BROKER_KEY;
+  let res: Response;
+  if (email && password) {
+    res = await fetch(`${AFFCON_API}/auth/v1/token?grant_type=password`, {
+      method: "POST",
+      headers: { apikey: AFFCON_KEY, "Content-Type": "application/json" },
+      body: JSON.stringify({ email, password }),
+      cache: "no-store",
+    });
+  } else if (brokerUrl && brokerKey) {
+    res = await fetch(brokerUrl, { method: "POST", headers: { "x-tracker-key": brokerKey }, cache: "no-store" });
+  } else {
+    throw new Error("Affiliate Consulting login is not set up (AFFCON_TOKEN_BROKER_URL / AFFCON_TOKEN_BROKER_KEY missing on Vercel).");
+  }
   if (!res.ok) throw new Error(`Affiliate Consulting login failed (${res.status}).`);
-  const j = (await res.json()) as { access_token: string; expires_in: number };
-  affconToken = { token: j.access_token, exp: Date.now() + j.expires_in * 1000 };
+  const j = (await res.json()) as { access_token?: string; expires_in?: number };
+  if (!j.access_token) throw new Error("Affiliate Consulting login returned no token.");
+  affconToken = { token: j.access_token, exp: Date.now() + (j.expires_in ?? 3600) * 1000 };
   return j.access_token;
 }
 
@@ -384,7 +400,7 @@ export function buildTracker(data: Loaded, opts: { start: string | null; end: st
     series = [...buckets.entries()].map(([date, v]) => ({ date, ...v }));
   }
 
-  const label = new Map(data.accounts.map((a) => [a.key, a.label]));
+  const label = new Map(data.accounts.map((a) => [a.key, a.client ?? a.label]));
   const recent = scoped
     .filter((e) => e.type === "purchase")
     .sort((a, b) => b.date.localeCompare(a.date))
