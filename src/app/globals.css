@@ -649,3 +649,55 @@ body {
   font-size: 0.85rem;
   line-height: 1.35rem;
 }
+
+/*
+ * KO Growth theme for the /agency pages (user 2026-12-16): the hiring page's
+ * black + red look. Layered on deepspace (so its class remaps still apply) and
+ * scoped to .ko-growth, so Bronson / Aval / Aaron are untouched. Text stays
+ * pure white: no gray text anywhere.
+ */
+[data-theme="deepspace"].ko-growth {
+  --app-bg:
+    radial-gradient(1100px 620px at 50% -12%, rgba(220, 38, 38, 0.2), transparent 62%),
+    radial-gradient(900px 700px at 110% 40%, rgba(220, 38, 38, 0.06), transparent 60%),
+    #000;
+  --panel-bg: rgba(255, 255, 255, 0.04);
+  --panel-subtle: rgba(255, 255, 255, 0.05);
+  --panel-border: rgba(255, 255, 255, 0.1);
+  --text-strong: #ffffff;
+  --text: #ffffff;
+  --text-muted: #ffffff;
+  --accent: #ef4444;
+  --btn-active-bg: #dc2626;
+  --btn-active-fg: #ffffff;
+  --chart-cash: #ef4444;
+  --chart-spend: #ffffff;
+  --cell-current-bg: rgba(220, 38, 38, 0.32);
+}
+.ko-growth :is(div, section, details, article)[class*="bg-[var(--panel-bg)]"] {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 14px 34px -18px rgba(0, 0, 0, 0.9);
+}
+.ko-growth .ko-hero {
+  background: rgba(255, 255, 255, 0.04) !important;
+  border-color: rgba(255, 255, 255, 0.1) !important;
+}
+.ko-growth .ko-hero-value[data-status="none"] {
+  background-image: linear-gradient(100deg, #ffffff 0%, #ffffff 55%, #fca5a5 100%) !important;
+}
+.ko-growth .text-slate-300,
+.ko-growth .text-slate-400,
+.ko-growth .text-sky-300 {
+  color: #ffffff !important;
+}
+.ko-growth .border-sky-400\/40 {
+  border-color: rgba(220, 38, 38, 0.55) !important;
+}
+.ko-growth .bg-sky-400\/\[0\.08\] {
+  background-color: rgba(220, 38, 38, 0.14) !important;
+}
+.ko-growth .bg-gradient-to-b.from-sky-300 {
+  background: #dc2626 !important;
+}
+.ko-growth [class*="rgba(142,197,255"] {
+  box-shadow: 0 4px 14px -4px rgba(220, 38, 38, 0.6) !important;
+}

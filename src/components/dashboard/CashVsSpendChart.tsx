@@ -46,12 +46,12 @@ export function CashVsSpendChart({ data }: { data: Point[] }) {
 
   return (
     <div className="rounded-lg border border-[var(--panel-border)] bg-[var(--panel-bg)] p-4">
-      <div className="mb-3 flex items-center gap-4 text-xs text-[var(--text-muted)]">
+      <div className="mb-3 flex items-center gap-4 text-sm font-semibold text-[var(--text-strong)]">
         <span className="flex items-center gap-1.5">
-          <span className="h-2 w-2 rounded-full" style={{ background: "#818cf8" }} /> Cash
+          <span className="h-2 w-2 rounded-full" style={{ background: "var(--chart-cash)" }} /> Cash
         </span>
         <span className="flex items-center gap-1.5">
-          <span className="h-2 w-2 rounded-full" style={{ background: "#64748b" }} /> Ad Spend
+          <span className="h-2 w-2 rounded-full" style={{ background: "var(--chart-spend)" }} /> Ad Spend
         </span>
       </div>
       <svg viewBox={`0 0 ${width} ${height}`} className="w-full" role="img">
@@ -65,14 +65,14 @@ export function CashVsSpendChart({ data }: { data: Point[] }) {
               stroke="var(--panel-border)"
               strokeDasharray={v === 0 ? undefined : "3 3"}
             />
-            <text x={padding.left - 8} y={y(v)} textAnchor="end" dominantBaseline="middle" fontSize="11" fill="var(--text-muted)">
+            <text x={padding.left - 8} y={y(v)} textAnchor="end" dominantBaseline="middle" fontSize="13" fill="var(--text-muted)">
               {axisLabel(v)}
             </text>
           </g>
         ))}
-        <path d={cashArea} fill="#818cf8" fillOpacity={0.15} stroke="none" />
-        <path d={linePath("cash")} fill="none" stroke="#818cf8" strokeWidth={2.5} />
-        <path d={linePath("adSpend")} fill="none" stroke="#64748b" strokeWidth={2} strokeDasharray="4 3" />
+        <path d={cashArea} fill="var(--chart-cash)" fillOpacity={0.15} stroke="none" />
+        <path d={linePath("cash")} fill="none" stroke="var(--chart-cash)" strokeWidth={2.5} />
+        <path d={linePath("adSpend")} fill="none" stroke="var(--chart-spend)" strokeWidth={2} strokeDasharray="4 3" />
         {data.map((d, i) =>
           i % labelEvery === 0 || i === data.length - 1 ? (
             <text

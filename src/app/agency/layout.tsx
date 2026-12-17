@@ -17,8 +17,8 @@ export default function AgencyLayout({ children }: { children: ReactNode }) {
     <RangeProvider initialPreset="this_month" refreshIntervalMs={60_000}>
       <div
         data-theme="deepspace"
-        style={{ background: "var(--app-bg)" }}
-        className="min-h-screen text-[var(--text)]"
+        className="ko-growth min-h-screen text-[var(--text)]"
+        style={{ background: "var(--app-bg)", backgroundAttachment: "fixed" }}
       >
         <main className="mx-auto max-w-7xl p-4 sm:p-6 lg:p-8 2xl:max-w-[1600px]">{children}</main>
       </div>

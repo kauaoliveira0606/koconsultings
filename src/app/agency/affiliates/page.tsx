@@ -1,16 +1,15 @@
 "use client";
 
 import Image from "next/image";
-import Link from "next/link";
 import { useMemo, useState } from "react";
 import useSWR from "swr";
 import { addDaysToDateString, easternDateString } from "@/lib/date-range";
 import type { Metrics, TrackerResponse } from "@/lib/affiliate-tracker";
+import { KoGrowthHeader } from "@/components/brand/KoGrowth";
 
 /* ------------------------------------------------------------------ brand */
 
 const RED = "#DC2626";
-const RED_LIGHT = "#EF4444";
 
 const CLIENT_STYLE: Record<string, { color: string; logo: string }> = {
   "ad-ventur": { color: "#F97316", logo: "/brand/bronson-logo.png" },
@@ -18,18 +17,6 @@ const CLIENT_STYLE: Record<string, { color: string; logo: string }> = {
 };
 const BRAND_COLOR: Record<string, string> = { base44: "#F472B6", wix: "#FACC15", gohighlevel: "#34D399" };
 const ATTRIBUTION_GOAL = 0.9;
-
-function KoGrowthMark({ className }: { className?: string }) {
-  return (
-    <svg viewBox="0 0 64 64" className={className} aria-hidden>
-      <rect width="64" height="64" rx="16" fill={RED} />
-      <rect x="15" y="14" width="8" height="36" fill="#fff" />
-      <path d="M23 35 41 50" stroke="#fff" strokeWidth="8" />
-      <path d="M23 33 40 20" stroke="#fff" strokeWidth="8" />
-      <path d="M33 13h17v17z" fill="#fff" />
-    </svg>
-  );
-}
 
 /* ------------------------------------------------------------------ dates */
 
@@ -408,34 +395,11 @@ export default function AffiliateTrackerPage() {
       </div>
 
       <div className="relative z-10 mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
-        <header className="flex flex-wrap items-center justify-between gap-4">
-          <div className="flex items-center gap-4">
-            <KoGrowthMark className="h-12 w-12 drop-shadow-[0_8px_30px_rgba(220,38,38,0.45)]" />
-            <div className="leading-none">
-              <div className="text-2xl font-black tracking-tight text-white">
-                KO <span style={{ color: RED_LIGHT }}>GROWTH</span>
-              </div>
-              <div className="mt-1.5 text-sm font-bold tracking-[0.25em] text-white uppercase">Affiliate Tracker</div>
-            </div>
-          </div>
-          <div className="flex flex-wrap items-center gap-3">
-            <span className="flex items-center gap-2 rounded-full border border-[#DC2626]/40 bg-[#DC2626]/10 px-3 py-1 text-sm font-semibold text-white">
-              <span className="relative flex h-2 w-2">
-                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[#DC2626] opacity-75" />
-                <span className="relative inline-flex h-2 w-2 rounded-full bg-[#DC2626]" />
-              </span>
-              Live
-              {data && (
-                <span className="font-normal">
-                  · updated {new Date(data.fetchedAt).toLocaleTimeString("en-US", { timeZone: "America/New_York", hour: "numeric", minute: "2-digit" })} ET
-                </span>
-              )}
-            </span>
-            <Link href="/agency" className="rounded-full border border-white/15 px-3 py-1 text-sm font-semibold text-white hover:bg-white/10">
-              ← Agency
-            </Link>
-          </div>
-        </header>
+        <KoGrowthHeader
+          page="Affiliate Tracker"
+          updated={data ? `${new Date(data.fetchedAt).toLocaleTimeString("en-US", { timeZone: "America/New_York", hour: "numeric", minute: "2-digit" })} ET` : null}
+          links={[{ href: "/agency", label: "← Agency" }]}
+        />
 
         {/* Filters */}
         <div className="sticky top-0 z-20 -mx-4 mt-6 border-b border-white/10 bg-[#000]/85 px-4 py-3 backdrop-blur sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8">

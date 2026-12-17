@@ -1,14 +1,13 @@
 "use client";
 
-import { HeroStat, HERO_GRADIENT } from "@/components/dashboard/HeroStat";
-import { DashboardSection } from "@/components/dashboard/StatCardGrid";
+import Image from "next/image";
 import { RangeFilterBar } from "@/components/dashboard/RangeFilterBar";
 import { CashVsSpendChart } from "@/components/dashboard/CashVsSpendChart";
 import { AgencyCashCalendar } from "@/components/dashboard/AgencyCashCalendar";
 import { AgencyExpenses } from "@/components/dashboard/AgencyExpenses";
+import { KoGrowthHeader, KoPanel, KO_RED } from "@/components/brand/KoGrowth";
 import { useSharedRange } from "@/lib/range-context";
 import { useSectionData } from "@/lib/use-section-data";
-import { formatStatValue } from "@/lib/format";
 import { rangePeriodLabel } from "@/lib/range-label";
 
 type ClientMetrics = {
@@ -64,396 +63,308 @@ type MetricsResponse = {
   byDay: { date: string; cash: number; adSpend: number }[];
 };
 
-const CLIENT_ROWS: { key: keyof MetricsResponse["clients"]; label: string; dot: string }[] = [
-  { key: "bronson", label: "Bronson", dot: "#f97316" },
-  { key: "aval", label: "Aval", dot: "#a855f7" },
-];
-
-// Same card surface as the HeroStat cards, so the table sits in the same family.
-const PANEL_GRADIENT =
-  "linear-gradient(160deg, rgba(30,41,59,0.75) 0%, rgba(13,18,30,0.92) 60%, rgba(10,14,24,0.95) 100%)";
-const GRADIENT_TEXT = {
-  backgroundImage: HERO_GRADIENT,
-  WebkitBackgroundClip: "text",
-  backgroundClip: "text",
-  color: "transparent",
+const CLIENTS = {
+  bronson: { name: "Bronson", logo: "/brand/bronson-logo.png", color: "#F97316" },
+  aval: { name: "Aval", logo: "/brand/aval-logo.png", color: "#A855F7" },
 } as const;
+
+/* ------------------------------------------------------------------ format */
+
+const money = (v: number | null | undefined) =>
+  v === null || v === undefined || !Number.isFinite(v)
+    ? "—"
+    : v.toLocaleString("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 });
+const minus = (v: number | undefined) => (v === undefined ? "—" : `−${money(Math.abs(v))}`);
+const signed = (v: number | undefined) => (v === undefined ? "—" : v < 0 ? `−${money(Math.abs(v))}` : money(v));
+
+/* ------------------------------------------------------------------ pieces */
+
+function Logo({ src, size = 44 }: { src: string; size?: number }) {
+  return (
+    <span className="flex shrink-0 items-center justify-center overflow-hidden rounded-xl bg-[#fff]" style={{ width: size, height: size }}>
+      <Image src={src} alt="" width={size - 6} height={size - 6} className="object-contain" />
+    </span>
+  );
+}
+
+function Stat({ label, value, sub, tone }: { label: string; value: string; sub?: string; tone?: "good" | "bad" }) {
+  return (
+    <div className="rounded-2xl border border-white/10 bg-white/[0.04] p-5">
+      <div className="text-xs font-bold tracking-[0.18em] text-[#fff] uppercase">{label}</div>
+      <div
+        className={`mt-2 text-3xl font-black tracking-tight tabular-nums sm:text-4xl ${
+          tone === "bad" ? "text-red-400" : tone === "good" ? "text-emerald-400" : "text-[#fff]"
+        }`}
+      >
+        {value}
+      </div>
+      {sub ? <div className="mt-2 text-sm leading-snug text-[#fff]">{sub}</div> : null}
+    </div>
+  );
+}
+
+type Step = { label: string; value: number | undefined; kind: "start" | "minus" | "total"; note?: string };
+
+/** Cash at the top, each cost taken off, the totals in bold: where every dollar went. */
+function Waterfall({ steps, base }: { steps: Step[]; base: number }) {
+  return (
+    <div className="space-y-3">
+      {steps.map((s) => {
+        const v = s.value ?? 0;
+        const w = base > 0 ? Math.min(1, Math.abs(v) / base) * 100 : 0;
+        const negativeTotal = s.kind === "total" && v < 0;
+        const color = s.kind === "minus" ? "rgba(248,113,113,0.55)" : s.kind === "start" ? "#ffffff" : negativeTotal ? "#f87171" : KO_RED;
+        return (
+          <div key={s.label} className={s.kind === "total" ? "rounded-xl bg-white/[0.05] px-3 py-2.5" : "px-3"}>
+            <div className="flex items-baseline justify-between gap-4">
+              <span className={`text-[#fff] ${s.kind === "minus" ? "text-sm font-semibold" : "text-base font-black"}`}>
+                {s.kind === "minus" ? "− " : s.kind === "total" ? "= " : ""}
+                {s.label}
+              </span>
+              <span
+                className={`tabular-nums ${
+                  s.kind === "minus" ? "text-sm font-bold text-red-400" : negativeTotal ? "text-lg font-black text-red-400" : "text-lg font-black text-[#fff]"
+                }`}
+              >
+                {s.kind === "minus" ? minus(s.value) : signed(s.value)}
+              </span>
+            </div>
+            <div className="mt-1.5 h-2 rounded-full bg-white/10">
+              <div className="h-2 rounded-full" style={{ width: `${w}%`, background: color }} />
+            </div>
+            {s.note ? <div className="mt-1 text-sm text-[#fff]">{s.note}</div> : null}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+function Line({ label, value, bold, bad }: { label: string; value: string; bold?: boolean; bad?: boolean }) {
+  return (
+    <div className={`flex justify-between gap-4 py-1.5 ${bold ? "border-t border-white/10 pt-2.5 font-black" : ""}`}>
+      <span className={`text-[#fff] ${bold ? "" : "text-sm"}`}>{label}</span>
+      <span className={`tabular-nums ${bad ? "text-red-400" : "text-[#fff]"} ${bold ? "" : "text-sm font-semibold"}`}>{value}</span>
+    </div>
+  );
+}
+
+function ClientCard({
+  client,
+  c,
+  children,
+}: {
+  client: keyof typeof CLIENTS;
+  c: ClientMetrics | undefined;
+  children?: React.ReactNode;
+}) {
+  const meta = CLIENTS[client];
+  return (
+    <div className="relative overflow-hidden rounded-2xl border border-white/10 bg-white/[0.04] p-6">
+      <div className="absolute inset-x-0 top-0 h-1" style={{ background: meta.color }} />
+      <div className="flex items-center gap-4">
+        <Logo src={meta.logo} size={48} />
+        <div className="text-xl font-black text-[#fff]">{meta.name}</div>
+      </div>
+
+      <div className="mt-6 grid grid-cols-2 gap-4">
+        <div>
+          <div className="text-xs font-bold tracking-[0.18em] text-[#fff] uppercase">Cash collected</div>
+          <div className="mt-1 text-3xl font-black tracking-tight text-[#fff] tabular-nums">{money(c?.cash)}</div>
+        </div>
+        <div>
+          <div className="text-xs font-bold tracking-[0.18em] text-[#fff] uppercase">Your share</div>
+          <div className={`mt-1 text-3xl font-black tracking-tight tabular-nums ${(c?.agencyProfit ?? 0) < 0 ? "text-red-400" : "text-[#fff]"}`}>
+            {signed(c?.agencyProfit)}
+          </div>
+        </div>
+      </div>
+
+      <div className="mt-5 rounded-xl bg-white/[0.04] px-4 py-2">
+        <Line label="Cash collected" value={money(c?.cash)} />
+        <Line label="Ad spend" value={minus(c?.adSpend)} bad />
+        <Line label="Sales team payouts" value={minus(c?.salesTeamPayout)} bad />
+        <Line label="Expenses" value={minus(c?.expenses)} bad />
+        <Line label="Fees" value={minus(c?.fees)} bad />
+        <Line label="Profit" value={signed(c?.profit)} bold bad={(c?.profit ?? 0) < 0} />
+      </div>
+      {children}
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ page */
 
 export default function AgencyPage() {
   const { range, setRange } = useSharedRange();
   const period = rangePeriodLabel(range);
   const { data } = useSectionData<MetricsResponse>("/api/agency/overview/metrics", range);
   const pace = data?.pacing ?? null;
-  const paceLabel = pace
+  const paceMonth = pace
     ? new Date(`${pace.monthStart}T00:00:00Z`).toLocaleString("en-US", { month: "long", timeZone: "UTC" })
     : null;
+  // The sales manager left after September 2026: only show the cut when the range has one.
+  const hasCut = !!data && data.salesManagerCut !== 0;
+  const split = data?.bronsonSplit;
 
-  const totalRow = data
-    ? {
-        adSpend: data.totalAdSpend,
-        cash: data.totalCashCollected,
-        profit: data.totalProfit,
-        salesTeamPayout: data.totalSalesTeamPayout,
-        expenses: data.totalExpenses,
-        fees: data.totalFees,
-        agencyProfit: data.totalAgencyProfit,
-        salesManagerCut: data.salesManagerCut,
-        personalProfit: data.myProfit,
-      }
-    : null;
-
-  // The sales manager left after September 2026: no card or column once the range has no cut.
-  const hasSalesManagerCut = !!data && data.salesManagerCut !== 0;
+  const steps: Step[] = data
+    ? [
+        { label: "Cash collected", value: data.totalCashCollected, kind: "start" },
+        { label: "Ad spend", value: data.totalAdSpend, kind: "minus" },
+        { label: "Sales team payouts", value: data.totalSalesTeamPayout, kind: "minus" },
+        { label: "Expenses", value: data.totalExpenses, kind: "minus" },
+        { label: "Fees", value: data.totalFees, kind: "minus", note: "2.5% processing on high ticket, VIP and Bronson AI, plus 15% on financed deals (from Oct 2026)." },
+        { label: "Total profit", value: data.totalProfit, kind: "total" },
+        { label: "Clients' part of the profit", value: data.totalProfit - data.totalAgencyProfit, kind: "minus", note: "Each client keeps the rest under their own profit-share deal." },
+        { label: "Agency profit", value: data.totalAgencyProfit, kind: "total" },
+        ...(hasCut
+          ? ([
+              { label: "Sales manager cut", value: data.salesManagerCut, kind: "minus" },
+              { label: "My profit", value: data.myProfit, kind: "total" },
+            ] as Step[])
+          : []),
+      ]
+    : [];
 
   return (
     <div>
-      <div className="mb-8 flex flex-wrap items-center justify-between gap-4">
-        <div className="max-w-3xl">
-          <h1 className="flex items-center gap-3 text-2xl font-bold text-[var(--text-strong)]">
-            Agency
-            <span className="flex items-center gap-1.5 rounded-full border border-emerald-400/40 bg-emerald-400/[0.08] px-2.5 py-0.5 text-xs font-medium text-emerald-300">
-              <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-400" /> Live
-            </span>
-          </h1>
-          <p className="mt-2 text-sm text-[var(--text-muted)]">
-            Every client combined. Bronson&apos;s affiliate cash is real: what the affiliate portal
-            actually tracked, not what was logged. Ad spend, sales team payouts, expenses and
-            fees (2.5% processing on high ticket, VIP and Bronson AI, plus 15% on financed deals, from October 2026) come off first, then each
-            offer&apos;s profit-share.
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-3">
-          <a
-            href="/agency/affiliates"
-            className="rounded-full border border-[var(--panel-border)] bg-[var(--panel-subtle)] px-3 py-1.5 text-sm font-medium text-[var(--text-strong)] hover:border-[var(--accent)]"
-          >
-            Affiliate Tracker →
-          </a>
-          <RangeFilterBar value={range} onChange={setRange} />
-        </div>
+      <KoGrowthHeader page="Agency HQ" links={[{ href: "/agency/affiliates", label: "Affiliate Tracker →" }]} />
+
+      {/* Dates, pinned while scrolling */}
+      <div className="sticky top-0 z-20 -mx-4 mt-6 border-b border-white/10 bg-[#000]/85 px-4 py-3 backdrop-blur sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8">
+        <RangeFilterBar value={range} onChange={setRange} />
       </div>
 
-      <DashboardSection title="Keystone Metrics">
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
-          <HeroStat
-            label="Total Cash Collected"
-            value={data?.totalCashCollected}
-            format="currency"
-            period={period}
-            sub="Every client combined"
-          />
-          <HeroStat
-            label="Total Profit"
-            value={data?.totalProfit}
-            format="currency"
-            period={period}
-            sub="Cash − Ad Spend − Sales Team Payouts − Expenses − Fees, across all clients."
-          />
-          <HeroStat
-            label="Agency Profit"
-            value={data?.totalAgencyProfit}
-            format="currency"
-            period={period}
-            sub="KOconsultings' take-home — each client's own profit-share formula."
-          />
-          <HeroStat
-            label="My Profit"
-            value={data?.myProfit}
-            format="currency"
-            period={period}
-            sub={
-              !data
-                ? undefined
-                : hasSalesManagerCut
-                  ? `Agency Profit minus sales manager's 5% cut (${formatStatValue(data.salesManagerCut, "currency")}).`
-                  : "Your take-home. Same as Agency Profit: no sales manager cut."
-            }
-          />
-          <HeroStat
-            size="md"
-            label="Total Ad Spend"
-            value={data?.totalAdSpend}
-            format="currency"
-            sub="Every client combined"
-          />
-          <HeroStat
-            size="md"
-            label="Total Sales Team Payouts"
-            value={data?.totalSalesTeamPayout}
-            format="currency"
-            sub="Everything the sales teams were paid. Bronson: actual commissions from his Commissions tab; only the paid-traffic part comes off your split. Aval (from Oct 2026): 10%/20% weekday/weekend on Affiliate, 15% on High Ticket (5% setter + 10% closer)."
-          />
-          <HeroStat
-            size="md"
-            label="Bronson Owes You"
-            value={data?.bronsonTotalOwed}
-            format="currency"
-            sub={
-              data
-                ? `Your Bronson profit share (${formatStatValue(data.clients.bronson.agencyProfit, "currency")}) + bills you paid yourself (${formatStatValue(data.bronsonReimbursement, "currency")}).`
-                : undefined
-            }
-          />
-          <HeroStat
-            size="md"
-            label="Reimbursement From Bronson"
-            value={data?.bronsonReimbursement}
-            format="currency"
-            sub="Expenses marked I paid, sent back in full. They still come off paid profit before the split, so you each carry half the cost."
-          />
-          {hasSalesManagerCut && (
-            <HeroStat
-              size="md"
-              label="Sales Manager Cut"
-              value={data?.salesManagerCut}
-              format="currency"
-              sub="Through September 2026 only. Bronson: 5% of organic cash + 5% of paid profit. No cut on Aval. Comes out of your own take-home."
-            />
-          )}
+      {/* Headline */}
+      <section className="mt-8">
+        <p className="text-base font-semibold text-[#fff]">Bronson + Aval · {period ?? "All time"}</p>
+        <div className="mt-2 flex flex-wrap items-end gap-x-6 gap-y-2">
+          <div className={`text-6xl font-black tracking-tight tabular-nums sm:text-7xl ${(data?.myProfit ?? 0) < 0 ? "text-red-400" : "text-[#fff]"}`}>
+            {data ? signed(data.myProfit) : "…"}
+          </div>
+          <div className="pb-2">
+            <div className="text-lg font-bold text-[#fff]">your take-home</div>
+            {data ? (
+              <div className="text-sm text-[#fff]">
+                from {money(data.totalCashCollected)} collected{data.blendedRoas ? ` · ${data.blendedRoas.toFixed(2)}x ROAS` : ""}
+              </div>
+            ) : null}
+          </div>
         </div>
-      </DashboardSection>
+      </section>
 
-      <DashboardSection title="Pacing This Month">
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
-          <HeroStat
-            label="My Profit Pace"
-            value={pace?.myProfit}
-            format="currency"
-            period={paceLabel}
-            sub={pace ? `${formatStatValue(pace.myProfitToDate, "currency")} so far · ${pace.daysElapsed} of ${pace.daysTotal} days in` : "Starts once the 1st's forms are in"}
-          />
-          <HeroStat
-            label="Cash Pace"
-            value={pace?.cash}
-            format="currency"
-            period={paceLabel}
-            sub={pace ? `${formatStatValue(pace.cashToDate, "currency")} so far, Bronson + Aval` : undefined}
-          />
-          <HeroStat
-            label="Bronson Share Pace"
-            value={pace?.bronsonShare}
-            format="currency"
-            period={paceLabel}
-            sub="Paid and organic each projected, then the split rule"
-          />
-          <HeroStat
-            label="Aval Share Pace"
-            value={pace?.avalShare}
-            format="currency"
-            period={paceLabel}
-            sub="11.5% of profit, projected"
-          />
-        </div>
-        <p className="mt-3 text-xs text-[var(--text-muted)]">
-          Always this month, whatever range is picked above. Completed days only
-          {pace ? ` (through ${pace.through.slice(5).replace("-", "/")})` : ""}, projected to month end at the same daily rate. Bills are entered at month end and aren&apos;t in the pace until then.
-        </p>
-      </DashboardSection>
+      {/* Key numbers */}
+      <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <Stat label="Cash collected" value={money(data?.totalCashCollected)} sub="Every client combined." />
+        <Stat label="Total profit" value={signed(data?.totalProfit)} sub="After ad spend, payouts, expenses and fees." tone={(data?.totalProfit ?? 0) < 0 ? "bad" : undefined} />
+        <Stat label="Agency profit" value={signed(data?.totalAgencyProfit)} sub="KO Growth's share, by each client's deal." tone={(data?.totalAgencyProfit ?? 0) < 0 ? "bad" : undefined} />
+        <Stat
+          label="Bronson owes you"
+          value={money(data?.bronsonTotalOwed)}
+          sub={data ? `Your Bronson share + ${money(data.bronsonReimbursement)} in bills you paid for him.` : undefined}
+        />
+      </div>
 
-      <DashboardSection title="Bronson Split">
-        <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-          <SplitCard
-            title="Paid Traffic × 50%"
-            lines={[
-              ["Paid cash", data?.bronsonSplit.paidCash],
-              ["Ad spend, paid commissions, expenses, fees", data ? -data.bronsonSplit.paidCosts : undefined],
-              ["Paid profit", data?.bronsonSplit.paidProfit],
-            ]}
-            result={data?.bronsonSplit.paidShare}
-            note={
-              data && data.bronsonSplit.paidLoss < 0
-                ? "Paid ran at a loss: no 50% share, the loss comes off organic instead."
-                : undefined
-            }
-          />
-          <SplitCard
-            title="Organic × 20%"
-            lines={[
-              ["Organic cash after fees", data?.bronsonSplit.organicNet],
-              ...(data && data.bronsonSplit.paidLoss < 0
-                ? ([
-                    ["Paid loss taken off", data.bronsonSplit.paidLoss],
-                    ["Left to split", data.bronsonSplit.organicNet + data.bronsonSplit.paidLoss],
-                  ] as [string, number][])
-                : []),
-            ]}
-            result={data?.bronsonSplit.organicShare}
-          />
-          <SplitCard
-            title="Your Bronson Share"
-            lines={[
-              ["Paid leg", data?.bronsonSplit.paidShare],
-              ["Organic leg", data?.bronsonSplit.organicShare],
-            ]}
-            result={data?.clients.bronson.agencyProfit}
-          />
-        </div>
-      </DashboardSection>
+      {/* Waterfall */}
+      <KoPanel className="mt-6" title="Where the money went" sub="Start with every dollar collected, take off each cost, and what's left is yours.">
+        {data ? <Waterfall steps={steps} base={Math.max(data.totalCashCollected, 1)} /> : <div className="py-10 text-center text-[#fff]">Loading…</div>}
+      </KoPanel>
 
-      <DashboardSection title="Aval Split">
-        <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-          <SplitCard
-            title="Aval Profit"
-            lines={[
-              ["Cash collected", data?.clients.aval.cash],
-              ["Ad spend", data ? -data.clients.aval.adSpend : undefined],
-              ["Sales team payout", data ? -data.clients.aval.salesTeamPayout : undefined],
-              ["Fees", data ? -data.clients.aval.fees : undefined],
-            ]}
-            result={data?.clients.aval.profit}
-          />
-          <SplitCard
-            title="Your Aval Share × 11.5%"
-            lines={[["Aval profit", data?.clients.aval.profit]]}
-            result={data?.clients.aval.agencyProfit}
-            note="Before October 2026: 11.5% of cash minus ad spend, nothing else off."
-          />
-        </div>
-      </DashboardSection>
+      {/* Clients */}
+      <div className="mt-6 grid gap-6 lg:grid-cols-2">
+        <ClientCard client="bronson" c={data?.clients.bronson}>
+          <div className="mt-5">
+            <div className="mb-2 text-sm font-bold text-[#fff]">How your Bronson share is worked out</div>
+            <div className="grid grid-cols-2 gap-3">
+              <div className="rounded-xl bg-white/[0.04] p-3">
+                <div className="text-xs font-semibold text-[#fff]">Paid traffic × 50%</div>
+                <div className="mt-1 text-xl font-black text-[#fff] tabular-nums">{signed(split?.paidShare)}</div>
+                <div className="mt-1 text-sm text-[#fff]">
+                  {money(split?.paidCash)} paid cash, {minus(split?.paidCosts)} costs = {signed(split?.paidProfit)}
+                </div>
+              </div>
+              <div className="rounded-xl bg-white/[0.04] p-3">
+                <div className="text-xs font-semibold text-[#fff]">Organic × 20%</div>
+                <div className="mt-1 text-xl font-black text-[#fff] tabular-nums">{signed(split?.organicShare)}</div>
+                <div className="mt-1 text-sm text-[#fff]">{money(split?.organicNet)} organic cash after fees</div>
+              </div>
+            </div>
+            {split && split.paidLoss < 0 ? (
+              <div className="mt-3 rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-2.5 text-sm text-[#fff]">
+                Paid ran at a loss ({signed(split.paidLoss)}): no 50% share, and the loss comes off organic before the 20%.
+              </div>
+            ) : null}
+            <div className="mt-3 flex items-center justify-between rounded-xl border border-[#DC2626]/40 bg-[#DC2626]/10 px-4 py-3">
+              <span className="text-sm font-bold text-[#fff]">Bronson owes you</span>
+              <span className="text-lg font-black text-[#fff] tabular-nums">{money(data?.bronsonTotalOwed)}</span>
+            </div>
+            <div className="mt-1.5 text-sm text-[#fff]">
+              Your share plus {money(data?.bronsonReimbursement)} of bills you paid yourself (they still come off paid profit first, so you each carry half).
+            </div>
+            {hasCut && data ? (
+              <div className="mt-2 text-sm text-[#fff]">Sales manager cut: {minus(data.clients.bronson.salesManagerCut)} (5% of organic cash + 5% of paid profit, through Sept 2026).</div>
+            ) : null}
+          </div>
+        </ClientCard>
 
-      <DashboardSection title="By Client">
-        <div
-          className="overflow-x-auto rounded-2xl border border-white/[0.08] shadow-[0_20px_50px_-30px_rgba(0,0,0,0.8)]"
-          style={{ background: PANEL_GRADIENT }}
-        >
-          <table className="w-full text-sm tabular-nums">
-            <thead>
-              <tr className="border-b border-white/[0.08] text-left text-[11px] font-semibold uppercase tracking-[0.18em] text-slate-300">
-                <th className="px-5 py-4">Client</th>
-                <th className="px-5 py-4 text-right">Ad Spend</th>
-                <th className="px-5 py-4 text-right">Cash Collected</th>
-                <th className="px-5 py-4 text-right">Profit</th>
-                <th className="px-5 py-4 text-right">Sales Team Payout</th>
-                <th className="px-5 py-4 text-right">Expenses</th>
-                <th className="px-5 py-4 text-right">Fees</th>
-                <th className="px-5 py-4 text-right">Agency Profit</th>
-                {hasSalesManagerCut && (
-                  <th className="px-5 py-4 text-right">Sales Manager Payout</th>
-                )}
-                <th className="px-5 py-4 text-right">Personal Profit</th>
-              </tr>
-            </thead>
-            <tbody>
-              {CLIENT_ROWS.map(({ key, label, dot }) => {
-                const c = data?.clients[key];
-                return (
-                  <tr key={key} className="border-b border-white/[0.06] transition-colors hover:bg-white/[0.03]">
-                    <td className="px-5 py-4">
-                      <span className="flex items-center gap-2.5 font-semibold text-[var(--text-strong)]">
-                        <span className="h-2.5 w-2.5 rounded-full" style={{ background: dot, boxShadow: `0 0 10px ${dot}` }} />
-                        {label}
-                      </span>
-                    </td>
-                    <td className="px-5 py-4 text-right">{formatStatValue(c?.adSpend, "currency")}</td>
-                    <td className="px-5 py-4 text-right font-semibold text-sky-300">{formatStatValue(c?.cash, "currency")}</td>
-                    <td className="px-5 py-4 text-right">{formatStatValue(c?.profit, "currency")}</td>
-                    <td className="px-5 py-4 text-right">
-                      {formatStatValue(c?.salesTeamPayout, "currency")}
-                    </td>
-                    <td className="px-5 py-4 text-right text-rose-400">
-                      {formatStatValue(c?.expenses, "currency")}
-                    </td>
-                    <td className="px-5 py-4 text-right text-rose-400">
-                      {formatStatValue(c?.fees, "currency")}
-                    </td>
-                    <td className={`px-5 py-4 text-right font-semibold ${(c?.agencyProfit ?? 0) < 0 ? "text-rose-400" : "text-emerald-400"}`}>
-                      {formatStatValue(c?.agencyProfit, "currency")}
-                    </td>
-                    {hasSalesManagerCut && (
-                      <td className="px-5 py-4 text-right font-semibold text-rose-400">
-                        {formatStatValue(c?.salesManagerCut, "currency")}
-                      </td>
-                    )}
-                    <td className={`px-5 py-4 text-right font-semibold ${(c?.personalProfit ?? 0) < 0 ? "text-rose-400" : "text-emerald-400"}`}>
-                      {formatStatValue(c?.personalProfit, "currency")}
-                    </td>
-                  </tr>
-                );
-              })}
-              <tr className="bg-sky-400/[0.05] font-bold">
-                <td className="px-5 py-4 text-[11px] uppercase tracking-[0.18em] text-slate-300">Total</td>
-                <td className="px-5 py-4 text-right">{formatStatValue(totalRow?.adSpend, "currency")}</td>
-                <td className="px-5 py-4 text-right">
-                  <span style={GRADIENT_TEXT}>{formatStatValue(totalRow?.cash, "currency")}</span>
-                </td>
-                <td className="px-5 py-4 text-right">{formatStatValue(totalRow?.profit, "currency")}</td>
-                <td className="px-5 py-4 text-right">
-                  {formatStatValue(totalRow?.salesTeamPayout, "currency")}
-                </td>
-                <td className="px-5 py-4 text-right text-rose-400">
-                  {formatStatValue(totalRow?.expenses, "currency")}
-                </td>
-                <td className="px-5 py-4 text-right text-rose-400">
-                  {formatStatValue(totalRow?.fees, "currency")}
-                </td>
-                <td className="px-5 py-4 text-right text-emerald-400">
-                  {formatStatValue(totalRow?.agencyProfit, "currency")}
-                </td>
-                {hasSalesManagerCut && (
-                  <td className="px-5 py-4 text-right text-rose-400">
-                    {formatStatValue(totalRow?.salesManagerCut, "currency")}
-                  </td>
-                )}
-                <td className="px-5 py-4 text-right">
-                  <span style={GRADIENT_TEXT}>{formatStatValue(totalRow?.personalProfit, "currency")}</span>
-                </td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-      </DashboardSection>
+        <ClientCard client="aval" c={data?.clients.aval}>
+          <div className="mt-5">
+            <div className="mb-2 text-sm font-bold text-[#fff]">How your Aval share is worked out</div>
+            <div className="rounded-xl bg-white/[0.04] p-3">
+              <div className="text-xs font-semibold text-[#fff]">Profit × 11.5%</div>
+              <div className="mt-1 text-xl font-black text-[#fff] tabular-nums">{signed(data?.clients.aval.agencyProfit)}</div>
+              <div className="mt-1 text-sm text-[#fff]">
+                11.5% of {signed(data?.clients.aval.profit)} profit. Before Oct 2026 it was 11.5% of cash minus ad spend, nothing else off.
+              </div>
+            </div>
+            <div className="mt-3 text-sm text-[#fff]">
+              Sales team (from Oct 2026): 10% / 20% weekday / weekend on Affiliate, 15% on High Ticket (5% setter + 10% closer).
+            </div>
+          </div>
+        </ClientCard>
+      </div>
 
-      <DashboardSection title="Cash Collected vs Ad Spend">
+      {/* Pace */}
+      <KoPanel
+        className="mt-6"
+        title={`${paceMonth ?? "This month"} pace`}
+        sub={
+          pace
+            ? `Always this month, whatever dates are picked above. ${pace.daysElapsed} of ${pace.daysTotal} days done (through ${pace.through.slice(5).replace("-", "/")}), projected to month end at the same daily rate. Bills are only in once entered at month end.`
+            : "Starts once the 1st's forms are in."
+        }
+      >
+        {pace ? (
+          <>
+            <div className="h-2.5 rounded-full bg-white/10">
+              <div className="h-2.5 rounded-full bg-[#DC2626]" style={{ width: `${(pace.daysElapsed / pace.daysTotal) * 100}%` }} />
+            </div>
+            <div className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+              <Stat label="My profit pace" value={signed(pace.myProfit)} sub={`${signed(pace.myProfitToDate)} so far`} />
+              <Stat label="Cash pace" value={money(pace.cash)} sub={`${money(pace.cashToDate)} so far, Bronson + Aval`} />
+              <Stat label="Bronson share pace" value={signed(pace.bronsonShare)} sub="Paid and organic each projected, then the split." />
+              <Stat label="Aval share pace" value={signed(pace.avalShare)} sub="11.5% of projected profit." />
+            </div>
+          </>
+        ) : null}
+      </KoPanel>
+
+      <KoPanel className="mt-6" title="Cash collected vs ad spend" sub="Every client combined, by day.">
         <CashVsSpendChart data={data?.byDay ?? []} />
-      </DashboardSection>
+      </KoPanel>
 
-      <div className="mt-12">
+      <div className="mt-10">
         <AgencyExpenses />
       </div>
 
-      <DashboardSection title="Cash Calendar">
+      <KoPanel className="mt-10" title="Cash calendar" sub="What came in each day.">
         <AgencyCashCalendar />
-      </DashboardSection>
-    </div>
-  );
-}
+      </KoPanel>
 
-/** One leg of the Bronson split: the math lines, then the result in the hero gradient (rose when negative). */
-function SplitCard({
-  title,
-  lines,
-  result,
-  note,
-}: {
-  title: string;
-  lines: [string, number | undefined][];
-  result: number | undefined;
-  note?: string;
-}) {
-  const negative = (result ?? 0) < 0;
-  return (
-    <div
-      className="rounded-2xl border border-white/[0.08] p-5 shadow-[0_20px_50px_-30px_rgba(0,0,0,0.8)]"
-      style={{ background: PANEL_GRADIENT }}
-    >
-      <div className="text-[11px] font-semibold uppercase tracking-[0.22em] text-slate-300">{title}</div>
-      <div className="mt-3 space-y-1.5 text-sm tabular-nums">
-        {lines.map(([label, value]) => (
-          <div key={label} className="flex justify-between gap-4">
-            <span className="text-slate-400">{label}</span>
-            <span className={(value ?? 0) < 0 ? "text-rose-400" : "text-[var(--text-strong)]"}>
-              {formatStatValue(value, "currency")}
-            </span>
-          </div>
-        ))}
-      </div>
-      <div
-        className="mt-4 border-t border-white/[0.08] pt-3 text-3xl font-extrabold tabular-nums"
-        style={negative ? { color: "#fb7185" } : GRADIENT_TEXT}
-      >
-        {formatStatValue(result, "currency")}
-      </div>
-      {note ? <div className="mt-2 text-sm text-slate-400">{note}</div> : null}
+      <footer className="mt-10 flex flex-wrap items-center justify-between gap-3 border-t border-white/10 pt-6 pb-4 text-sm text-[#fff]">
+        <span>Bronson&apos;s affiliate cash is what the affiliate portal actually tracked, not what was logged.</span>
+        <span className="font-semibold">© {new Date().getFullYear()} KO Growth</span>
+      </footer>
     </div>
   );
 }
