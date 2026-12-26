@@ -7,7 +7,7 @@
  *    Read live from `impact_events` with the agency login (env AFFCON_EMAIL +
  *    AFFCON_PASSWORD), every account that login can see, all history. Cached 5 min.
  *  - Launch Partners portal (launchpartners.affiliates.express): GoHighLevel,
- *    Bronson's account. Its webhook posts each conversion to
+ *    one account each for Bronson and Aaron. Each webhook posts each conversion to
  *    /api/postback/launch-partners, which upserts Airtable "Launch Partners Events".
  *  - Affiliate Lab portal (affiliatelab.ai, a Base44 app): LLC (Doola + Northwest) and
  *    Wix Domain for Bronson, LLC for Aaron. Read live with each client's own login
@@ -39,8 +39,8 @@ export const ACCOUNTS: { key: AccountKey; label: string; client: string | null; 
   { key: "ad-ventur", label: "Ad-ventur", client: "Bronson", affconId: "7e6a9358-a3be-47d0-9706-f361dd1688eb", pcn: "bronson" },
   { key: "setterhq", label: "SetterHQ", client: "Aaron", affconId: "f1da3126-38b4-43dd-9b98-5f398729fa4c", pcn: "aaron" },
 ];
-/** Launch Partners (GoHighLevel) belongs to Bronson's account. */
-const LAUNCH_PARTNERS_ACCOUNT: AccountKey = "ad-ventur";
+/** Launch Partners (GoHighLevel): Aaron's webhook rows have this Key prefix, every other row is Bronson's. */
+export const LAUNCH_PARTNERS_AARON_PREFIX = "aaron:";
 
 export type TrackerEvent = {
   id: string;
@@ -193,7 +193,7 @@ async function loadLaunchPartners(): Promise<TrackerEvent[]> {
       return {
         id: String(f.Key),
         date: String(f.Date).slice(0, 10),
-        account: LAUNCH_PARTNERS_ACCOUNT,
+        account: String(f.Key ?? "").startsWith(LAUNCH_PARTNERS_AARON_PREFIX) ? "setterhq" : "ad-ventur",
         brand: normalizeBrand((f.Brand as string) || "gohighlevel"),
         type: /purchase|sale|order|paid|subscri/.test(ev) ? "purchase" : /sign|lead|trial|regist/.test(ev) ? "signup" : "other",
         status,
@@ -340,7 +340,9 @@ async function loadAll(): Promise<Loaded> {
     ...ACCOUNTS.map((a) => ({ key: a.key, label: a.label, client: a.client, hasPcn: !!a.pcn })),
     ...affcon.extraAccounts.map((a) => ({ ...a, client: null, hasPcn: false })),
   ];
-  return { events: [...affcon.events, ...lp, ...lab.flat()], closes, sources, accounts, fetchedAt: new Date().toISOString() };
+  // Monthly vs yearly only matters for Base44 (user 2026-12-26).
+  const events = [...affcon.events, ...lp, ...lab.flat()].map((e) => (e.brand === "base44" ? e : { ...e, billing: null }));
+  return { events, closes, sources, accounts, fetchedAt: new Date().toISOString() };
 }
 
 export async function loadTracker(force = false): Promise<Loaded> {

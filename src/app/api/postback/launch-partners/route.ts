@@ -1,9 +1,10 @@
 import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
+import { LAUNCH_PARTNERS_AARON_PREFIX } from "@/lib/affiliate-tracker";
 import { BRONSON_BASE_ID } from "@/lib/airtable/tables";
 
 /**
  * Webhook receiver for the Launch Partners affiliate portal (launchpartners.affiliates.express),
- * Bronson's GoHighLevel account. Each conversion is upserted into Airtable
+ * Bronson's and Aaron's GoHighLevel accounts (Aaron's URL adds &account=aaron). Each conversion is upserted into Airtable
  * "Launch Partners Events" (Bronson base) on Key = conversion id, so a status change
  * or reversal updates the same row. Feeds the Affiliate Tracker on /agency/affiliates.
  *
@@ -59,7 +60,7 @@ function easternDay(raw: string): string {
  *   customer, lead, tracking: { subid1, subid2, subid3 } }
  * A reversal keeps the purchase's actionId + eventType, so it updates the purchase row in place.
  */
-async function save(payload: Payload, webhookType: string) {
+async function save(payload: Payload, webhookType: string, keyPrefix: string) {
   const f = flatten(payload);
   const raw = JSON.stringify(payload);
   const conv = (payload.conversion ?? {}) as Payload;
@@ -73,7 +74,7 @@ async function save(payload: Payload, webhookType: string) {
   const amount = Number(reversed && conv.reversedCommission != null ? conv.reversedCommission : conv.commission ?? pick(f, ["commission", "affiliaterevenue", "payout"]));
   const billingHint = `${conv.promoCode ?? ""} ${conv.planName ?? ""} ${conv.plan ?? ""}`.toLowerCase();
   const fields: Payload = {
-    Key: actionId ? `${actionId}::${eventType}` : `noid-${createHash("sha1").update(raw + randomUUID()).digest("hex").slice(0, 16)}`,
+    Key: actionId ? `${keyPrefix}${actionId}::${eventType}` : `${keyPrefix}noid-${createHash("sha1").update(raw + randomUUID()).digest("hex").slice(0, 16)}`,
     Date: easternDay(String(conv.conversionDate ?? pick(f, ["conversiondate", "date", "createdat", "receivedat"]))),
     Brand: (typeof brandObj === "object" ? String(brandObj?.name ?? "") : String(brandObj ?? "")) || "GoHighLevel",
     Event: eventType || event,
@@ -100,6 +101,9 @@ async function save(payload: Payload, webhookType: string) {
 export async function POST(request: Request) {
   const url = new URL(request.url);
   if (!authorized(url.searchParams.get("key"))) return Response.json({ error: "Invalid key" }, { status: 401 });
+  const account = url.searchParams.get("account") ?? "bronson";
+  if (account !== "bronson" && account !== "aaron") return Response.json({ error: "Unknown account" }, { status: 400 });
+  const keyPrefix = account === "aaron" ? LAUNCH_PARTNERS_AARON_PREFIX : "";
   const text = await request.text();
   let body: unknown = null;
   try {
@@ -111,7 +115,7 @@ export async function POST(request: Request) {
   const webhookType = String(request.headers.get("x-webhook-event") ?? b?.event ?? b?.type ?? "");
   const list = Array.isArray(body) ? body : [body];
   try {
-    for (const ev of list.slice(0, 100)) await save((ev ?? {}) as Payload, webhookType);
+    for (const ev of list.slice(0, 100)) await save((ev ?? {}) as Payload, webhookType, keyPrefix);
   } catch (err) {
     console.error("launch-partners postback", err);
     return Response.json({ error: "Could not save" }, { status: 502 });

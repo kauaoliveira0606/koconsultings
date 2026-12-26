@@ -22,7 +22,10 @@ const PORTAL_LINKS: Record<string, { label: string; href: string }[]> = {
     { label: "Shopify + Base44", href: "https://app.affiliateconsulting.com/#" },
     { label: "LLC + Wix Domain", href: "https://affiliatelab.ai/dashboard" },
   ],
-  setterhq: [{ label: "LLC", href: "https://affiliatelab.ai/dashboard" }],
+  setterhq: [
+    { label: "GoHighLevel", href: "https://launchpartners.affiliates.express/home" },
+    { label: "LLC", href: "https://affiliatelab.ai/dashboard" },
+  ],
 };
 const BRAND_COLOR: Record<string, string> = { base44: "#F472B6", wix: "#FACC15", gohighlevel: "#34D399", shopify: "#A3E635", llc: "#A78BFA" };
 const ATTRIBUTION_GOAL = 0.9;
@@ -207,7 +210,7 @@ function attributionLine(m: Metrics): string {
   return `${num(m.attribution.portalPurchases)} of ${num(m.attribution.closes)} logged closes showed up on the portal (through ${fmtDay(m.attribution.through, false)}).`;
 }
 
-function ClientCard({ row, prev }: { row: TrackerResponse["byAccount"][number]; prev?: Metrics }) {
+function ClientCard({ row, prev, showPlans }: { row: TrackerResponse["byAccount"][number]; prev?: Metrics; showPlans: boolean }) {
   const color = CLIENT_STYLE[row.key]?.color ?? RED;
   return (
     <div className="relative overflow-hidden rounded-2xl border border-white/10 bg-white/[0.04] p-6">
@@ -270,15 +273,15 @@ function ClientCard({ row, prev }: { row: TrackerResponse["byAccount"][number]; 
         </div>
       </div>
 
-      <div className="mt-6">
-        <div className="mb-3 text-sm font-bold text-white">Plans</div>
+      {showPlans && <div className="mt-6">
+        <div className="mb-3 text-sm font-bold text-white">Base44 plans</div>
         <SplitBar
           parts={[
             { label: "Monthly", value: row.monthly.cash, color, sub: plural(row.monthly.purchases, "purchase") },
             { label: "Yearly", value: row.yearly.cash, color: "#ffffff", sub: plural(row.yearly.purchases, "purchase") },
           ]}
         />
-      </div>
+      </div>}
 
       <div className="mt-6 flex items-center justify-between rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3">
         <span className="text-sm font-bold text-white">Reversals</span>
@@ -413,6 +416,7 @@ export default function AffiliateTrackerPage() {
   const shownAccounts = (data?.byAccount ?? []).map((a) => a.key);
   const clientName = client === "all" ? "Bronson + Aaron" : data?.accounts.find((a) => a.key === client)?.client ?? client;
   const brandName = brand === "all" ? "All brands" : data?.byBrand.find((b) => b.brand === brand)?.label ?? brand;
+  const showPlans = brand === "all" || brand === "base44"; // monthly vs yearly is Base44 only
   const failing = data?.sources.filter((s) => !s.ok) ?? [];
   const inputCls = "rounded-lg border border-white/15 bg-white/[0.06] px-3 py-1.5 text-sm font-semibold text-white [color-scheme:dark]";
 
@@ -532,7 +536,7 @@ export default function AffiliateTrackerPage() {
         {data && (
           <div className={`mt-6 grid gap-6 ${data.byAccount.length > 1 ? "lg:grid-cols-2" : ""}`}>
             {data.byAccount.map((row) => (
-              <ClientCard key={row.key} row={row} prev={prevRange ? prev?.byAccount.find((x) => x.key === row.key) : undefined} />
+              <ClientCard key={row.key} row={row} showPlans={showPlans} prev={prevRange ? prev?.byAccount.find((x) => x.key === row.key) : undefined} />
             ))}
           </div>
         )}
@@ -559,13 +563,13 @@ export default function AffiliateTrackerPage() {
                 ))}
               </div>
             </Panel>
-            <Panel title="Monthly vs yearly" sub="How buyers are paying.">
-              <SplitBar
+            <Panel title={showPlans ? "Base44: monthly vs yearly" : "Reversals"} sub={showPlans ? "How Base44 buyers are paying." : undefined}>
+              {showPlans && <SplitBar
                 parts={[
                   { label: "Monthly plans", value: t.monthly.cash, color: RED, sub: plural(t.monthly.purchases, "purchase") },
                   { label: "Yearly plans", value: t.yearly.cash, color: "#ffffff", sub: plural(t.yearly.purchases, "purchase") },
                 ]}
-              />
+              />}
               <div className="mt-6 flex items-center justify-between rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3">
                 <span className="text-sm font-bold text-white">Reversals</span>
                 <span className="text-sm font-semibold text-white tabular-nums">
