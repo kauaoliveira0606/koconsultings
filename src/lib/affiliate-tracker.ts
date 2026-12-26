@@ -3,17 +3,20 @@
  *
  * Sources
  *  - Affiliate Consulting portal (app.affiliateconsulting.com, Supabase behind
- *    api.affiliateconsulting.com): Base44 + Wix, and any brand it adds later.
+ *    api.affiliateconsulting.com): Base44, Wix, Shopify, and any brand it adds later.
  *    Read live from `impact_events` with the agency login (env AFFCON_EMAIL +
  *    AFFCON_PASSWORD), every account that login can see, all history. Cached 5 min.
  *  - Launch Partners portal (launchpartners.affiliates.express): GoHighLevel,
  *    Bronson's account. Its webhook posts each conversion to
  *    /api/postback/launch-partners, which upserts Airtable "Launch Partners Events".
+ *  - Affiliate Lab portal (affiliatelab.ai, a Base44 app): LLC (Doola + Northwest) and
+ *    Wix Domain for Bronson, LLC for Aaron. Read live with each client's own login
+ *    (env AFFLAB_BRONSON_EMAIL / _PASSWORD and AFFLAB_AARON_EMAIL / _PASSWORD).
  *
  * Rules (same as the portal and the Overview attribution section)
  *  - Cash = commission on purchases that are not reversed (APPROVED / LOCKED / PENDING).
  *  - Reversals are counted on their own, never inside purchases or cash.
- *  - Conversion = purchases ÷ signups.
+ *  - Conversion = purchases ÷ signups (Affiliate Lab sales left out: it reports no signups).
  *  - Attribution = portal purchases ÷ closes in the team's Affiliate PCN log,
  *    never counting today (the portal is 1 to 8 hours behind).
  */
@@ -50,10 +53,13 @@ export type TrackerEvent = {
   cash: number;
   billing: "monthly" | "yearly" | null;
   plan: string | null;
-  source: "affiliateconsulting" | "launchpartners";
+  source: "affiliateconsulting" | "launchpartners" | "affiliatelab";
 };
 
-export type SourceStatus = { source: string; ok: boolean; message: string; events: number };
+/** A portal whose login was never added: shown on the page, but not a failed load. */
+class NotConnectedError extends Error {}
+
+export type SourceStatus = { source: string; ok: boolean; pending?: boolean; message: string; events: number };
 
 // ---------- brands ----------
 export function normalizeBrand(raw: string | null | undefined): string {
@@ -61,10 +67,12 @@ export function normalizeBrand(raw: string | null | undefined): string {
   if (!b) return "unknown";
   if (b.includes("base44")) return "base44";
   if (b.includes("wix")) return "wix";
+  // Every LLC formation partner is one offer to us; the partner's name shows as the plan.
+  if (b.includes("llc") || b.includes("doola") || b.includes("northwest") || b.includes("nwra")) return "llc";
   if (b.includes("highlevel") || b === "ghl" || b.includes("gohighlevel")) return "gohighlevel";
   return b;
 }
-export const BRAND_LABELS: Record<string, string> = { base44: "Base44", wix: "Wix", gohighlevel: "GoHighLevel" };
+export const BRAND_LABELS: Record<string, string> = { base44: "Base44", wix: "Wix", gohighlevel: "GoHighLevel", shopify: "Shopify", llc: "LLC" };
 export const brandLabel = (b: string) => BRAND_LABELS[b] ?? b.charAt(0).toUpperCase() + b.slice(1);
 
 const isReversedStatus = (s: string) => /revers|refund|cancel|declin|reject|chargeback|void/i.test(s);
@@ -198,6 +206,95 @@ async function loadLaunchPartners(): Promise<TrackerEvent[]> {
     });
 }
 
+// ---------- Affiliate Lab ----------
+const AFFLAB_APP = "https://affiliatelab.ai/api/apps/6a32a83ccb840b2e503f4748";
+const AFFLAB_FROM = "2026-01-01";
+const AFFLAB_LOGINS: { account: AccountKey; client: string; offers: string; env: string }[] = [
+  { account: "ad-ventur", client: "Bronson", offers: "LLC, Wix Domain", env: "AFFLAB_BRONSON" },
+  { account: "setterhq", client: "Aaron", offers: "LLC", env: "AFFLAB_AARON" },
+];
+const AFFLAB_PLANS: Record<string, string> = { doola: "Doola", northwest: "Northwest", wix: "Domain" };
+
+type AfflabRow = {
+  id: string;
+  program: string | null;
+  program_label?: string | null;
+  action_date?: string | null; // getSubDashboard
+  sale_date?: string | null; // getPartnerSales
+  status: string | null;
+  earning: number | null;
+};
+
+async function afflabPost<T>(path: string, body: unknown, token?: string): Promise<T> {
+  const res = await fetch(`${AFFLAB_APP}${path}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+    body: JSON.stringify(body),
+    cache: "no-store",
+  });
+  if (!res.ok) throw new Error(`Affiliate Lab ${path.split("/").pop()} failed (${res.status}).`);
+  return res.json() as Promise<T>;
+}
+
+/** The portal reports in Pacific time; plain dates are already its own day. */
+function pacificDay(raw: string): string {
+  if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) return raw;
+  const d = new Date(raw);
+  if (Number.isNaN(d.getTime())) return raw.slice(0, 10);
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "America/Los_Angeles", year: "numeric", month: "2-digit", day: "2-digit" }).format(d);
+}
+
+/** Our own sales only: overrides on partners we referred are left out. */
+async function loadAffiliateLab(login: (typeof AFFLAB_LOGINS)[number]): Promise<TrackerEvent[]> {
+  const email = process.env[`${login.env}_EMAIL`];
+  const password = process.env[`${login.env}_PASSWORD`];
+  if (!email || !password) throw new NotConnectedError("Not connected yet: the portal login still has to be added.");
+  const { access_token: token } = await afflabPost<{ access_token?: string }>("/auth/login", { email, password });
+  if (!token) throw new Error("Affiliate Lab login returned no token.");
+
+  const range = { start_date: AFFLAB_FROM, end_date: pacificDay(new Date().toISOString()) };
+  const loadPartnerSales = async () => {
+    const items: AfflabRow[] = [];
+    let cursor: string | null = null;
+    for (let page = 0; page < 200; page++) {
+      const r: { items?: AfflabRow[]; has_more?: boolean; next_cursor?: string | null } = await afflabPost(
+        "/functions/getPartnerSales",
+        { ...range, preview: false, ...(cursor ? { cursor } : {}) },
+        token
+      );
+      items.push(...(r.items ?? []));
+      if (!r.has_more || !r.next_cursor) break;
+      cursor = r.next_cursor;
+    }
+    return items;
+  };
+  // The portal itself adds these two lists together: network conversions + per-sale partners.
+  const [dash, partnerSales] = await Promise.all([
+    afflabPost<{ conversions?: AfflabRow[] }>("/functions/getSubDashboard", range, token),
+    loadPartnerSales(),
+  ]);
+  const toEvent = (r: AfflabRow, prefix: string, rawDate: string): TrackerEvent => {
+    const status = (r.status ?? "").toUpperCase();
+    return {
+      id: `afflab-${prefix}-${r.id}`,
+      date: pacificDay(rawDate),
+      account: login.account,
+      brand: normalizeBrand(r.program),
+      type: "purchase",
+      status,
+      reversed: isReversedStatus(status),
+      cash: Number(r.earning) || 0,
+      billing: null,
+      plan: AFFLAB_PLANS[(r.program ?? "").toLowerCase()] ?? r.program_label ?? null,
+      source: "affiliatelab",
+    };
+  };
+  return [
+    ...(dash.conversions ?? []).flatMap((r) => (r.action_date ? [toEvent(r, "c", r.action_date)] : [])),
+    ...partnerSales.flatMap((r) => (r.sale_date ? [toEvent(r, "p", r.sale_date)] : [])),
+  ];
+}
+
 // ---------- PCN closes (attribution denominator) ----------
 type Close = { date: string; account: AccountKey; brand: string };
 async function loadCloses(): Promise<Close[]> {
@@ -221,22 +318,29 @@ let inflight: Promise<Loaded> | null = null;
 
 async function loadAll(): Promise<Loaded> {
   const sources: SourceStatus[] = [];
-  const [affcon, lp, closes] = await Promise.all([
+  const [affcon, lp, closes, ...lab] = await Promise.all([
     loadAffcon().then(
-      (v) => (sources.push({ source: "Affiliate Consulting (Base44, Wix)", ok: true, message: "Live", events: v.events.length }), v),
-      (e: Error) => (sources.push({ source: "Affiliate Consulting (Base44, Wix)", ok: false, message: e.message, events: 0 }), { events: [], extraAccounts: [] })
+      (v) => (sources.push({ source: "Affiliate Consulting (Base44, Wix, Shopify)", ok: true, message: "Live", events: v.events.length }), v),
+      (e: Error) => (sources.push({ source: "Affiliate Consulting (Base44, Wix, Shopify)", ok: false, message: e.message, events: 0 }), { events: [], extraAccounts: [] })
     ),
     loadLaunchPartners().then(
       (v) => (sources.push({ source: "Launch Partners (GoHighLevel)", ok: true, message: v.length ? "Webhook" : "Webhook, no conversions yet", events: v.length }), v),
       (e: Error) => (sources.push({ source: "Launch Partners (GoHighLevel)", ok: false, message: e.message, events: 0 }), [] as TrackerEvent[])
     ),
     loadCloses(),
+    ...AFFLAB_LOGINS.map((l) => {
+      const source = `Affiliate Lab, ${l.client} (${l.offers})`;
+      return loadAffiliateLab(l).then(
+        (v) => (sources.push({ source, ok: true, message: "Live", events: v.length }), v),
+        (e: Error) => (sources.push({ source, ok: false, pending: e instanceof NotConnectedError, message: e.message, events: 0 }), [] as TrackerEvent[])
+      );
+    }),
   ]);
   const accounts = [
     ...ACCOUNTS.map((a) => ({ key: a.key, label: a.label, client: a.client, hasPcn: !!a.pcn })),
     ...affcon.extraAccounts.map((a) => ({ ...a, client: null, hasPcn: false })),
   ];
-  return { events: [...affcon.events, ...lp], closes, sources, accounts, fetchedAt: new Date().toISOString() };
+  return { events: [...affcon.events, ...lp, ...lab.flat()], closes, sources, accounts, fetchedAt: new Date().toISOString() };
 }
 
 export async function loadTracker(force = false): Promise<Loaded> {
@@ -245,7 +349,7 @@ export async function loadTracker(force = false): Promise<Loaded> {
     inflight = loadAll()
       .then((data) => {
         // Don't keep a failed load for 5 minutes.
-        if (data.sources.every((s) => s.ok)) cache = { at: Date.now(), data };
+        if (data.sources.every((s) => s.ok || s.pending)) cache = { at: Date.now(), data };
         return data;
       })
       .finally(() => (inflight = null));
@@ -280,6 +384,7 @@ function emptyMetrics(): Metrics {
 
 function computeMetrics(events: TrackerEvent[], closes: Close[], hasPcn: boolean, start: string | null, end: string | null): Metrics {
   const m = emptyMetrics();
+  let withSignup = 0; // Affiliate Lab reports sales only, so its sales stay out of signup → purchase
   for (const e of events) {
     if (e.type === "signup") m.signups++;
     if (e.type !== "purchase") continue;
@@ -290,6 +395,7 @@ function computeMetrics(events: TrackerEvent[], closes: Close[], hasPcn: boolean
     }
     m.purchases++;
     m.cash += e.cash;
+    if (e.source !== "affiliatelab") withSignup++;
     if (e.billing === "monthly") {
       m.monthly.purchases++;
       m.monthly.cash += e.cash;
@@ -299,7 +405,7 @@ function computeMetrics(events: TrackerEvent[], closes: Close[], hasPcn: boolean
       m.yearly.cash += e.cash;
     }
   }
-  m.conversion = m.signups ? m.purchases / m.signups : null;
+  m.conversion = m.signups ? withSignup / m.signups : null;
 
   // Attribution: never today; both sides cut at yesterday.
   const through = attributionThrough();
@@ -363,8 +469,8 @@ export function buildTracker(data: Loaded, opts: { start: string | null; end: st
     .filter((a) => accountOk(a.key))
     .map((a) => ({ key: a.key, label: a.label, client: a.client, ...metricsFor(scoped.filter((e) => e.account === a.key), a.key, brand) }));
 
-  const brandsAll = [...new Set(data.events.map((e) => e.brand).concat(["base44", "wix", "gohighlevel"]))].filter((b) => b !== "unknown");
-  const order = ["base44", "wix", "gohighlevel"];
+  const order = ["base44", "wix", "gohighlevel", "shopify", "llc"];
+  const brandsAll = [...new Set(data.events.map((e) => e.brand).concat(order))].filter((b) => b !== "unknown");
   brandsAll.sort((a, b) => (order.indexOf(a) + 1 || 99) - (order.indexOf(b) + 1 || 99) || a.localeCompare(b));
   const byBrand = brandsAll
     .filter(brandOk)

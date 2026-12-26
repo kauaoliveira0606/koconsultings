@@ -66,7 +66,9 @@ async function save(payload: Payload, webhookType: string) {
   const brandObj = payload.brand as Payload | string | undefined;
   const event = String(payload.event ?? webhookType ?? "");
   const eventType = String(conv.eventType ?? pick(f, ["eventtype", "type"]) ?? "").toLowerCase() || event.replace(/^conversion_/, "");
-  const actionId = String(conv.actionId ?? pick(f, ["actionid", "conversionid", "transactionid", "orderid"]) ?? "");
+  // conversion.id is the portal's own id, the only one its history list shows (the backfill is
+  // keyed on it); test payloads send 0, so those fall back to actionId.
+  const actionId = String(conv.id || conv.actionId || pick(f, ["actionid", "conversionid", "transactionid", "orderid"]) || "");
   const reversed = event.includes("revers") || String(conv.status ?? "").toLowerCase() === "reversed";
   const amount = Number(reversed && conv.reversedCommission != null ? conv.reversedCommission : conv.commission ?? pick(f, ["commission", "affiliaterevenue", "payout"]));
   const billingHint = `${conv.promoCode ?? ""} ${conv.planName ?? ""} ${conv.plan ?? ""}`.toLowerCase();

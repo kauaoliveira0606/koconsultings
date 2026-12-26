@@ -20,9 +20,11 @@ const PORTAL_LINKS: Record<string, { label: string; href: string }[]> = {
   "ad-ventur": [
     { label: "GoHighLevel", href: "https://launchpartners.affiliates.express/home" },
     { label: "Shopify + Base44", href: "https://app.affiliateconsulting.com/#" },
+    { label: "LLC + Wix Domain", href: "https://affiliatelab.ai/dashboard" },
   ],
+  setterhq: [{ label: "LLC", href: "https://affiliatelab.ai/dashboard" }],
 };
-const BRAND_COLOR: Record<string, string> = { base44: "#F472B6", wix: "#FACC15", gohighlevel: "#34D399" };
+const BRAND_COLOR: Record<string, string> = { base44: "#F472B6", wix: "#FACC15", gohighlevel: "#34D399", shopify: "#A3E635", llc: "#A78BFA" };
 const ATTRIBUTION_GOAL = 0.9;
 
 /* ------------------------------------------------------------------ dates */
@@ -452,7 +454,7 @@ export default function AffiliateTrackerPage() {
               onChange={setBrand}
               options={[
                 { key: "all", label: "All Brands" },
-                ...(data?.brands ?? ["base44", "wix", "gohighlevel"]).map((b) => ({
+                ...(data?.brands ?? ["base44", "wix", "gohighlevel", "shopify", "llc"]).map((b) => ({
                   key: b,
                   label: (
                     <>
