@@ -27,7 +27,7 @@ const PORTAL_LINKS: Record<string, { label: string; href: string }[]> = {
     { label: "LLC", href: "https://affiliatelab.ai/dashboard" },
   ],
 };
-const BRAND_COLOR: Record<string, string> = { base44: "#F472B6", wix: "#FACC15", gohighlevel: "#34D399", shopify: "#A3E635", llc: "#A78BFA" };
+const BRAND_COLOR: Record<string, string> = { base44: "#F472B6", wix: "#FACC15", gohighlevel: "#34D399", shopify: "#A3E635", llc: "#A78BFA", businessbanking: "#F59E0B" };
 const ATTRIBUTION_GOAL = 0.9;
 
 /* ------------------------------------------------------------------ dates */
@@ -458,7 +458,7 @@ export default function AffiliateTrackerPage() {
               onChange={setBrand}
               options={[
                 { key: "all", label: "All Brands" },
-                ...(data?.brands ?? ["base44", "wix", "gohighlevel", "shopify", "llc"]).map((b) => ({
+                ...(data?.brands ?? ["base44", "wix", "gohighlevel", "shopify", "llc", "businessbanking"]).map((b) => ({
                   key: b,
                   label: (
                     <>

@@ -9,9 +9,9 @@
  *  - Launch Partners portal (launchpartners.affiliates.express): GoHighLevel,
  *    one account each for Bronson and Aaron. Each webhook posts each conversion to
  *    /api/postback/launch-partners, which upserts Airtable "Launch Partners Events".
- *  - Affiliate Lab portal (affiliatelab.ai, a Base44 app): LLC (Doola + Northwest) and
- *    Wix Domain for Bronson, LLC for Aaron. Read live with each client's own login
- *    (env AFFLAB_BRONSON_EMAIL / _PASSWORD and AFFLAB_AARON_EMAIL / _PASSWORD).
+ *  - Per-software Scorecard (Airtable): offers with no live affiliate feed — LLC, and
+ *    Business Banking once it starts — are read from each client's manually-logged
+ *    "<Software> – Signups" / "<Software> – Total Cash" fields on the Scorecard.
  *
  * Rules (same as the portal and the Overview attribution section)
  *  - Cash = commission on purchases that are not reversed (APPROVED / LOCKED / PENDING).
@@ -53,12 +53,10 @@ export type TrackerEvent = {
   cash: number;
   billing: "monthly" | "yearly" | null;
   plan: string | null;
-  source: "affiliateconsulting" | "launchpartners" | "affiliatelab";
+  source: "affiliateconsulting" | "launchpartners" | "scorecard";
 };
 
 /** A portal whose login was never added: shown on the page, but not a failed load. */
-class NotConnectedError extends Error {}
-class TokenExpiredError extends Error {}
 
 export type SourceStatus = { source: string; ok: boolean; pending?: boolean; message: string; events: number };
 
@@ -73,7 +71,7 @@ export function normalizeBrand(raw: string | null | undefined): string {
   if (b.includes("highlevel") || b === "ghl" || b.includes("gohighlevel")) return "gohighlevel";
   return b;
 }
-export const BRAND_LABELS: Record<string, string> = { base44: "Base44", wix: "Wix", gohighlevel: "GoHighLevel", shopify: "Shopify", llc: "LLC" };
+export const BRAND_LABELS: Record<string, string> = { base44: "Base44", wix: "Wix", gohighlevel: "GoHighLevel", shopify: "Shopify", llc: "LLC", businessbanking: "Business Banking" };
 export const brandLabel = (b: string) => BRAND_LABELS[b] ?? b.charAt(0).toUpperCase() + b.slice(1);
 
 const isReversedStatus = (s: string) => /revers|refund|cancel|declin|reject|chargeback|void/i.test(s);
@@ -207,109 +205,55 @@ async function loadLaunchPartners(): Promise<TrackerEvent[]> {
     });
 }
 
-// ---------- Affiliate Lab ----------
-const AFFLAB_APP = "https://affiliatelab.ai/api/apps/6a32a83ccb840b2e503f4748";
-const AFFLAB_FROM = "2026-01-01";
-const AFFLAB_LOGINS: { account: AccountKey; client: string; offers: string; env: string }[] = [
-  { account: "ad-ventur", client: "Bronson", offers: "LLC, Wix Domain", env: "AFFLAB_BRONSON" },
-  { account: "setterhq", client: "Aaron", offers: "LLC", env: "AFFLAB_AARON" },
+// ---------- Per-software Scorecard (Airtable) ----------
+// Offers with no live affiliate feed — LLC, and Business Banking once it starts — come from
+// each client's Scorecard, where the team logs "<Software> – Signups" (one Signup = one sale)
+// and "<Software> – Total Cash" per day. One synthetic purchase is emitted per logged sale,
+// the day's cash split evenly across them (these are flat-CPA offers, so that matches reality).
+const SCORECARD_SOURCES: { account: AccountKey; client: string; base: string; table: string }[] = [
+  { account: "ad-ventur", client: "Bronson", base: "appiMw8gpaLv2WITA", table: "tblOMLyTcuhDwUZbF" },
+  { account: "setterhq", client: "Aaron", base: "appuxfqSlDCFgNzn0", table: "tblRdiOjEHQgth0TN" },
 ];
-const AFFLAB_PLANS: Record<string, string> = { doola: "Doola", northwest: "Northwest", wix: "Domain" };
+const SCORECARD_OFFERS: { label: string; brand: string }[] = [
+  { label: "LLC", brand: "llc" },
+  { label: "Business Banking", brand: "businessbanking" },
+];
+const toNum = (v: unknown) => (typeof v === "number" ? v : Number(String(v ?? "").replace(/[^0-9.-]/g, "")) || 0);
 
-type AfflabRow = {
-  id: string;
-  program: string | null;
-  program_label?: string | null;
-  action_date?: string | null; // getSubDashboard
-  sale_date?: string | null; // getPartnerSales
-  status: string | null;
-  earning: number | null;
-};
-
-async function afflabPost<T>(path: string, body: unknown, token?: string): Promise<T> {
-  const res = await fetch(`${AFFLAB_APP}${path}`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
-    body: JSON.stringify(body),
-    cache: "no-store",
-  });
-  if (res.status === 401 || res.status === 403) throw new TokenExpiredError("Portal token expired — grab a fresh one from the dashboard.");
-  if (!res.ok) throw new Error(`Affiliate Lab ${path.split("/").pop()} failed (${res.status}).`);
-  return res.json() as Promise<T>;
-}
-
-/** The portal reports in Pacific time; plain dates are already its own day. */
-function pacificDay(raw: string): string {
-  if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) return raw;
-  const d = new Date(raw);
-  if (Number.isNaN(d.getTime())) return raw.slice(0, 10);
-  return new Intl.DateTimeFormat("en-CA", { timeZone: "America/Los_Angeles", year: "numeric", month: "2-digit", day: "2-digit" }).format(d);
-}
-
-/** Our own sales only: overrides on partners we referred are left out. */
-async function loadAffiliateLab(login: (typeof AFFLAB_LOGINS)[number]): Promise<TrackerEvent[]> {
-  // Google-SSO accounts have no password, so a 90-day portal token (grabbed from a logged-in
-  // dashboard) is the normal way in; email + password is the fallback where one exists.
-  let token = process.env[`${login.env}_TOKEN`];
-  if (!token) {
-    // Token store (n8n webhook "Agency · Affiliate Lab token store"): the dashboard token is
-    // pushed in from a logged-in browser, so no password or Vercel redeploy is needed to rotate it.
-    const brokerUrl = process.env.AFFLAB_TOKEN_BROKER_URL;
-    const brokerKey = process.env.AFFLAB_TOKEN_BROKER_KEY;
-    if (brokerUrl && brokerKey) {
-      const r = await fetch(`${brokerUrl}?client=${encodeURIComponent(login.env)}`, { headers: { "x-tracker-key": brokerKey }, cache: "no-store" });
-      if (r.ok) token = ((await r.json()) as { token?: string }).token ?? undefined;
-    }
-  }
-  if (!token) {
-    const email = process.env[`${login.env}_EMAIL`];
-    const password = process.env[`${login.env}_PASSWORD`];
-    if (!email || !password) throw new NotConnectedError("Not connected yet: the portal token still has to be added.");
-    token = (await afflabPost<{ access_token?: string }>("/auth/login", { email, password })).access_token;
-    if (!token) throw new Error("Affiliate Lab login returned no token.");
-  }
-
-  const range = { start_date: AFFLAB_FROM, end_date: pacificDay(new Date().toISOString()) };
-  const loadPartnerSales = async () => {
-    const items: AfflabRow[] = [];
-    let cursor: string | null = null;
-    for (let page = 0; page < 200; page++) {
-      const r: { items?: AfflabRow[]; has_more?: boolean; next_cursor?: string | null } = await afflabPost(
-        "/functions/getPartnerSales",
-        { ...range, preview: false, ...(cursor ? { cursor } : {}) },
-        token
-      );
-      items.push(...(r.items ?? []));
-      if (!r.has_more || !r.next_cursor) break;
-      cursor = r.next_cursor;
-    }
-    return items;
-  };
-  // The portal itself adds these two lists together: network conversions + per-sale partners.
-  const [dash, partnerSales] = await Promise.all([
-    afflabPost<{ conversions?: AfflabRow[] }>("/functions/getSubDashboard", range, token),
-    loadPartnerSales(),
-  ]);
-  const toEvent = (r: AfflabRow, prefix: string, rawDate: string): TrackerEvent => {
-    const status = (r.status ?? "").toUpperCase();
-    return {
-      id: `afflab-${prefix}-${r.id}`,
-      date: pacificDay(rawDate),
-      account: login.account,
-      brand: normalizeBrand(r.program),
-      type: "purchase",
-      status,
-      reversed: isReversedStatus(status),
-      cash: Number(r.earning) || 0,
-      billing: null,
-      plan: AFFLAB_PLANS[(r.program ?? "").toLowerCase()] ?? r.program_label ?? null,
-      source: "affiliatelab",
-    };
-  };
-  return [
-    ...(dash.conversions ?? []).flatMap((r) => (r.action_date ? [toEvent(r, "c", r.action_date)] : [])),
-    ...partnerSales.flatMap((r) => (r.sale_date ? [toEvent(r, "p", r.sale_date)] : [])),
-  ];
+async function loadScorecard(): Promise<TrackerEvent[]> {
+  const out: TrackerEvent[] = [];
+  await Promise.all(
+    SCORECARD_SOURCES.map(async (s) => {
+      const records = await airtableListAll<Record<string, unknown>>(s.base, s.table, {}, 120);
+      for (const rec of records) {
+        const f = rec.fields;
+        const date = typeof f.Date === "string" ? f.Date.slice(0, 10) : null;
+        if (!date) continue;
+        for (const o of SCORECARD_OFFERS) {
+          const count = toNum(f[`${o.label} \u2013 Signups`]);
+          const cash = toNum(f[`${o.label} \u2013 Total Cash`]);
+          if (count <= 0 && cash <= 0) continue;
+          const n = Math.max(count, cash > 0 ? 1 : 0);
+          for (let i = 0; i < n; i++) {
+            out.push({
+              id: `scorecard-${s.account}-${o.brand}-${date}-${i}`,
+              date,
+              account: s.account,
+              brand: o.brand,
+              type: "purchase",
+              status: "LOGGED",
+              reversed: false,
+              cash: cash / n,
+              billing: null,
+              plan: null,
+              source: "scorecard",
+            });
+          }
+        }
+      }
+    })
+  );
+  return out;
 }
 
 // ---------- PCN closes (attribution denominator) ----------
@@ -335,7 +279,7 @@ let inflight: Promise<Loaded> | null = null;
 
 async function loadAll(): Promise<Loaded> {
   const sources: SourceStatus[] = [];
-  const [affcon, lp, closes, ...lab] = await Promise.all([
+  const [affcon, lp, closes, scorecard] = await Promise.all([
     loadAffcon().then(
       (v) => (sources.push({ source: "Affiliate Consulting (Base44, Wix, Shopify)", ok: true, message: "Live", events: v.events.length }), v),
       (e: Error) => (sources.push({ source: "Affiliate Consulting (Base44, Wix, Shopify)", ok: false, message: e.message, events: 0 }), { events: [], extraAccounts: [] })
@@ -345,20 +289,17 @@ async function loadAll(): Promise<Loaded> {
       (e: Error) => (sources.push({ source: "Launch Partners (GoHighLevel)", ok: false, message: e.message, events: 0 }), [] as TrackerEvent[])
     ),
     loadCloses(),
-    ...AFFLAB_LOGINS.map((l) => {
-      const source = `Affiliate Lab, ${l.client} (${l.offers})`;
-      return loadAffiliateLab(l).then(
-        (v) => (sources.push({ source, ok: true, message: "Live", events: v.length }), v),
-        (e: Error) => (sources.push({ source, ok: false, pending: e instanceof NotConnectedError || e instanceof TokenExpiredError, message: e.message, events: 0 }), [] as TrackerEvent[])
-      );
-    }),
+    loadScorecard().then(
+      (v) => (sources.push({ source: "Per-software Scorecard (LLC, Business Banking)", ok: true, message: "Airtable", events: v.length }), v),
+      (e: Error) => (sources.push({ source: "Per-software Scorecard (LLC, Business Banking)", ok: false, message: e.message, events: 0 }), [] as TrackerEvent[])
+    ),
   ]);
   const accounts = [
     ...ACCOUNTS.map((a) => ({ key: a.key, label: a.label, client: a.client, hasPcn: !!a.pcn })),
     ...affcon.extraAccounts.map((a) => ({ ...a, client: null, hasPcn: false })),
   ];
   // Monthly vs yearly only matters for Base44 (user 2026-12-26).
-  const events = [...affcon.events, ...lp, ...lab.flat()].map((e) => (e.brand === "base44" ? e : { ...e, billing: null }));
+  const events = [...affcon.events, ...lp, ...scorecard].map((e) => (e.brand === "base44" ? e : { ...e, billing: null }));
   return { events, closes, sources, accounts, fetchedAt: new Date().toISOString() };
 }
 
@@ -414,7 +355,7 @@ function computeMetrics(events: TrackerEvent[], closes: Close[], hasPcn: boolean
     }
     m.purchases++;
     m.cash += e.cash;
-    if (e.source !== "affiliatelab") withSignup++;
+    if (e.source === "affiliateconsulting" || e.source === "launchpartners") withSignup++;
     if (e.billing === "monthly") {
       m.monthly.purchases++;
       m.monthly.cash += e.cash;
@@ -488,7 +429,7 @@ export function buildTracker(data: Loaded, opts: { start: string | null; end: st
     .filter((a) => accountOk(a.key))
     .map((a) => ({ key: a.key, label: a.label, client: a.client, ...metricsFor(scoped.filter((e) => e.account === a.key), a.key, brand) }));
 
-  const order = ["base44", "wix", "gohighlevel", "shopify", "llc"];
+  const order = ["base44", "wix", "gohighlevel", "shopify", "llc", "businessbanking"];
   const brandsAll = [...new Set(data.events.map((e) => e.brand).concat(order))].filter((b) => b !== "unknown");
   brandsAll.sort((a, b) => (order.indexOf(a) + 1 || 99) - (order.indexOf(b) + 1 || 99) || a.localeCompare(b));
   const byBrand = brandsAll
