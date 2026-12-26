@@ -252,6 +252,16 @@ async function loadAffiliateLab(login: (typeof AFFLAB_LOGINS)[number]): Promise<
   // dashboard) is the normal way in; email + password is the fallback where one exists.
   let token = process.env[`${login.env}_TOKEN`];
   if (!token) {
+    // Token store (n8n webhook "Agency · Affiliate Lab token store"): the dashboard token is
+    // pushed in from a logged-in browser, so no password or Vercel redeploy is needed to rotate it.
+    const brokerUrl = process.env.AFFLAB_TOKEN_BROKER_URL;
+    const brokerKey = process.env.AFFLAB_TOKEN_BROKER_KEY;
+    if (brokerUrl && brokerKey) {
+      const r = await fetch(`${brokerUrl}?client=${encodeURIComponent(login.env)}`, { headers: { "x-tracker-key": brokerKey }, cache: "no-store" });
+      if (r.ok) token = ((await r.json()) as { token?: string }).token ?? undefined;
+    }
+  }
+  if (!token) {
     const email = process.env[`${login.env}_EMAIL`];
     const password = process.env[`${login.env}_PASSWORD`];
     if (!email || !password) throw new NotConnectedError("Not connected yet: the portal token still has to be added.");
