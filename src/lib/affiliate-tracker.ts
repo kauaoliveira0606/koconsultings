@@ -58,6 +58,7 @@ export type TrackerEvent = {
 
 /** A portal whose login was never added: shown on the page, but not a failed load. */
 class NotConnectedError extends Error {}
+class TokenExpiredError extends Error {}
 
 export type SourceStatus = { source: string; ok: boolean; pending?: boolean; message: string; events: number };
 
@@ -232,6 +233,7 @@ async function afflabPost<T>(path: string, body: unknown, token?: string): Promi
     body: JSON.stringify(body),
     cache: "no-store",
   });
+  if (res.status === 401 || res.status === 403) throw new TokenExpiredError("Portal token expired — grab a fresh one from the dashboard.");
   if (!res.ok) throw new Error(`Affiliate Lab ${path.split("/").pop()} failed (${res.status}).`);
   return res.json() as Promise<T>;
 }
@@ -246,11 +248,16 @@ function pacificDay(raw: string): string {
 
 /** Our own sales only: overrides on partners we referred are left out. */
 async function loadAffiliateLab(login: (typeof AFFLAB_LOGINS)[number]): Promise<TrackerEvent[]> {
-  const email = process.env[`${login.env}_EMAIL`];
-  const password = process.env[`${login.env}_PASSWORD`];
-  if (!email || !password) throw new NotConnectedError("Not connected yet: the portal login still has to be added.");
-  const { access_token: token } = await afflabPost<{ access_token?: string }>("/auth/login", { email, password });
-  if (!token) throw new Error("Affiliate Lab login returned no token.");
+  // Google-SSO accounts have no password, so a 90-day portal token (grabbed from a logged-in
+  // dashboard) is the normal way in; email + password is the fallback where one exists.
+  let token = process.env[`${login.env}_TOKEN`];
+  if (!token) {
+    const email = process.env[`${login.env}_EMAIL`];
+    const password = process.env[`${login.env}_PASSWORD`];
+    if (!email || !password) throw new NotConnectedError("Not connected yet: the portal token still has to be added.");
+    token = (await afflabPost<{ access_token?: string }>("/auth/login", { email, password })).access_token;
+    if (!token) throw new Error("Affiliate Lab login returned no token.");
+  }
 
   const range = { start_date: AFFLAB_FROM, end_date: pacificDay(new Date().toISOString()) };
   const loadPartnerSales = async () => {
@@ -332,7 +339,7 @@ async function loadAll(): Promise<Loaded> {
       const source = `Affiliate Lab, ${l.client} (${l.offers})`;
       return loadAffiliateLab(l).then(
         (v) => (sources.push({ source, ok: true, message: "Live", events: v.length }), v),
-        (e: Error) => (sources.push({ source, ok: false, pending: e instanceof NotConnectedError, message: e.message, events: 0 }), [] as TrackerEvent[])
+        (e: Error) => (sources.push({ source, ok: false, pending: e instanceof NotConnectedError || e instanceof TokenExpiredError, message: e.message, events: 0 }), [] as TrackerEvent[])
       );
     }),
   ]);
