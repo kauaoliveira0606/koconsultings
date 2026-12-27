@@ -42,6 +42,8 @@ export type WalletEvent = {
   liveReminders?: boolean;
   /** The series is shut down: installed passes get no more reminder pushes. */
   retired?: boolean;
+  /** Temporarily on hold: no reminder pushes until this is removed. Existing pass links keep working. */
+  paused?: boolean;
   /** Lead time for the middle reminder, in minutes. */
   leadMinutes: number;
   joinUrl: string;
@@ -66,6 +68,7 @@ export type WalletEvent = {
 export const WALLET_EVENTS: WalletEvent[] = [
   {
     id: "bronson-masterclass",
+    paused: true, // user, 2026-12-27: Apple Wallet for webinars on hold. Remove to resume reminders.
     publicKey: "itm-7f3k2q",
     name: "MRR E-Commerce Masterclass",
     brand: "Ecom MBA",
