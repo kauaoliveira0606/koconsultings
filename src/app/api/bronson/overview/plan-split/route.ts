@@ -1,6 +1,7 @@
 import type { NextRequest } from "next/server";
 import { parseRangeFromRequest } from "@/lib/api-range";
 import { isDateInRange } from "@/lib/date-range";
+import { isBase44Close } from "@/lib/bronson-funnel";
 import { getBronsonAffiliatePcn } from "@/lib/airtable/tables";
 
 export const revalidate = 60;
@@ -8,7 +9,7 @@ export const revalidate = 60;
 export async function GET(request: NextRequest) {
   const range = parseRangeFromRequest(request);
   const pcn = await getBronsonAffiliatePcn();
-  const inRange = pcn.filter((r) => isDateInRange(r.date, range));
+  const inRange = pcn.filter((r) => isBase44Close(r) && isDateInRange(r.date, range));
 
   let monthly = 0;
   let yearly = 0;

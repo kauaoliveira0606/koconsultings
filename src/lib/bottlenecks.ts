@@ -15,6 +15,9 @@ import type { WeeklyScorecardPayload } from "@/lib/weekly-scorecard";
 const BASE = "appiMw8gpaLv2WITA";
 const TABLE = "tbljVE1MhYrfBNpt1";
 
+/** Reports written before this judged the old webinar funnel (switched to low ticket -> high ticket 2026-12-27). */
+const LOW_TICKET_REPORTS_FROM = "2026-12-27T23:42:37.000Z";
+
 export type BottleneckReport = { id: string; date: string; created: string; text: string };
 
 export function origin() {
@@ -67,12 +70,12 @@ export async function leadQuality() {
   };
 }
 
-const SYSTEM = `You are the operator's analyst for Bronson's company, Ecom MBA (subscription-based e-commerce coaching sold through a live masterclass funnel: Meta ads -> masterclass registration -> live masterclass -> booked call -> setter connection -> call show -> high ticket close -> cash and payment plans).
+const SYSTEM = `You are the operator's analyst for Bronson's company, Ecom MBA (subscription-based e-commerce coaching sold low ticket to high ticket: Meta ads and organic -> free course opt-in -> setter calls and connects -> Base44 / affiliate software sale -> high ticket call booked -> call show -> high ticket close -> cash and payment plans). No webinars or masterclasses are running: never bring them up.
 
 Find the bottlenecks: the 1 to 3 stages that most limit cash right now. Work from the weekly scorecard (this week and last week), the pacing against monthly goals, and lead quality from post call notes (outcomes, objections, closer notes).
 
 Rules:
-- Do NOT talk about individual ads, creatives, hooks or campaigns. The operator studies those himself. Treat ad spend and cost per registration only as funnel inputs.
+- Do NOT talk about individual ads, creatives, hooks or campaigns. The operator studies those himself. Treat ad spend and cost per lead only as funnel inputs.
 - Name each bottleneck as a stage, show the number against its goal (and last week), say why it's happening (use lead quality where it explains it), and give the specific fix and who owns it (marketing, setters, closers, operator).
 - Say plainly if the data is too thin to judge a stage.
 - Call out lead quality explicitly: are the people reaching calls able and ready to buy?
@@ -127,7 +130,7 @@ export async function latestBottlenecks(): Promise<BottleneckReport | null> {
   const recs = await airtableListFresh(BASE, TABLE);
   const list = recs
     .map((r) => ({ id: r.id, f: r.fields as Record<string, unknown> }))
-    .filter(({ f }) => f.Type === "bottleneck" && f.Feedback)
+    .filter(({ f }) => f.Type === "bottleneck" && f.Feedback && String(f.Created ?? "") >= LOW_TICKET_REPORTS_FROM)
     .map(({ id, f }) => ({ id, date: String(f.Date ?? ""), created: String(f.Created ?? ""), text: String(f.Feedback) }))
     .sort((a, b) => b.created.localeCompare(a.created));
   return list[0] ?? null;

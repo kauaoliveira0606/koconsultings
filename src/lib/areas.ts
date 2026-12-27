@@ -136,7 +136,8 @@ export const AREA_ALIASES: Record<string, string> = { ads: "media-buying", "low-
 export const normalizeArea = (id: string) => AREA_ALIASES[id] ?? id;
 
 /** Areas Jeremy AI gives feedback on (the business areas, not Clients / General). */
-export const FEEDBACK_AREAS = AREAS.filter((a) => a.focus);
+// No webinar feedback while none are running (user, 2026-12-27).
+export const FEEDBACK_AREAS = AREAS.filter((a) => a.focus && a.id !== "webinars");
 
 /** Areas a doc belongs to, from its title, category, summary and metric tags. */
 const AGENT_AREAS: Record<string, string[]> = {

@@ -4,6 +4,7 @@ import { toEasternDateOnly } from "@/lib/date-range";
 import { getWhopPayments } from "@/lib/bronson-whop";
 import { whopCashByDay, whopCashFields, type WhopCashDay } from "@/lib/bronson-whop-cash";
 import { buildLeadSourceLookup } from "./lead-source-lookup";
+import { BRONSON_BASE44_FROM } from "@/lib/bronson-funnel";
 
 export type TableIds = {
   leads: string;
@@ -75,6 +76,12 @@ export type MarketingDailyMetricRow = {
   costPerLeadMeta: number | null;
   landingPageConnectRate: number | null;
   optInRate: number | null;
+  /** Base44 only, from the per-software questions on the daily form (since 2026-12-24). */
+  base44Signups: number | null;
+  base44Cash: number | null;
+  /** Unique affiliate buyers: one person can buy several tools, so fewer than sales. */
+  peopleSoldPaid: number | null;
+  peopleSoldOrganic: number | null;
   vslViews: number | null;
   vslPlayRate: number | null;
   vslEngagementRate: number | null;
@@ -247,6 +254,11 @@ export type MarketingFormOptions = {
   plainColumnsAreOrganic?: boolean;
   /** Aaron: no webinar, so the form's "Leads (Paid/Organic)" are daily opt-in counts. */
   leadsColumnsAreOptIns?: boolean;
+  /**
+   * Bronson: the same, but only from this day on. Before it those columns and
+   * "Opt In Rate (Webinar)" are webinar registrations.
+   */
+  leadsColumnsAreOptInsFrom?: string;
   /** Bronson: templates and Bronson AI sold on Whop count as cash on their day. */
   includeWhopCash?: boolean;
 };
@@ -521,15 +533,19 @@ export function createAirtableTables(
         f["High Ticket Closed (Paid)"] ??
         f["High ticket closes (Paid)"]
     );
+    const date = parseDateOnly(f.Date);
+    const from = formOptions.leadsColumnsAreOptInsFrom;
+    const switchedToOptIns = !!from && !!date && date >= from;
+    const leadsAreOptIns = formOptions.leadsColumnsAreOptIns || switchedToOptIns;
     return {
       id: r.id,
-      date: parseDateOnly(f.Date),
+      date,
       dials: parseNumericText(f.Dials),
       optInsPaid: parseNumericText(
-        f["Opt ins (Paid)"] ?? (formOptions.leadsColumnsAreOptIns ? f["Leads (Paid)"] : undefined)
+        f["Opt ins (Paid)"] ?? (leadsAreOptIns ? f["Leads (Paid)"] : undefined)
       ),
       optInsOrganic: parseNumericText(
-        f["Opt ins (Organic)"] ?? (formOptions.leadsColumnsAreOptIns ? f["Leads (Organic)"] : undefined)
+        f["Opt ins (Organic)"] ?? (leadsAreOptIns ? f["Leads (Organic)"] : undefined)
       ),
       salesLowTicket: salesLT,
       cashCollectedLowTicket: cashLT,
@@ -550,7 +566,15 @@ export function createAirtableTables(
       changesMadeToday: (f["Changes Made Today"] as string) ?? null,
       costPerLeadMeta: parseNumericText(f["Cost per Lead (Meta)"]),
       landingPageConnectRate: parseNumericText(f["Landing Page Connect Rate"]),
-      optInRate: parseNumericText(f["Opt in rate (opt ins vs views)"]),
+      optInRate: parseNumericText(
+        f["Opt in rate (opt ins vs views)"] ??
+          f["Opt In Rate (Base44)"] ??
+          (switchedToOptIns ? f["Opt In Rate (Webinar)"] : undefined)
+      ),
+      base44Signups: parseNumericText(f["Base44 – Signups"]),
+      base44Cash: parseNumericText(f["Base44 – Total Cash"]),
+      peopleSoldPaid: parseNumericText(f["People sold (Paid)"]),
+      peopleSoldOrganic: parseNumericText(f["People sold (Organic)"]),
       vslViews: parseNumericText(f["VSL Views"]),
       vslPlayRate: parseNumericText(f["VSL Play Rate"]),
       vslEngagementRate: parseNumericText(f["VSL Engagement Rate"]),
@@ -593,10 +617,12 @@ export function createAirtableTables(
       refundDollars: parseNumericText(f["Refund dollars"]),
       chargebackCount: parseNumericText(f["Chargebacks"]),
       chargebackDollars: parseNumericText(f["Chargebacks dollars"]),
-      webinarOptInsPaid: parseNumericText(f["Leads (Paid)"]),
-      webinarOptInsOrganic: parseNumericText(f["Leads (Organic)"]),
+      webinarOptInsPaid: switchedToOptIns ? null : parseNumericText(f["Leads (Paid)"]),
+      webinarOptInsOrganic: switchedToOptIns ? null : parseNumericText(f["Leads (Organic)"]),
       // Bronson "Opt In Rate (Webinar)", Aval "Opt In Rate".
-      webinarOptInRate: parseNumericText(f["Opt In Rate (Webinar)"] ?? f["Opt In Rate"]),
+      webinarOptInRate: switchedToOptIns
+        ? null
+        : parseNumericText(f["Opt In Rate (Webinar)"] ?? f["Opt In Rate"]),
       vipPurchasesPaid: parseNumericText(f["VIP Purchase (Paid)"]),
       vipPurchasesOrganic: parseNumericText(f["VIP Purchase (Organic)"]),
       vipCashPaid: parseNumericText(f["VIP Purchase Cash (Paid)"]),
@@ -708,7 +734,10 @@ export const {
   getEodDialer,
   getSpeedToLead,
   getLeaderboard,
-} = createAirtableTables(BRONSON_BASE_ID, BRONSON_TABLE_IDS, { includeWhopCash: true });
+} = createAirtableTables(BRONSON_BASE_ID, BRONSON_TABLE_IDS, {
+  includeWhopCash: true,
+  leadsColumnsAreOptInsFrom: BRONSON_BASE44_FROM,
+});
 
 // Per-call closer log — richer than EOD Closer's daily aggregate (tracks the
 // actual tier pitched and where the lead came from, per call), so this is

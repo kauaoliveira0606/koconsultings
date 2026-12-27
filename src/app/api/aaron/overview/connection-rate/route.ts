@@ -3,7 +3,7 @@ import { parseRangeFromRequest } from "@/lib/api-range";
 import { isDateInRange, toEasternDateOnly } from "@/lib/date-range";
 import { getAaronLeads, getAaronConnectedCalls, getAaronMarketingDailyMetrics } from "@/lib/airtable/tables-aaron";
 import { isPaidSource, isOrganicSource } from "@/lib/airtable/lead-source-lookup";
-import { safeDivide } from "@/lib/metrics";
+import { safeDivide, sum } from "@/lib/metrics";
 
 export const revalidate = 60;
 
@@ -57,17 +57,27 @@ export async function GET(request: NextRequest) {
     else if (isOrganicSource(c.source)) connectedOrganic += 1;
   }
 
+  // Close rate by source: affiliate sales from the daily form ÷ the same
+  // tagged leads reached live, over the same days (Scorecard definition).
+  const trackedDays = marketing.filter((r) => inTracked(r.date));
+  const salesPaid = sum(trackedDays.map((r) => r.salesLowTicketPaid));
+  const salesOrganic = sum(trackedDays.map((r) => r.salesLowTicketOrganic));
+
   return Response.json({
     trackingStart: CONNECTION_TRACKING_START,
     paid: {
       optIns: optInsPaid,
       connected: connectedPaid,
       rate: safeDivide(connectedPaid, optInsPaid || null),
+      sales: salesPaid,
+      closeRate: safeDivide(salesPaid, connectedPaid || null),
     },
     organic: {
       optIns: optInsOrganic,
       connected: connectedOrganic,
       rate: safeDivide(connectedOrganic, optInsOrganic || null),
+      sales: salesOrganic,
+      closeRate: safeDivide(salesOrganic, connectedOrganic || null),
     },
   });
 }

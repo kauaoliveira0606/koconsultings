@@ -7,18 +7,21 @@ import {
   getConnectedCalls,
   getLeads,
   getMarketingDailyMetrics,
+  getAffiliatePortalDaily,
+  getSpeedToLead,
 } from "@/lib/airtable/tables";
 import { BRONSON_SCORECARD_LAYOUT, buildWeeklyScorecard } from "@/lib/weekly-scorecard";
 import { getGoals } from "@/lib/goals";
-import { bronsonRegistrants } from "@/lib/bronson-webinar-funnel";
-import { easternDateString } from "@/lib/date-range";
+import { base44CallsTracked, highTicketBookings, isBase44Close } from "@/lib/bronson-funnel";
+import { applyWorkingHours, dedupeByPhone } from "@/lib/sales-team-metrics";
+import { BRANDS, FROM } from "../attribution/route";
 import { CONNECTION_TRACKING_START } from "../connection-rate/route";
 
 export const revalidate = 60;
 
 export async function GET(request: NextRequest) {
   const weekStart = request.nextUrl.searchParams.get("weekStart");
-  const [marketing, leads, eod, closer, goals, pcn, connected, bookings, registrants] = await Promise.all([
+  const [marketing, leads, eod, closer, goals, pcn, connected, bookings, portal, speed] = await Promise.all([
     getMarketingDailyMetrics(),
     getLeads(),
     getBronsonAffiliateEod(),
@@ -27,13 +30,19 @@ export async function GET(request: NextRequest) {
     getBronsonAffiliatePcn(),
     getConnectedCalls(),
     getBookings(),
-    bronsonRegistrants(easternDateString()),
+    getAffiliatePortalDaily(),
+    getSpeedToLead().catch((err) => {
+      console.error("Bronson speed to lead", err);
+      return [];
+    }),
   ]);
   const payload = await buildWeeklyScorecard(marketing, leads, eod, closer, weekStart, new Date(), goals, {
-    pcn,
+    pcn: pcn.filter(isBase44Close),
     connected,
-    bookings,
-    registrants,
+    bookings: highTicketBookings(bookings),
+    speedToLead: applyWorkingHours(dedupeByPhone(speed)),
+    connectionTracked: base44CallsTracked,
+    attribution: { portal, pcn, brands: BRANDS, dataFloor: FROM },
     connectionTrackingStart: CONNECTION_TRACKING_START,
     layout: BRONSON_SCORECARD_LAYOUT,
   });

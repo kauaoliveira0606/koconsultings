@@ -2,10 +2,11 @@ import type { NextRequest } from "next/server";
 import { parseRangeFromRequest } from "@/lib/api-range";
 import { BOOKINGS_TRACKING_START, countedBookings } from "@/lib/booking-source";
 import { paidCallsShowed } from "@/lib/webinar-source-funnel";
+import { highTicketBookings } from "@/lib/bronson-funnel";
 import { DEAL_FEE_RATES } from "@/lib/deal-fee-rates";
 import { dealFees, getFinancedHighTicketCash } from "@/lib/deal-fees";
 import { PAYMENT_PLAN_OFFERS } from "@/lib/payment-plans";
-import { isDateInRange, toEasternDateOnly } from "@/lib/date-range";
+import { easternDateString, isDateInRange, toEasternDateOnly } from "@/lib/date-range";
 import {
   getLeads,
   getMarketingDailyMetrics,
@@ -18,7 +19,7 @@ import {
 } from "@/lib/airtable/tables";
 import { isPaidSource, normalizeEmail } from "@/lib/airtable/lead-source-lookup";
 import { COMMISSIONS_OFFERS, getPortalCashByDay } from "@/lib/airtable/commissions";
-import { average, safeDivide, sum, vslTotals, formFirstByDay, sumByDate, webinarTotals } from "@/lib/metrics";
+import { average, safeDivide, sum, vslTotals, formFirstByDay, sumByDate, webinarTotals, totalBuyers } from "@/lib/metrics";
 
 export const revalidate = 60;
 
@@ -36,7 +37,7 @@ export async function GET(request: NextRequest) {
       getBronsonEodCloser(),
       getPostCallNotes(),
       getBronsonAffiliatePcn(),
-      getBookings(),
+      getBookings().then(highTicketBookings),
     ]);
 
   const inRangeMarketing = marketing.filter((r) => isDateInRange(r.date, range));
@@ -95,6 +96,19 @@ export async function GET(request: NextRequest) {
   const optInsPaid = inRangeLeads.filter((l) => isPaidSource(l.source)).length || null;
   const optInsOrganic =
     inRangeLeads.length - (inRangeLeads.filter((l) => isPaidSource(l.source)).length || 0);
+  // Days in the selected range, ending no later than today. All Time starts at
+  // the first lead.
+  const todayEastern = easternDateString();
+  const firstLeadDate = inRangeLeads
+    .map((l) => toEasternDateOnly(l.createdAt))
+    .filter((d): d is string => !!d)
+    .sort()[0];
+  const optInDaysFrom = range.start ?? firstLeadDate ?? null;
+  const optInDaysTo = range.end && range.end < todayEastern ? range.end : todayEastern;
+  const optInDays =
+    optInDaysFrom && optInDaysFrom <= optInDaysTo
+      ? Math.round((Date.parse(`${optInDaysTo}T00:00:00Z`) - Date.parse(`${optInDaysFrom}T00:00:00Z`)) / 86_400_000) + 1
+      : null;
   const cashLowTicketPaid = sum(inRangeMarketing.map((r) => r.cashCollectedLowTicketPaid));
   const cashLowTicketOrganic = sum(inRangeMarketing.map((r) => r.cashCollectedLowTicketOrganic));
 
@@ -200,7 +214,7 @@ export async function GET(request: NextRequest) {
       : null;
 
   // Ad spend only buys paid calls (user, 2026-10-19): cost per call is over the
-  // paid Calendly bookings made in range (lead tagged masterclass paid; reschedules once).
+  // paid Calendly bookings made in range (lead tagged paid; reschedules once).
   const paidCallsBooked = countedBookings(bookings).filter(
     (b) => b.source === "Paid" && isDateInRange(b.bookedDate, range),
   ).length;
@@ -316,6 +330,7 @@ export async function GET(request: NextRequest) {
     // Tier 3 — Acquisition
     optInsPaid,
     optInsOrganic,
+    optInDays,
     landingPageConnectRate: average(inRangeMarketing.map((r) => r.landingPageConnectRate)),
     // Form's typed opt-in rate first (client rule); otherwise paid leads /
     // VSL views, calculated.
@@ -331,10 +346,12 @@ export async function GET(request: NextRequest) {
     pickups,
     dials,
     pickupRate: safeDivide(pickups, dials),
+    base44Signups: sum(inRangeMarketing.map((r) => r.base44Signups)),
+    base44Cash: sum(inRangeMarketing.map((r) => r.base44Cash)),
     softwarePitched,
     pitchRate: safeDivide(softwarePitched, pickups),
     sales: salesCount,
-    averageOrderValueLowTicket: safeDivide(cashLowTicket, salesCount || null),
+    averageOrderValueLowTicket: safeDivide(cashLowTicket, sum(inRangeMarketing.map(totalBuyers)) || null),
     averageOrderValueHighTicket: safeDivide(cashHighTicket, highTicketClosed || null),
     // Software closed ÷ pickups (client definition, 2026-10-23). The form's
     // typed close rate is ignored since it isn't on pickups.
@@ -354,7 +371,7 @@ export async function GET(request: NextRequest) {
     highTicketClosed,
     highTicketCloseRate: safeDivide(highTicketClosed, highTicketCallsShowed || null),
     newHighTicketCallsBooked,
-    highTicketBookingRateFromLowTicket: safeDivide(newHighTicketCallsBooked, salesCount || null),
+    highTicketBookingRateFromLowTicket: safeDivide(newHighTicketCallsBooked, softwareClosed || null),
     // Per the client: of the software the setters closed, how many of those
     // buyers they pitched a high ticket call to. Both from the Affiliate EOD.
     softwareClosed,

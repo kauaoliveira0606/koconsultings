@@ -281,3 +281,21 @@ export function webinarTotals(rows: WebinarDay[]) {
 }
 
 export type WebinarTotals = ReturnType<typeof webinarTotals>;
+
+type BuyerRow = {
+  salesLowTicket: number | null;
+  salesLowTicketPaid: number | null;
+  salesLowTicketOrganic: number | null;
+  peopleSoldPaid: number | null;
+  peopleSoldOrganic: number | null;
+};
+/**
+ * Affiliate buyers for one day, AOV's denominator: "People sold" when the form
+ * has it (one buyer can take several tools), otherwise the sales count.
+ */
+export const paidBuyers = (r: BuyerRow) => r.peopleSoldPaid || r.salesLowTicketPaid;
+export const organicBuyers = (r: BuyerRow) => r.peopleSoldOrganic || r.salesLowTicketOrganic;
+export const totalBuyers = (r: BuyerRow) =>
+  r.peopleSoldPaid || r.peopleSoldOrganic
+    ? (paidBuyers(r) ?? 0) + (organicBuyers(r) ?? 0)
+    : r.salesLowTicket;

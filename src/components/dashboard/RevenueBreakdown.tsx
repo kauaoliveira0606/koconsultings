@@ -7,9 +7,12 @@ export type RevenueBreakdownProps = {
   lowTicketPaid: Cash;
   highTicketOrganic: Cash;
   highTicketPaid: Cash;
-  /** Webinar VIP purchases. */
-  vipOrganic: Cash;
-  vipPaid: Cash;
+  /** Webinar VIP purchases. Aval only; the column hides when left out. */
+  vipOrganic?: Cash;
+  vipPaid?: Cash;
+  /** Cash from an offer that no longer runs: no column, but still in Combined when the range has any. */
+  pastCash?: Cash;
+  pastCashPaid?: Cash;
   /** Bronson AI subscriptions. Bronson only; the column hides when left out. */
   aiOrganic?: Cash;
   aiPaid?: Cash;
@@ -19,8 +22,6 @@ export type RevenueBreakdownProps = {
   /** Booked high ticket revenue, payment plans included. Reference only. */
   revenueHighTicket: Cash;
   adSpend: Cash;
-  /** False hides the Affiliate column (Bronson, off affiliate since Oct 2026). Old affiliate cash still counts in Combined. */
-  showAffiliate?: boolean;
 };
 
 /** Adds what is there; stays empty while nothing has loaded. */
@@ -62,15 +63,15 @@ function Footer({ rows }: { rows: [string, Cash][] }) {
 
 const PANEL =
   "flex flex-col rounded-lg border border-[var(--panel-border)] bg-[var(--panel-bg)] backdrop-blur-sm";
-const GRID: Record<number, string> = { 2: "lg:grid-cols-2", 3: "lg:grid-cols-3", 4: "lg:grid-cols-2 xl:grid-cols-4", 5: "lg:grid-cols-2 xl:grid-cols-5" };
-const SPAN: Record<number, string> = { 2: "lg:col-span-2", 3: "lg:col-span-3", 4: "lg:col-span-2 xl:col-span-4", 5: "lg:col-span-2 xl:col-span-5" };
+const GRID: Record<number, string> = { 2: "lg:grid-cols-2", 3: "lg:grid-cols-3", 4: "lg:grid-cols-2", 5: "lg:grid-cols-2 xl:grid-cols-5" };
+const SPAN: Record<number, string> = { 2: "lg:col-span-2", 3: "lg:col-span-3", 4: "lg:col-span-2", 5: "lg:col-span-2 xl:col-span-5" };
 
 const PANEL_TITLE =
   "border-b border-[var(--panel-border)] px-4 py-2 text-xs font-semibold uppercase tracking-wide text-[var(--text-strong)]";
 
 /**
  * Cash collected, laid out as columns: Affiliate (Organic | Paid), High
- * Ticket (Organic | Paid), VIP (Organic | Paid), then Combined underneath. Every figure is the Marketing Daily
+ * Ticket (Organic | Paid), any other product the offer has, then Combined underneath. Every figure is the Marketing Daily
  * Metrics form's own Paid / Organic split.
  */
 export function RevenueBreakdown({
@@ -80,24 +81,25 @@ export function RevenueBreakdown({
   highTicketPaid,
   vipOrganic,
   vipPaid,
+  pastCash,
+  pastCashPaid,
   aiOrganic,
   aiPaid,
   templatesOrganic,
   templatesPaid,
   revenueHighTicket,
   adSpend,
-  showAffiliate = true,
 }: RevenueBreakdownProps) {
   const showAi = aiOrganic !== undefined || aiPaid !== undefined;
   const showTemplates = templatesOrganic !== undefined || templatesPaid !== undefined;
-  const parts = [showAffiliate ? "Affiliate" : null, "HT", "VIP", showAi ? "AI" : null, showTemplates ? "Templates" : null].filter(Boolean).join(" + ");
-  const panels = 2 + (showAffiliate ? 1 : 0) + (showAi ? 1 : 0) + (showTemplates ? 1 : 0);
-  const organic = addCash(lowTicketOrganic, highTicketOrganic, vipOrganic, aiOrganic, templatesOrganic);
-  const paid = addCash(lowTicketPaid, highTicketPaid, vipPaid, aiPaid, templatesPaid);
+  const showVip = vipOrganic !== undefined || vipPaid !== undefined;
+  const parts = ["Affiliate", "HT", showVip ? "VIP" : null, showAi ? "AI" : null, showTemplates ? "Templates" : null].filter(Boolean).join(" + ");
+  const panels = 2 + (showVip ? 1 : 0) + (showAi ? 1 : 0) + (showTemplates ? 1 : 0);
+  const organic = addCash(lowTicketOrganic, highTicketOrganic, vipOrganic, pastCash ? pastCash - (pastCashPaid ?? 0) : null, aiOrganic, templatesOrganic);
+  const paid = addCash(lowTicketPaid, highTicketPaid, vipPaid, pastCashPaid, aiPaid, templatesPaid);
   return (
     <div>
       <div className={`grid grid-cols-1 gap-4 ${GRID[panels]}`}>
-        {showAffiliate ? (
         <div className={PANEL}>
           <div className={PANEL_TITLE}>Affiliate</div>
           <div className="flex flex-1 divide-x divide-[var(--panel-border)]">
@@ -106,7 +108,6 @@ export function RevenueBreakdown({
           </div>
           <Footer rows={[["Affiliate total", addCash(lowTicketOrganic, lowTicketPaid)]]} />
         </div>
-        ) : null}
 
         <div className={PANEL}>
           <div className={PANEL_TITLE}>High Ticket</div>
@@ -122,14 +123,16 @@ export function RevenueBreakdown({
           />
         </div>
 
-        <div className={PANEL}>
-          <div className={PANEL_TITLE}>VIP</div>
-          <div className="flex flex-1 divide-x divide-[var(--panel-border)]">
-            <Cell label="Organic" value={vipOrganic} tone="organic" />
-            <Cell label="Paid" value={vipPaid} tone="paid" />
+        {showVip ? (
+          <div className={PANEL}>
+            <div className={PANEL_TITLE}>VIP</div>
+            <div className="flex flex-1 divide-x divide-[var(--panel-border)]">
+              <Cell label="Organic" value={vipOrganic} tone="organic" />
+              <Cell label="Paid" value={vipPaid} tone="paid" />
+            </div>
+            <Footer rows={[["VIP total", addCash(vipOrganic, vipPaid)]]} />
           </div>
-          <Footer rows={[["VIP total", addCash(vipOrganic, vipPaid)]]} />
-        </div>
+        ) : null}
 
         {showAi ? (
           <div className={PANEL}>
@@ -169,6 +172,7 @@ export function RevenueBreakdown({
       </div>
       <p className="mt-2 text-xs text-[var(--text-muted)]">
         Cash collected, from the Marketing Daily Metrics form. Paid ROAS = Paid ({parts}) ÷ Ad spend.
+        {pastCash ? ` Combined also includes ${money(pastCash)} of VIP cash from before Dec 15.` : ""}
       </p>
     </div>
   );

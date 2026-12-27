@@ -17,7 +17,7 @@ import {
 import { wasHighTicketPitched } from "@/lib/airtable/tables";
 import { isPaidSource, normalizeEmail } from "@/lib/airtable/lead-source-lookup";
 import { COMMISSIONS_OFFERS, getPortalCashByDay } from "@/lib/airtable/commissions";
-import { average, safeDivide, sum, sumByDate, vslTotals, formFirstByDay, webinarTotals } from "@/lib/metrics";
+import { average, safeDivide, sum, sumByDate, vslTotals, formFirstByDay, webinarTotals, totalBuyers } from "@/lib/metrics";
 
 export const revalidate = 60;
 
@@ -348,9 +348,11 @@ export async function GET(request: NextRequest) {
     pickupRate: safeDivide(pickups, dials),
     softwarePitched,
     // Affiliate pitch rate: software pitched ÷ pickups.
+    base44Signups: sum(inRangeMarketing.map((r) => r.base44Signups)),
+    base44Cash: sum(inRangeMarketing.map((r) => r.base44Cash)),
     pitchRate: safeDivide(softwarePitched, pickups || null),
     sales: salesCount,
-    averageOrderValueLowTicket: safeDivide(cashLowTicket, salesCount || null),
+    averageOrderValueLowTicket: safeDivide(cashLowTicket, sum(inRangeMarketing.map(totalBuyers)) || null),
     averageOrderValueHighTicket: safeDivide(cashHighTicket, highTicketClosed || null),
     // Software closed ÷ pickups (client definition, 2026-10-23). The form's
     // typed close rate is ignored since it isn't on pickups.

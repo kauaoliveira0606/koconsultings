@@ -9,6 +9,8 @@
  * next to the old workflows without duplicating rows.
  */
 
+import { BRONSON_BASE44_FROM } from "@/lib/bronson-funnel";
+
 const TZ = "America/New_York";
 const BRONSON_BASE = "appiMw8gpaLv2WITA";
 const AARON_BASE = "appuxfqSlDCFgNzn0";
@@ -218,7 +220,7 @@ export async function collectAdsRange(dry = false) {
 }
 
 // ---------- Connected Calls (GHL -> Airtable) ----------
-type CallsCfg = { name: string; base: string; table: string; pit: string; locationId: string; source: (tags: string[]) => string | null };
+type CallsCfg = { name: string; base: string; table: string; pit: string; locationId: string; source: (tags: string[]) => string | null; /** Look back this many hours (default 72). */ hours?: number; /** Never touch calls before this moment. */ since?: string };
 
 async function ghlFetch(pit: string, version: string, path: string, query?: Record<string, string>) {
   const url = `https://services.leadconnectorhq.com${path}` + (query ? "?" + new URLSearchParams(query) : "");
@@ -233,7 +235,7 @@ async function ghlFetch(pit: string, version: string, path: string, query?: Reco
 
 async function collectCalls(cfg: CallsCfg, dry: boolean) {
   const now = new Date();
-  const start = new Date(now.getTime() - 72 * 3600 * 1000);
+  const start = new Date(Math.max(now.getTime() - (cfg.hours ?? 72) * 3600 * 1000, cfg.since ? Date.parse(cfg.since) : 0));
   const et = new Intl.DateTimeFormat("en-CA", { timeZone: TZ, year: "numeric", month: "2-digit", day: "2-digit" });
   const groups = new Map<string, { contactId: string; date: string; calls: number; longest: number; ids: Set<string> }>();
   let cursor = "";
@@ -290,22 +292,28 @@ async function collectCalls(cfg: CallsCfg, dry: boolean) {
   return { name: cfg.name, dry, callGroups: groups.size, contacts: contactIds.length, rows: records.length, sample: dry ? records.slice(0, 2) : undefined };
 }
 
+/** Masterclass registrants are kept too, labelled "Masterclass" so the Paid / Organic connection-rate cards ignore them. */
+const base44Source = (tags: string[]) =>
+  tags.includes("base44 paid") ? "Paid" : tags.includes("base44 organic") ? "Organic" : tags.some((t) => t.startsWith("masterclass")) ? "Masterclass" : null;
+
 export async function collectConnectedCalls(dry = false) {
   const results: unknown[] = [];
   const bronsonPit = process.env.GHL_BRONSON_PIT, bronsonLoc = process.env.GHL_BRONSON_LOCATION_ID;
   if (bronsonPit && bronsonLoc) {
     results.push(await collectCalls({
       name: "bronson", base: BRONSON_BASE, table: BRONSON_CALLS_TABLE, pit: bronsonPit, locationId: bronsonLoc,
-      // Masterclass registrants only: Bronson no longer runs the Base44 affiliate funnel.
-      source: (tags) => (tags.includes("masterclass paid") ? "Paid" : tags.includes("masterclass organic") ? "Organic" : null),
+      // Base44 funnel again since 2026-12-15 (user, 2026-12-27), same rule as Aaron. The two-week
+      // window fills in the days when only masterclass leads were kept; older rows are left alone.
+      source: base44Source,
+      hours: 14 * 24,
+      since: `${BRONSON_BASE44_FROM}T05:00:00Z`,
     }, dry));
   } else results.push({ name: "bronson", error: "missing GHL_BRONSON_PIT / GHL_BRONSON_LOCATION_ID" });
   const aaronPit = process.env.GHL_AARON_PIT, aaronLoc = process.env.GHL_AARON_LOCATION_ID;
   if (aaronPit && aaronLoc) {
     results.push(await collectCalls({
       name: "aaron", base: AARON_BASE, table: AARON_CALLS_TABLE, pit: aaronPit, locationId: aaronLoc,
-      // Masterclass registrants are kept too, labelled "Masterclass" so the Paid / Organic connection-rate cards ignore them.
-      source: (tags) => (tags.includes("base44 paid") ? "Paid" : tags.includes("base44 organic") ? "Organic" : tags.some((t) => t.startsWith("masterclass")) ? "Masterclass" : null),
+      source: base44Source,
     }, dry));
   } else results.push({ name: "aaron", error: "missing GHL_AARON_PIT / GHL_AARON_LOCATION_ID" });
   return results;

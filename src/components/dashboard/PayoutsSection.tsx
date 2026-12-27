@@ -79,6 +79,8 @@ export function PayoutsSection({
   const money = (value: number | undefined) => formatStatValue(value, "currency");
   const bronson = data?.offer === "bronson";
   const aaron = data?.offer === "aaron";
+  // Bronson and Aaron run no webinars; the card only shows for a period that has VIP cash.
+  const showVip = !(bronson || aaron) || !!data?.cashVip;
   const alsoOff = data
     ? [
         data.fees ? `${money(data.fees)} processing and financing fees` : null,
@@ -132,7 +134,7 @@ export function PayoutsSection({
                 : "As logged on the daily metrics form."
             }
           />
-          <PayoutCard label="VIP" value={data?.cashVip} subtext="Webinar VIP purchases." />
+          {showVip ? <PayoutCard label="VIP" value={data?.cashVip} subtext="Webinar VIP purchases." /> : null}
           {bronson ? (
             <>
               <PayoutCard label="Bronson AI" value={data?.cashAi} subtext="$97/mo subscriptions." />
@@ -143,7 +145,7 @@ export function PayoutsSection({
           <PayoutCard
             label="Total Cash Collected"
             value={data?.totalCash}
-            subtext={bronson ? "Affiliate + VIP + Bronson AI + templates + high ticket." : "Affiliate + VIP + high ticket."}
+            subtext={["Affiliate", showVip ? "VIP" : null, bronson ? "Bronson AI + templates" : null, "high ticket."].filter(Boolean).join(" + ")}
           />
         </div>
       </div>

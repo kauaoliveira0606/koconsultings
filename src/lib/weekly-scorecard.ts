@@ -20,7 +20,7 @@ import type {
 import { computeAttributionBuckets } from "./attribution";
 import { isOrganicSource, isPaidSource } from "./airtable/lead-source-lookup";
 import { easternDateString, toEasternDateOnly } from "./date-range";
-import { average, roas, safeDivide, sum, vslTotals } from "./metrics";
+import { average, organicBuyers, paidBuyers, roas, safeDivide, sum, totalBuyers, vslTotals } from "./metrics";
 import type { getGoals } from "./goals";
 
 export type CellStatus = "green" | "yellow" | "red" | null;
@@ -183,6 +183,8 @@ export type ScorecardExtras = {
   pcn?: { date: string | null; plan: string | null }[];
   connected?: ConnectedCallRow[];
   connectionTrackingStart?: string;
+  /** Narrows that further, for days whose calls are from another funnel (Bronson). */
+  connectionTracked?: (date: string) => boolean;
   /** Speed to Lead rows, already de-duplicated and timed in working hours. */
   speedToLead?: { createdAt: string | null; firstCallAt: string | null; minutesToCall: number | null }[];
   /** Bronson: Calendly bookings with the lead's masterclass paid / organic tag. */
@@ -271,6 +273,13 @@ const dCashOrg = (c: DayCtx) => {
   const parts = [dCashLTOrg(c), dCashHTOrg(c), dVipCashOrg(c), dAiCashOrg(c), dAddOnCashOrg(c)];
   return parts.every((v) => v === null) ? null : parts.reduce((t: number, v) => t + (v ?? 0), 0);
 };
+
+// Unique buyers, what AOV is measured on (people sold; sales when not logged).
+const dBuyers = (c: DayCtx) => (c.m ? totalBuyers(c.m) : null) ?? dSalesLT(c);
+const dBuyersPaid = (c: DayCtx) => (c.m ? paidBuyers(c.m) : null);
+const dBuyersOrg = (c: DayCtx) => (c.m ? organicBuyers(c.m) : null);
+// Cost per lead's denominator on days the form has no typed CPL.
+const dCplLeads = (c: DayCtx) => dWebinarOptInsPaid(c) ?? (c.m ? num(c.m.optInsPaid) : null);
 
 // --- high-ticket: form first, then EOD Closer, then Affiliate EOD (same
 // order as the Overview cards) ---
@@ -391,12 +400,11 @@ function buildSpecs(
           goalDirection: "lower",
           redAt: goals.costPerLeadMeta?.redAbove ?? null,
           // Form's typed CPL first; calculated only on days it's blank, as
-          // ad spend ÷ paid webinar opt-ins (not the old Leads-table
-          // affiliate opt-ins). The week averages the days (TYPED_RATE_KEYS).
+          // ad spend ÷ the form's paid leads (webinar or Base44 opt-ins). The week averages the days (TYPED_RATE_KEYS).
           day: (c) =>
             (c.m ? num(c.m.costPerLeadMeta) : null) ??
-            safeDivide(dAdSpend(c), dWebinarOptInsPaid(c) || null),
-          week: (days) => average(days.map((c) => (c.m ? num(c.m.costPerLeadMeta) : null) ?? safeDivide(dAdSpend(c), dWebinarOptInsPaid(c) || null))),
+            safeDivide(dAdSpend(c), dCplLeads(c) || null),
+          week: (days) => average(days.map((c) => (c.m ? num(c.m.costPerLeadMeta) : null) ?? safeDivide(dAdSpend(c), dCplLeads(c) || null))),
         },
         {
           key: "cashCollectedLowTicket",
@@ -484,7 +492,7 @@ function buildSpecs(
         },
         {
           key: "roasTotal",
-          label: "ROAS (Paid Cash Affiliate + HT + VIP ÷ Ad Spend)",
+          label: "ROAS (Paid Cash ÷ Ad Spend)",
           format: "ratio",
           goal: goals.roasTotal?.min ?? null,
           goalDirection: "higher",
@@ -683,6 +691,24 @@ function buildSpecs(
           week: (days) => safeDivide(sum(days.map(dPitched)), sum(days.map(dPickups)) || null),
         },
         {
+          key: "base44Signups",
+          label: "Base44 Signups",
+          format: "number",
+          goal: null,
+          goalDirection: null,
+          day: fromM((r) => r.base44Signups),
+          week: wSum(fromM((r) => r.base44Signups)),
+        },
+        {
+          key: "base44Cash",
+          label: "Base44 Cash",
+          format: "currency",
+          goal: null,
+          goalDirection: null,
+          day: fromM((r) => r.base44Cash),
+          week: wSum(fromM((r) => r.base44Cash)),
+        },
+        {
           key: "salesLowTicket",
           label: "Sales – Affiliate",
           format: "number",
@@ -747,8 +773,8 @@ function buildSpecs(
           format: "currency",
           goal: null,
           goalDirection: null,
-          day: (c) => safeDivide(dCashLT(c), dSalesLT(c) || null),
-          week: (days) => safeDivide(sum(days.map(dCashLT)), sum(days.map(dSalesLT)) || null),
+          day: (c) => safeDivide(dCashLT(c), dBuyers(c) || null),
+          week: (days) => safeDivide(sum(days.map(dCashLT)), sum(days.map(dBuyers)) || null),
         },
         {
           key: "aovLtPaid",
@@ -756,8 +782,8 @@ function buildSpecs(
           format: "currency",
           goal: null,
           goalDirection: null,
-          day: (c) => safeDivide(dCashLTPaid(c), dSalesLTPaid(c) || null),
-          week: (days) => safeDivide(sum(days.map(dCashLTPaid)), sum(days.map(dSalesLTPaid)) || null),
+          day: (c) => safeDivide(dCashLTPaid(c), dBuyersPaid(c) || null),
+          week: (days) => safeDivide(sum(days.map(dCashLTPaid)), sum(days.map(dBuyersPaid)) || null),
         },
         {
           key: "aovLtOrganic",
@@ -765,8 +791,8 @@ function buildSpecs(
           format: "currency",
           goal: null,
           goalDirection: null,
-          day: (c) => safeDivide(dCashLTOrg(c), dSalesLTOrg(c) || null),
-          week: (days) => safeDivide(sum(days.map(dCashLTOrg)), sum(days.map(dSalesLTOrg)) || null),
+          day: (c) => safeDivide(dCashLTOrg(c), dBuyersOrg(c) || null),
+          week: (days) => safeDivide(sum(days.map(dCashLTOrg)), sum(days.map(dBuyersOrg)) || null),
         },
         {
           key: "leadToCloseRate",
@@ -1543,85 +1569,6 @@ const SCORECARD_LAYOUT: ScorecardLayout = [
 ];
 
 /**
- * Bronson's scorecard (user, 2026-10-14): the affiliate funnel is winding
- * down and the business moved to webinars, so the affiliate-funnel rows
- * (Lead Flow, CPA, affiliate close rate / AOV / paid-organic sales split,
- * software pitch rate, HT booking rate from affiliate) and the Funnel &
- * Marketing Health and Attribution & Refunds sections are left off.
- * 2026-10-18: Bronson no longer runs affiliate at all, so the affiliate cash
- * rows, the setter funnel (Front-End Sales Conversion, all from the
- * Affiliate EOD and Leads table) and the affiliate unit economics go too.
- * Old affiliate cash still counts in Total Cash Collected. The post-webinar
- * card rows join the Webinar section.
- */
-const BRONSON_DROPPED = new Set([
-  "cashCollectedLowTicket",
-  "cashLtPaid",
-  "cashLtOrganic",
-  "cpaLowTicket",
-  "pitchRate",
-  "salesLtPaid",
-  "salesLtOrganic",
-  "closeRateLowTicket",
-  "aovLowTicket",
-  "htBookingRateFromLt",
-  "leadToCloseRate",
-  "cashPerOptInPaid",
-  // Webinar session metrics belong only on the Webinars tab (weekly, once a week — not daily). User 2026-11-10.
-  "webinarShowRate",
-  "webinarShowRatePaid",
-  "webinarShowRateOrganic",
-  "liveAttendees",
-  "liveAttendeesAtPitch",
-  "retentionRateUntilPitch",
-  "webinarBookingRate",
-  "bookingRatePaid",
-  "bookingRateOrganic",
-]);
-const BRONSON_DROPPED_SECTIONS = new Set([
-  "Lead Flow",
-  "Front-End Sales Conversion",
-  "Funnel & Marketing Health",
-  "Attribution & Refunds",
-]);
-const WEBINAR_CARD_KEYS = [
-  // Webinar session metrics (show rate, live attendees, retention, booking rate, paid/organic
-  // splits) were moved off the scorecard to the Webinars tab — they are weekly, not daily (user 2026-11-10).
-  // Call booking/connection metrics stay here (they happen daily).
-  "callConnectionRate",
-  "callsPaidBooked",
-  "bookedConnRatePaid",
-  "callsOrganicBooked",
-  "bookedConnRateOrganic",
-];
-/** VIP purchases, cash and take rates get their own section right after Webinar (user, 2026-11-10). */
-const VIP_KEYS = ["vipPurchases", "vipCash", "vipTakeRatePaid", "vipTakeRateOrganic"];
-export const BRONSON_SCORECARD_LAYOUT: ScorecardLayout = SCORECARD_LAYOUT.filter(
-  (g) => !BRONSON_DROPPED_SECTIONS.has(g.title),
-).flatMap((g) => {
-  const keys = g.keys.filter((k) => !BRONSON_DROPPED.has(k));
-  if (g.title !== "Webinar") return [{ ...g, keys }];
-  const at = keys.indexOf("vipPurchases");
-  const webinar = [...keys.slice(0, at), ...WEBINAR_CARD_KEYS, ...keys.slice(at)].filter((k) => !VIP_KEYS.includes(k));
-  const vip = VIP_KEYS.filter((k) => keys.includes(k));
-  return [{ ...g, keys: webinar }, { emoji: "💎", title: "VIP", keys: vip }];
-});
-
-/** Bronson's pacing rows: no affiliate rows (same reason as above). */
-export const BRONSON_PACING_ROWS = {
-  totals: [
-    "totalCashCollected",
-    "cashCollectedHighTicket",
-    "cashHtPaid",
-    "cashHtOrganic",
-    "adSpendMeta",
-    "htCallsBooked",
-    "htDealsClosed",
-  ],
-  rates: ["roasTotal", "costPerLeadMeta"],
-};
-
-/**
  * Aval's scorecard: all affiliate rows, paid and organic, are back (user,
  * 2026-10-22: paid opt-ins, paid connection rate, CPA – Affiliate, funnel conversion). The
  * live webinar form fields join the Webinar section and the VSL rows track
@@ -1824,6 +1771,7 @@ export const AARON_SCORECARD_LAYOUT: ScorecardLayout = [
       "connectionRateOrganic",
       "softwarePitched",
       "pitchRate",
+      "base44Signups",
       "salesLowTicket",
       "salesLtPaid",
       "salesLtOrganic",
@@ -1835,6 +1783,7 @@ export const AARON_SCORECARD_LAYOUT: ScorecardLayout = [
       "aovLtOrganic",
       "funnelConvPaid",
       "funnelConvOrganic",
+      "base44Cash",
       "cashCollectedLowTicket",
       "cashLtPaid",
       "cashLtOrganic",
@@ -1909,11 +1858,28 @@ export const AARON_PACING_ROWS = {
   rates: ["roasTotal", "costPerLeadMeta", "cpaLowTicket"],
 };
 
+/**
+ * Bronson's scorecard (user, 2026-12-27): webinars are off and he only runs
+ * low ticket (Base44) -> high ticket, so it's Aaron's rows without the VSL
+ * ones (Bronson's opt-in page and application have no tracked VSL).
+ */
+const isVslRow = (key: string) => /vsl/i.test(key);
+export const BRONSON_SCORECARD_LAYOUT: ScorecardLayout = AARON_SCORECARD_LAYOUT.map((g) => ({
+  ...g,
+  title: g.title === "VSL (High Ticket)" ? "High Ticket" : g.title,
+  keys: g.keys.filter((k) => !isVslRow(k)),
+  labels: { ...g.labels, yearlyShare: "Yearly Split % (Base44)" },
+}));
+
+/** Bronson's pacing rows: same as Aaron's. */
+export const BRONSON_PACING_ROWS = AARON_PACING_ROWS;
+
 const CASH_KEYS = new Set([
   "totalCashCollected",
   "cashCollectedLowTicket",
   "cashLtPaid",
   "cashLtOrganic",
+  "base44Cash",
   "cashCollectedHighTicket",
   "cashHtPaid",
   "cashHtOrganic",
@@ -2034,7 +2000,8 @@ function indexDays(
   const connTracked = (date: string) =>
     !!extras.connected &&
     !!extras.connectionTrackingStart &&
-    date >= extras.connectionTrackingStart;
+    date >= extras.connectionTrackingStart &&
+    (extras.connectionTracked?.(date) ?? true);
 
   // Bookings by the day they were made, with "connected" judged per booking.
   const bkByDate = new Map<string, Record<BookingSource, SourceBookingStats>>();

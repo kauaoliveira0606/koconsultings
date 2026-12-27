@@ -18,9 +18,6 @@ import {
   Layers,
   ShieldCheck,
   PhoneCall,
-  MonitorPlay,
-  Eye,
-  UserX,
   Clapperboard,
   BookOpen,
   Briefcase,
@@ -95,14 +92,7 @@ const GROUPS: Group[] = [
       { href: "/bronson/knowledge-base", label: "Knowledge Base", icon: BookOpen, color: B.amber },
     ],
   },
-  {
-    label: "Webinars",
-    items: [
-      { href: "/bronson/webinars", label: "Webinars", icon: MonitorPlay, color: B.indigo },
-      { href: "/bronson/show-rate", label: "Show Rate", icon: Eye, color: B.teal },
-      { href: "/bronson/no-shows", label: "No-Shows", icon: UserX, color: B.rose },
-    ],
-  },
+  // Webinars, Show Rate and No-Shows are off the menu while no webinars run (user, 2026-12-27). The pages still open by URL.
   {
     label: "Skills and SOPs",
     items: [{ href: "/bronson/brain", label: "Skills and SOPs", icon: Brain, color: B.purple }],

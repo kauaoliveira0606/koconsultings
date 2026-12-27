@@ -1,9 +1,10 @@
 import type { NextRequest } from "next/server";
 import { parseRangeFromRequest } from "@/lib/api-range";
 import { isDateInRange, toEasternDateOnly } from "@/lib/date-range";
-import { getLeads, getConnectedCalls } from "@/lib/airtable/tables";
+import { base44CallsTracked } from "@/lib/bronson-funnel";
+import { getLeads, getConnectedCalls, getMarketingDailyMetrics } from "@/lib/airtable/tables";
 import { isPaidSource, isOrganicSource } from "@/lib/airtable/lead-source-lookup";
-import { safeDivide } from "@/lib/metrics";
+import { safeDivide, sum } from "@/lib/metrics";
 
 export const revalidate = 60;
 
@@ -18,9 +19,13 @@ export const CONNECTION_TRACKING_START = "2026-09-20";
 export async function GET(request: NextRequest) {
   const range = parseRangeFromRequest(request);
   const inTracked = (date: string | null) =>
-    !!date && date >= CONNECTION_TRACKING_START && isDateInRange(date, range);
+    !!date && base44CallsTracked(date) && isDateInRange(date, range);
 
-  const [leads, connected] = await Promise.all([getLeads(), getConnectedCalls()]);
+  const [leads, connected, marketing] = await Promise.all([
+    getLeads(),
+    getConnectedCalls(),
+    getMarketingDailyMetrics(),
+  ]);
 
   let optInsPaid = 0;
   let optInsOrganic = 0;
@@ -40,17 +45,27 @@ export async function GET(request: NextRequest) {
     else if (isOrganicSource(c.source)) connectedOrganic += 1;
   }
 
+  // Close rate by source: affiliate sales from the daily form ÷ the same
+  // tagged leads reached live, over the same days (Scorecard definition).
+  const trackedDays = marketing.filter((r) => inTracked(r.date));
+  const salesPaid = sum(trackedDays.map((r) => r.salesLowTicketPaid));
+  const salesOrganic = sum(trackedDays.map((r) => r.salesLowTicketOrganic));
+
   return Response.json({
     trackingStart: CONNECTION_TRACKING_START,
     paid: {
       optIns: optInsPaid,
       connected: connectedPaid,
       rate: safeDivide(connectedPaid, optInsPaid || null),
+      sales: salesPaid,
+      closeRate: safeDivide(salesPaid, connectedPaid || null),
     },
     organic: {
       optIns: optInsOrganic,
       connected: connectedOrganic,
       rate: safeDivide(connectedOrganic, optInsOrganic || null),
+      sales: salesOrganic,
+      closeRate: safeDivide(salesOrganic, connectedOrganic || null),
     },
   });
 }

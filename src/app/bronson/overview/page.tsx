@@ -1,16 +1,16 @@
 "use client";
 
-import type { StatCardStatus } from "@/components/dashboard/StatCard";
 import { DashboardSection } from "@/components/dashboard/StatCardGrid";
 import { RevenueBreakdown, addCash } from "@/components/dashboard/RevenueBreakdown";
 import { OfferSplitSection } from "@/components/dashboard/OfferSplitSection";
 import { SalesCycleSection } from "@/components/dashboard/SalesCycleSection";
 import type { SalesCycleResponse } from "@/lib/sales-cycle";
 import { AddOnOrders, BronsonAiMrr } from "@/components/dashboard/BronsonWhopSections";
+import { AffiliateFunnelSections, AffiliateHealthSections, PlanSplitPanel } from "@/components/dashboard/AffiliateSections";
+import { kpiLabel, kpiStatus } from "@/components/dashboard/kpi-goal";
 import { MetricGroups } from "@/components/dashboard/MetricGroups";
 import { HeroStat } from "@/components/dashboard/HeroStat";
 import { rangePeriodLabel } from "@/lib/range-label";
-import type { WebinarTotals } from "@/lib/metrics";
 import { RateColumns } from "@/components/dashboard/RateColumns";
 import { PaidPnlSection } from "@/components/dashboard/PaidPnlSection";
 import { LiveCashToday } from "@/components/dashboard/LiveCashToday";
@@ -20,8 +20,7 @@ import { LatestFeedback } from "@/components/berlin/LatestFeedback";
 import { RangeFilterBar } from "@/components/dashboard/RangeFilterBar";
 import { useSharedRange } from "@/lib/range-context";
 import { useSectionData } from "@/lib/use-section-data";
-import { formatStatValue, type StatFormat } from "@/lib/format";
-import { cellStatus, type GoalDirection } from "@/lib/weekly-scorecard";
+import { formatStatValue } from "@/lib/format";
 import type { GoalsConfig } from "@/lib/goals";
 
 type MetricsResponse = {
@@ -52,8 +51,11 @@ type MetricsResponse = {
 
   optInsPaid: number | null;
   optInsOrganic: number | null;
+  optInDays: number | null;
   landingPageConnectRate: number | null;
   optInRate: number | null;
+  base44Signups: number | null;
+  base44Cash: number | null;
   costPerLeadPaid: number | null;
 
   pickups: number | null;
@@ -96,7 +98,7 @@ type MetricsResponse = {
   funnelConversionRatePaid: number | null;
   funnelConversionRateOrganic: number | null;
 
-  webinar: WebinarTotals;
+  webinar: { vipCash: number | null; vipCashPaid: number | null };
   bronsonAi: {
     price: number;
     sales: number | null;
@@ -121,31 +123,6 @@ type MetricsResponse = {
   refundChargebackRate: number | null;
 };
 
-// --- KPI helpers: same green/yellow/red scale the Weekly Scorecard uses, so
-// a target set once in lib/goals.ts lights up consistently everywhere. A
-// metric with no goal defined yet just shows nothing extra — never a fake
-// target.
-function kpiStatus(
-  actual: number | null | undefined,
-  goal: number | null | undefined,
-  direction: GoalDirection | null,
-  redAt: number | null = null,
-): StatCardStatus {
-  if (goal === null || goal === undefined || direction === null || actual === undefined) {
-    return null;
-  }
-  return cellStatus(actual ?? null, goal, direction, redAt);
-}
-
-function kpiLabel(
-  goal: number | null | undefined,
-  direction: GoalDirection | null,
-  format: StatFormat
-): string | null {
-  if (goal === null || goal === undefined || direction === null) return null;
-  return `${direction === "higher" ? "≥" : "≤"} ${formatStatValue(goal, format)}`;
-}
-
 export default function OverviewPage() {
   const { range, setRange } = useSharedRange();
   const period = rangePeriodLabel(range);
@@ -155,7 +132,7 @@ export default function OverviewPage() {
   const { data: goals } = useSectionData<GoalsConfig>("/api/bronson/goals", range);
 
   const adsActive = metrics?.adsActive ?? false;
-  // Paid ROAS counts ALL paid cash: high ticket, webinar VIP, Bronson AI and templates (plus any old affiliate cash).
+  // Paid ROAS counts ALL paid cash: affiliate, high ticket, Bronson AI and templates, plus VIP cash in ranges that reach back to the webinars.
   const paidCash = addCash(
     metrics?.cashCollectedLowTicketPaid,
     metrics?.cashCollectedHighTicketPaid,
@@ -176,7 +153,7 @@ export default function OverviewPage() {
       <AlertsBanner />
       <LatestFeedback />
       <DashboardSection title="Live Cash Today">
-        <LiveCashToday apiPath="/api/bronson/overview/live-cash" showAffiliate={false} />
+        <LiveCashToday apiPath="/api/bronson/overview/live-cash" />
       </DashboardSection>
 
       {/* TIER 1 — KEYSTONE METRICS as hero cards: the numbers that answer "scale or pull the brake" */}
@@ -254,6 +231,13 @@ export default function OverviewPage() {
           />
           <HeroStat
             size="md"
+            label="Attributed Affiliate Cash"
+            value={metrics?.attributedCashLowTicket}
+            format="currency"
+            sub={`Portal tracked · ${formatStatValue(metrics?.cashCollectedLowTicket, "currency")} logged`}
+          />
+          <HeroStat
+            size="md"
             label="Cost Per Booked Call (Paid)"
             value={metrics?.costPerCallHT}
             format="currency"
@@ -298,13 +282,19 @@ export default function OverviewPage() {
         </div>
         <div className="mt-3 flex flex-wrap gap-4 text-xs text-[var(--text-muted)]">
           <span>
+            Affiliate commission this range:{" "}
+            <span className="font-semibold text-[var(--text)]">
+              {formatStatValue(metrics?.lowTicketCommission, "currency")}
+            </span>
+          </span>
+          <span>
             High Ticket commission this range:{" "}
             <span className="font-semibold text-[var(--text)]">
               {formatStatValue(metrics?.highTicketCommission, "currency")}
             </span>
           </span>
           <span>
-            Processing fees (2.5% of high ticket and VIP, 2.4% of Bronson AI and templates):{" "}
+            Processing fees (2.5% of high ticket, 2.4% of Bronson AI and templates):{" "}
             <span className="font-semibold text-[var(--text)]">
               {formatStatValue(metrics?.processingFees, "currency")}
             </span>
@@ -321,13 +311,12 @@ export default function OverviewPage() {
       {/* TIER 2 — REVENUE BREAKDOWN */}
       <DashboardSection title="Revenue Breakdown">
         <RevenueBreakdown
-          showAffiliate={false}
           lowTicketOrganic={metrics?.cashCollectedLowTicketOrganic}
           lowTicketPaid={metrics?.cashCollectedLowTicketPaid}
           highTicketOrganic={metrics?.cashCollectedHighTicketOrganic}
           highTicketPaid={metrics?.cashCollectedHighTicketPaid}
-          vipOrganic={metrics?.webinar.vipCashOrganic}
-          vipPaid={metrics?.webinar.vipCashPaid}
+          pastCash={metrics?.webinar.vipCash}
+          pastCashPaid={metrics?.webinar.vipCashPaid}
           aiOrganic={metrics?.bronsonAi?.cashOrganic ?? null}
           aiPaid={metrics?.bronsonAi?.cashPaid ?? null}
           templatesOrganic={metrics?.addOnCashOrganic ?? null}
@@ -337,10 +326,43 @@ export default function OverviewPage() {
         />
       </DashboardSection>
 
+      {/* LOW TICKET (Base44): opt-ins, then the setter funnel from dial to close. */}
+      <AffiliateFunnelSections offer="bronson" range={range} metrics={metrics} goals={goals} />
+
       {/* UNIT ECONOMICS: what a customer costs against what they pay, per ticket. */}
       <DashboardSection title="Unit Economics">
         <MetricGroups
           groups={[
+            {
+              title: "Affiliate",
+              metrics: [
+                {
+                  label: "CAC (Paid)",
+                  value: metrics?.cacLowTicketPaid,
+                  format: "currency",
+                  override: !adsActive ? notActive : undefined,
+                  subtext: "Ad spend ÷ affiliate sales from paid.",
+                  // Good while a customer costs less than they pay (user, 2026-10-27): green at or under the
+                  // affiliate AOV, red over it, no yellow; not a fixed $100.
+                  status: adsActive
+                    ? kpiStatus(metrics?.cacLowTicketPaid, metrics?.averageOrderValueLowTicket, "lower", metrics?.averageOrderValueLowTicket ?? null)
+                    : null,
+                  goal: adsActive ? kpiLabel(metrics?.averageOrderValueLowTicket, "lower", "currency") : null,
+                },
+                {
+                  label: "Cash Collected / Opt-In (Paid)",
+                  value: metrics?.cashCollectedPerOptInPaid,
+                  format: "currency",
+                  subtext: "Affiliate paid cash ÷ paid opt-ins.",
+                },
+                {
+                  label: "AOV",
+                  value: metrics?.averageOrderValueLowTicket,
+                  format: "currency",
+                  subtext: "Affiliate cash ÷ affiliate sales.",
+                },
+              ],
+            },
             {
               title: "High Ticket",
               metrics: [
@@ -375,6 +397,12 @@ export default function OverviewPage() {
             {
               title: "Conversion",
               metrics: [
+                {
+                  label: "Lead-To-Close Rate",
+                  value: metrics?.leadToCloseRate,
+                  format: "percent",
+                  subtext: "Affiliate sales ÷ tracked leads.",
+                },
                 {
                   label: "Time To Close (Avg Days)",
                   value: salesCycle?.avgDays,
@@ -425,8 +453,28 @@ export default function OverviewPage() {
                 { label: "Calls Showed", value: metrics?.highTicketCallsShowed },
               ],
             },
+            {
+              title: "High Ticket Booking Pitch Rate",
+              value: metrics?.highTicketPitchRate,
+              formula: "Software Closes ÷ Pitched High Ticket Calls.",
+              inputs: [
+                { label: "Software Closes", value: metrics?.softwareClosed, note: "Setters' Affiliate EOD." },
+                { label: "Pitched High Ticket Calls", value: metrics?.highTicketCallsPitched, note: "Setters' Affiliate EOD." },
+              ],
+            },
+            {
+              title: "Booking Rate (From Affiliate)",
+              value: metrics?.highTicketBookingRateFromLowTicket,
+              formula: "New High Ticket Calls Booked ÷ Software Closes.",
+              inputs: [
+                { label: "New HT Calls Booked", value: metrics?.newHighTicketCallsBooked, note: "Setters' Affiliate EOD." },
+                { label: "Software Closes", value: metrics?.softwareClosed, note: "Setters' Affiliate EOD." },
+              ],
+            },
           ]}
         />
+
+        <PlanSplitPanel offer="bronson" range={range} goals={goals} />
       </DashboardSection>
 
       <DashboardSection title="Offer Split & PIF Rate">
@@ -442,7 +490,7 @@ export default function OverviewPage() {
         <AddOnOrders range={range} period={period} />
       </DashboardSection>
 
-      {/* BRONSON AI: the monthly subscription, its own product (not part of the webinar). MRR is live from Whop; the rest is the form. */}
+      {/* BRONSON AI: the monthly subscription, its own product. MRR is live from Whop; the rest is the form. */}
       <DashboardSection title="Bronson AI">
         <div className="mb-4">
           <BronsonAiMrr range={range} period={period} />
@@ -502,6 +550,8 @@ export default function OverviewPage() {
           The four cards on top come straight from Whop. Sold and churned below come from the Marketing Daily Metrics form (the closers&apos; EOD fills the Sold count on days the form left blank). For cash, each day uses the bigger of Whop and the form, never both. It counts in Total Cash Collected, ROAS, Net Cash and the paid / organic splits, with a 2.4% transaction fee and no sales commission.
         </p>
       </DashboardSection>
+
+      <AffiliateHealthSections offer="bronson" range={range} metrics={metrics} goals={goals} />
 
       <DashboardSection title="Refund / Chargeback">
         <MetricGroups

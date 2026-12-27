@@ -18,15 +18,15 @@ const TABLE = "tbljVE1MhYrfBNpt1";
 export type Feedback = { id: string; title: string; type: "daily" | "weekly"; date: string; feedback: string; created: string };
 
 const PROMPTS = {
-  daily: `Daily feedback for Bronson / Ecom MBA (subscription-based e-commerce coaching sold through a live masterclass funnel).
+  daily: `Daily feedback for Bronson / Ecom MBA (subscription-based e-commerce coaching sold low ticket to high ticket; no webinars or masterclasses are running).
 
 The live numbers from the Berlin dashboard are attached below as JSON (ads by campaign, ad set and ad for today, yesterday, last 7 days and this month; pace; creative scores; active alerts; overview). Rates are percentages.
 
 Give me:
-1. Yesterday in 3 lines: spend, registrations and cost per registration, calls booked, cash.
+1. Yesterday in 3 lines: spend, opt-ins and cost per lead, connection rate, Base44 sales, calls booked, cash.
 2. Ads: what to scale, fix or kill today, by name, with the number that decides it.
 3. Creative and copy: the weakest piece (hook, body, CTA, page) and exactly what to test next.
-4. Funnel and sales: where people are dropping (opt-in, show, booking, close) and the fix.
+4. Funnel and sales: where people are dropping (opt-in, connection, Base44 close, high ticket booking, show, close) and the fix.
 5. The 3 things to do today, in order.
 
 Be blunt and specific. Short lines.`,
@@ -34,7 +34,7 @@ Be blunt and specific. Short lines.`,
 
 The live numbers from the Berlin dashboard are attached below as JSON (ads by campaign, ad set and ad; pace; creative scores; alerts; overview). Use your own knowledge for what good looks like.
 
-Analyze the whole process end to end: ads and creative testing, the masterclass funnel (registration, show, retention to pitch, booking), the sales team (connection, show, close), copy, and how the team and the AI queue are working. Compare it with the SOPs and with what good looks like.
+Analyze the whole process end to end: ads and creative testing, the low ticket funnel (opt-in, connection, Base44 close, by paid and organic), the high ticket side (booking from low ticket, show, close), the sales team, copy, and how the team and the AI queue are working. Compare it with the SOPs and with what good looks like.
 
 Give me: what's working (keep), what's broken (with the number), the 3 biggest changes for next week in order of impact, and any SOP that should be updated.`,
 };

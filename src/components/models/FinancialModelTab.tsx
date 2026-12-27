@@ -16,16 +16,20 @@ const SUB_TABS = [
 type SubTab = (typeof SUB_TABS)[number]["id"];
 
 export function FinancialModelTab() {
+  const pathname = usePathname();
+  // Bronson and Aaron run no webinars (user, 2026-12-27).
+  const noWebinar = /^\/(bronson|aaron)\//.test(pathname ?? "");
+  const tabs = SUB_TABS.filter((t) => !(noWebinar && t.id === "webinar"));
   const [stored, setSubTab] = usePersistedState<SubTab>(
-    `financial-model-subtab:${usePathname()}`,
+    `financial-model-subtab:${pathname}`,
     "ascension"
   );
   // A stale or unknown stored value falls back to the first sub-tab.
-  const subTab = SUB_TABS.some((t) => t.id === stored) ? stored : "ascension";
+  const subTab = tabs.some((t) => t.id === stored) ? stored : "ascension";
 
   return (
     <div>
-      <ToggleButtons value={subTab} options={[...SUB_TABS]} onChange={setSubTab} />
+      <ToggleButtons value={subTab} options={tabs} onChange={setSubTab} />
       {subTab === "ascension" ? <AscensionModel /> : null}
       {subTab === "vsl" ? <VslFunnelModel /> : null}
       {subTab === "webinar" ? <WebinarFunnelModel /> : null}
