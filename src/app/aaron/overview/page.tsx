@@ -61,6 +61,7 @@ type MetricsResponse = {
   averageOrderValueLowTicket: number | null;
   averageOrderValueHighTicket: number | null;
   closeRateLowTicket: number | null;
+  peopleClosed: number | null;
   connectionRate: number | null;
 
   highTicketCallsBooked: number | null;
@@ -402,7 +403,7 @@ export default function OverviewPage() {
                   label: "Lead-To-Close Rate",
                   value: metrics?.leadToCloseRate,
                   format: "percent",
-                  subtext: "Affiliate sales ÷ tracked leads.",
+                  subtext: "Individual people closed ÷ tracked leads.",
                 },
                 {
                   label: "Time To Close (Avg Days)",

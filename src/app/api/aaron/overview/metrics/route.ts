@@ -17,6 +17,7 @@ import {
 import { wasHighTicketPitched } from "@/lib/airtable/tables";
 import { isPaidSource, normalizeEmail } from "@/lib/airtable/lead-source-lookup";
 import { COMMISSIONS_OFFERS, getPortalCashByDay } from "@/lib/airtable/commissions";
+import { closedDeals, peopleClosedOnEods, peopleCount } from "@/lib/closed-people";
 import { average, safeDivide, sum, sumByDate, vslTotals, formFirstByDay, webinarTotals, totalBuyers } from "@/lib/metrics";
 
 export const revalidate = 60;
@@ -47,7 +48,14 @@ export async function GET(request: NextRequest) {
   const inRangePostCallNotes = postCallNotes.filter((r) => isDateInRange(r.date, range));
   const inRangePcn = affiliatePcn.filter((r) => isDateInRange(r.date, range));
 
+  // Close rates count individual people, not deals (user, 2026-12-28).
+  const inRangeDeals = closedDeals(inRangePcn);
   const salesCount = sum(inRangeMarketing.map((r) => r.salesLowTicket)) ?? 0;
+  // Everyone closed in the range; days with no PCN use the form's people sold.
+  const dealDays = new Set(inRangeDeals.map((d) => d.date));
+  const peopleAllDays =
+    peopleCount(inRangeDeals) +
+    (sum(inRangeMarketing.filter((r) => !r.date || !dealDays.has(r.date)).map(totalBuyers)) ?? 0);
   const salesLowTicketPaid = sum(inRangeMarketing.map((r) => r.salesLowTicketPaid));
   const adSpend = sum(inRangeMarketing.map((r) => r.adSpendMeta));
   // A $0/range isn't necessarily a tracking bug — it can genuinely mean no
@@ -127,6 +135,7 @@ export async function GET(request: NextRequest) {
   const dials = sum(inRangeEod.map((r) => r.outboundDials));
   const softwarePitched = sum(inRangeEod.map((r) => r.softwarePitched));
   const softwareClosed = sum(inRangeEod.map((r) => r.softwareClosed));
+  const peopleClosed = peopleClosedOnEods(inRangeEod, inRangeDeals);
   const highTicketCallsPitched = sum(inRangeEod.map((r) => r.highTicketCallsPitched));
   const newHighTicketCallsBooked = sum(inRangeEod.map((r) => r.newHighTicketCallsBooked));
 
@@ -354,9 +363,10 @@ export async function GET(request: NextRequest) {
     sales: salesCount,
     averageOrderValueLowTicket: safeDivide(cashLowTicket, sum(inRangeMarketing.map(totalBuyers)) || null),
     averageOrderValueHighTicket: safeDivide(cashHighTicket, highTicketClosed || null),
-    // Software closed ÷ pickups (client definition, 2026-10-23). The form's
+    // People closed ÷ pickups; one buyer of three tools is one close. The form's
     // typed close rate is ignored since it isn't on pickups.
-    closeRateLowTicket: safeDivide(softwareClosed, pickups || null),
+    peopleClosed,
+    closeRateLowTicket: safeDivide(peopleClosed, pickups || null),
     connectionRate:
       average(inRangeMarketing.map((r) => r.connectionRate)) ??
       safeDivide(pickups, (optInsPaid ?? 0) + optInsOrganic || null),
@@ -384,7 +394,7 @@ export async function GET(request: NextRequest) {
     costPerCallHT,
     costPerLiveCallHT,
     costPerCallTracked,
-    leadToCloseRate: safeDivide(salesCount || null, inRangeLeads.length || null),
+    leadToCloseRate: safeDivide(peopleAllDays || null, inRangeLeads.length || null),
     avgDaysToClose,
 
     // Tier 7 — Funnel / marketing health (diagnostic)

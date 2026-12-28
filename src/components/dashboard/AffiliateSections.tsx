@@ -35,6 +35,7 @@ export type AffiliateMetrics = {
   sales: Num;
   closeRateLowTicket: Num;
   softwareClosed: Num;
+  peopleClosed: Num;
   vslViews: Num;
   vslPlayRate: Num;
   vslEngagementRate: Num;
@@ -69,7 +70,7 @@ type SourceRates = {
   optIns: number;
   connected: number;
   rate: number | null;
-  sales: number | null;
+  peopleClosed: number | null;
   closeRate: number | null;
 };
 type ConnectionRateResponse = { trackingStart: string; paid: SourceRates; organic: SourceRates };
@@ -203,34 +204,34 @@ export function AffiliateFunnelSections({ offer, range, metrics, goals }: Props)
             {
               title: "Close Rate (Affiliate)",
               value: metrics?.closeRateLowTicket,
-              formula: "Software Closed ÷ Pickups.",
+              formula: "People Closed ÷ Pickups. A buyer who takes several tools counts once.",
               status: kpiStatus(metrics?.closeRateLowTicket, goals?.closeRateLowTicket?.min, "higher"),
               goal: kpiLabel(goals?.closeRateLowTicket?.min, "higher", "percent"),
               inputs: [
-                { label: "Software Closed", value: metrics?.softwareClosed },
+                { label: "People Closed", value: metrics?.peopleClosed, note: "Individual buyers on the Affiliate PCNs." },
                 { label: "Pickups", value: metrics?.pickups },
-                { label: "Affiliate Sales", value: metrics?.sales, note: "As logged on the daily metrics form." },
+                { label: "Deals Closed", value: metrics?.softwareClosed, note: "Every tool sold. Not used in the rate." },
               ],
             },
             {
               title: "Close Rate (Paid)",
               value: connectionRate?.paid.closeRate,
-              formula: "Affiliate sales from paid ÷ paid leads with a 1+ min call.",
+              formula: "Paid people closed ÷ paid leads with a 1+ min call.",
               status: kpiStatus(connectionRate?.paid.closeRate, goals?.closeRateLowTicket?.min, "higher"),
               goal: kpiLabel(goals?.closeRateLowTicket?.min, "higher", "percent"),
               inputs: [
-                { label: "Affiliate Sales", value: connectionRate?.paid.sales, note: "Daily metrics form." },
+                { label: "People Closed", value: connectionRate?.paid.peopleClosed },
                 { label: "Connected", value: connectionRate?.paid.connected },
               ],
             },
             {
               title: "Close Rate (Organic)",
               value: connectionRate?.organic.closeRate,
-              formula: "Affiliate sales from organic ÷ organic leads with a 1+ min call.",
+              formula: "Organic people closed ÷ organic leads with a 1+ min call.",
               status: kpiStatus(connectionRate?.organic.closeRate, goals?.closeRateLowTicket?.min, "higher"),
               goal: kpiLabel(goals?.closeRateLowTicket?.min, "higher", "percent"),
               inputs: [
-                { label: "Affiliate Sales", value: connectionRate?.organic.sales, note: "Daily metrics form." },
+                { label: "People Closed", value: connectionRate?.organic.peopleClosed },
                 { label: "Connected", value: connectionRate?.organic.connected },
               ],
             },

@@ -12,6 +12,7 @@ import type { NextRequest } from "next/server";
 import { COMMISSIONS_OFFERS, getCommissions } from "@/lib/airtable/commissions";
 import { parseDurationMinutes } from "@/lib/airtable/parse";
 import type { BronsonAffiliateEodRow } from "@/lib/airtable/tables";
+import { closedDeals, peopleClosedOnEods } from "@/lib/closed-people";
 import { parseRangeFromRequest } from "@/lib/api-range";
 import { isDateInRange, resolveRange } from "@/lib/date-range";
 import { safeDivide } from "@/lib/metrics";
@@ -22,6 +23,8 @@ export type SetterStats = {
   pickups: number;
   softwarePitched: number;
   softwareClosed: number;
+  /** Individual buyers; null for an offer that still counts deals. */
+  peopleClosed: number | null;
   talkMinutes: number;
   pickupRate: number | null;
   pitchRate: number | null;
@@ -113,7 +116,7 @@ function add(t: Tally, r: BronsonAffiliateEodRow) {
 
 const repKey = (name: string) => name.trim().toLowerCase().replace(/\s+/g, " ");
 
-function stats(setter: string, range: Tally, month: Tally, commissionMtd: number): SetterStats {
+function stats(setter: string, range: Tally, month: Tally, commissionMtd: number, people: number | null): SetterStats {
   const cash = range.cashLt + range.cashHt;
   return {
     setter,
@@ -121,10 +124,11 @@ function stats(setter: string, range: Tally, month: Tally, commissionMtd: number
     pickups: range.pickups,
     softwarePitched: range.pitched,
     softwareClosed: range.closed,
+    peopleClosed: people,
     talkMinutes: range.talk,
     pickupRate: safeDivide(range.pickups, range.dials || null),
     pitchRate: safeDivide(range.pitched, range.pickups || null),
-    closeRate: safeDivide(range.closed, range.pickups || null),
+    closeRate: safeDivide(people ?? range.closed, range.pickups || null),
     highTicketPitched: range.htPitched,
     highTicketPitchRate: safeDivide(range.htPitched, range.closed || null),
     highTicketBooked: range.htBooked,
@@ -149,15 +153,27 @@ function stats(setter: string, range: Tally, month: Tally, commissionMtd: number
 
 export function setterLeaderboardGet(
   offer: keyof typeof COMMISSIONS_OFFERS,
-  getAffiliateEod: () => Promise<BronsonAffiliateEodRow[]>
+  getAffiliateEod: () => Promise<BronsonAffiliateEodRow[]>,
+  /** Set to count individual people in the close rate instead of deals. */
+  getAffiliatePcn?: () => Promise<Parameters<typeof closedDeals>[0]>
 ) {
   return async (request: NextRequest) => {
     const range = parseRangeFromRequest(request);
     const thisMonth = resolveRange("this_month");
-    const [rows, commissions] = await Promise.all([
+    const [rows, commissions, pcn] = await Promise.all([
       getAffiliateEod(),
       getCommissions(COMMISSIONS_OFFERS[offer], thisMonth),
+      getAffiliatePcn?.(),
     ]);
+    const deals = pcn && closedDeals(pcn).filter((d) => isDateInRange(d.date, range));
+    const rangeRows = rows.filter((r) => r.repName?.trim() && isDateInRange(r.date, range));
+    const people = (rep?: string) =>
+      deals
+        ? peopleClosedOnEods(
+            rangeRows.filter((r) => !rep || repKey(r.repName!) === rep),
+            deals.filter((d) => !rep || d.rep === rep)
+          )
+        : null;
 
     const names = new Map<string, string>();
     const tallies = new Map<string, { range: Tally; month: Tally }>();
@@ -178,7 +194,7 @@ export function setterLeaderboardGet(
     }
 
     const setters = [...tallies.entries()]
-      .map(([key, t]) => stats(names.get(key) ?? key, t.range, t.month, commissionBySetter.get(key) ?? 0))
+      .map(([key, t]) => stats(names.get(key) ?? key, t.range, t.month, commissionBySetter.get(key) ?? 0, people(key)))
       // Only setters who did something in the range.
       .filter((s) => s.dials > 0 || s.softwareClosed > 0 || s.cash > 0)
       .sort((a, b) => b.cash - a.cash || b.softwareClosed - a.softwareClosed || a.setter.localeCompare(b.setter));
@@ -193,7 +209,8 @@ export function setterLeaderboardGet(
       "Team",
       total.range,
       total.month,
-      setters.reduce((sum, s) => sum + s.commissionMtd, 0)
+      setters.reduce((sum, s) => sum + s.commissionMtd, 0),
+      people()
     );
 
     return Response.json({ setters, team } satisfies SetterLeaderboardResponse);

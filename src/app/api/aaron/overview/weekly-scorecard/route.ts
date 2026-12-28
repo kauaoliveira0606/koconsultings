@@ -9,6 +9,7 @@ import {
   getAaronMarketingDailyMetrics,
   getAaronSpeedToLead,
 } from "@/lib/airtable/tables-aaron";
+import { closedDeals } from "@/lib/closed-people";
 import { AARON_SCORECARD_LAYOUT, buildWeeklyScorecard } from "@/lib/weekly-scorecard";
 import { aaronScorecardInputs, matchCalledContact } from "@/lib/aaron-funnel";
 import { easternDateString } from "@/lib/date-range";
@@ -45,6 +46,7 @@ export async function GET(request: NextRequest) {
     layout: AARON_SCORECARD_LAYOUT,
     pcn,
     connected,
+    closes: { deals: closedDeals(pcn), tagged: false },
     speedToLead: applyWorkingHours(dedupeByPhone(speed)),
     connectionTrackingStart: CONNECTION_TRACKING_START,
     bookings: webinar && matchCalledContact(webinar.bookings, connected),

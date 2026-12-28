@@ -10,6 +10,8 @@ import {
   getAffiliatePortalDaily,
   getSpeedToLead,
 } from "@/lib/airtable/tables";
+import { closedDeals } from "@/lib/closed-people";
+import { buildLeadSourceLookup } from "@/lib/airtable/lead-source-lookup";
 import { BRONSON_SCORECARD_LAYOUT, buildWeeklyScorecard } from "@/lib/weekly-scorecard";
 import { getGoals } from "@/lib/goals";
 import { base44CallsTracked, highTicketBookings, isBase44Close } from "@/lib/bronson-funnel";
@@ -40,6 +42,7 @@ export async function GET(request: NextRequest) {
     pcn: pcn.filter(isBase44Close),
     connected,
     bookings: highTicketBookings(bookings),
+    closes: { deals: closedDeals(pcn, buildLeadSourceLookup(leads)), tagged: true },
     speedToLead: applyWorkingHours(dedupeByPhone(speed)),
     connectionTracked: base44CallsTracked,
     attribution: { portal, pcn, brands: BRANDS, dataFloor: FROM },

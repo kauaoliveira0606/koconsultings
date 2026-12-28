@@ -20,6 +20,7 @@ import type {
 import { computeAttributionBuckets } from "./attribution";
 import { isOrganicSource, isPaidSource } from "./airtable/lead-source-lookup";
 import { easternDateString, toEasternDateOnly } from "./date-range";
+import { peopleClosedOnEods, peopleCount, type ClosedDeal } from "./closed-people";
 import { average, organicBuyers, paidBuyers, roas, safeDivide, sum, totalBuyers, vslTotals } from "./metrics";
 import type { getGoals } from "./goals";
 
@@ -158,6 +159,10 @@ type DayCtx = {
   paidLeads: number;
   organicLeads: number;
   /** Affiliate PCN closes logged that day, and how many were Yearly plans. */
+  /** Deals closed that day with who bought them; undefined when the offer still counts deals. */
+  deals?: ClosedDeal[];
+  /** The deals carry a paid / organic tag; otherwise that split comes from the form. */
+  dealsTagged?: boolean;
   pcnTotal: number;
   pcnYearly: number;
   /** Connected (1+ min) calls by lead tag; null before tag tracking started. */
@@ -181,6 +186,8 @@ export type ScorecardExtras = {
   /** Rows to show and their order; defaults to the full layout. */
   layout?: ScorecardLayout;
   pcn?: { date: string | null; plan: string | null }[];
+  /** Close rates count individual people from these instead of deals. */
+  closes?: { deals: ClosedDeal[]; tagged: boolean };
   connected?: ConnectedCallRow[];
   connectionTrackingStart?: string;
   /** Narrows that further, for days whose calls are from another funnel (Bronson). */
@@ -334,16 +341,36 @@ const wConnRate =
     );
   };
 
-// Close rate by source: tagged sales ÷ tagged pickups, tracked days only.
-const dTagCloseRate =
-  (sales: (c: DayCtx) => number | null, pickups: (c: DayCtx) => number | null) => (c: DayCtx) =>
-    pickups(c) === null ? null : safeDivide(sales(c), pickups(c) || null);
-const wTagCloseRate =
-  (sales: (c: DayCtx) => number | null, pickups: (c: DayCtx) => number | null) => (days: DayCtx[]) => {
+// Close rate by source: people closed ÷ tagged pickups, tracked days only.
+const tagCloseRate =
+  (source: "Paid" | "Organic", pickups: (c: DayCtx) => number | null) => (days: DayCtx[]) => {
     const tracked = days.filter((c) => pickups(c) !== null);
     if (tracked.length === 0) return null;
-    return safeDivide(sum(tracked.map(sales)), sum(tracked.map(pickups)) || null);
+    return safeDivide(peopleClosedFrom(source)(tracked), sum(tracked.map(pickups)) || null);
   };
+
+// --- individual people closed (user, 2026-12-28); offers without `closes` keep counting deals ---
+const eodCloseRate = (days: DayCtx[]) => {
+  const eods = days.filter((c) => c.eod).map((c) => ({ date: c.date, softwareClosed: dEodClosed(c) }));
+  return safeDivide(
+    peopleClosedOnEods(eods, days.flatMap((c) => c.deals ?? [])),
+    sum(days.map(dPickups)) || null,
+  );
+};
+/** People closed over some days; a buyer closed on two of them counts once. */
+const peopleClosed = (days: DayCtx[]) => {
+  const unlogged = days.filter((c) => !c.deals?.length);
+  const people = peopleCount(days.flatMap((c) => c.deals ?? []));
+  const rest = sum(unlogged.map((c) => (c.deals ? dBuyers(c) : dSalesLT(c))));
+  return people === 0 ? rest : people + (rest ?? 0);
+};
+const peopleClosedFrom = (source: "Paid" | "Organic") => (days: DayCtx[]) => {
+  if (days.some((c) => c.dealsTagged)) {
+    return peopleCount(days.flatMap((c) => c.deals ?? []).filter((d) => d.source === source));
+  }
+  const [people, sales] = source === "Paid" ? [dBuyersPaid, dSalesLTPaid] : [dBuyersOrg, dSalesLTOrg];
+  return sum(days.map((c) => (c.deals ? people(c) : sales(c))));
+};
 // Cash ÷ Calendly bookings of one source, tracked days only.
 const dCashPerBooking = (cash: (c: DayCtx) => number | null, src: BookingSource) => (c: DayCtx) =>
   c.bk ? safeDivide(cash(c), c.bk[src].booked || null) : null;
@@ -741,13 +768,14 @@ function buildSpecs(
           format: "percent",
           goal: goals.closeRateLowTicket?.min ?? null,
           goalDirection: "higher",
-          // Affiliate EOD "software closed" ÷ pickups (client definition,
-          // 2026-10-23).
-          day: (c) => safeDivide(dEodClosed(c), dPickups(c) || null),
-          week: (days) => safeDivide(sum(days.map(dEodClosed)), sum(days.map(dPickups)) || null),
+          // Individual people closed ÷ pickups (user, 2026-12-28). Aval still
+          // uses "software closed", averaged across the days.
+          day: (c) => eodCloseRate([c]),
+          week: (days) =>
+            days.some((c) => c.deals) ? eodCloseRate(days) : average(days.map((c) => eodCloseRate([c]))),
         },
         {
-          // Affiliate sales by source ÷ pickups (1+ min calls) on leads with
+          // People closed by source ÷ pickups (1+ min calls) on leads with
           // the same GHL paid / organic tag (user, 2026-10-28). Blank before
           // tag tracking started.
           key: "closeRateLtPaid",
@@ -755,8 +783,8 @@ function buildSpecs(
           format: "percent",
           goal: goals.closeRateLowTicket?.min ?? null,
           goalDirection: "higher",
-          day: dTagCloseRate(dSalesLTPaid, (c) => c.connectedPaid),
-          week: wTagCloseRate(dSalesLTPaid, (c) => c.connectedPaid),
+          day: (c) => tagCloseRate("Paid", (d) => d.connectedPaid)([c]),
+          week: tagCloseRate("Paid", (c) => c.connectedPaid),
         },
         {
           key: "closeRateLtOrganic",
@@ -764,8 +792,8 @@ function buildSpecs(
           format: "percent",
           goal: goals.closeRateLowTicket?.min ?? null,
           goalDirection: "higher",
-          day: dTagCloseRate(dSalesLTOrg, (c) => c.connectedOrganic),
-          week: wTagCloseRate(dSalesLTOrg, (c) => c.connectedOrganic),
+          day: (c) => tagCloseRate("Organic", (d) => d.connectedOrganic)([c]),
+          week: tagCloseRate("Organic", (c) => c.connectedOrganic),
         },
         {
           key: "aovLowTicket",
@@ -800,19 +828,19 @@ function buildSpecs(
           format: "percent",
           goal: null,
           goalDirection: null,
-          day: (c) => safeDivide(dSalesLT(c), dLeads(c) || null),
+          day: (c) => safeDivide(peopleClosed([c]), dLeads(c) || null),
           week: (days) =>
-            safeDivide(sum(days.map(dSalesLT)), days.reduce((n, c) => n + dLeads(c), 0) || null),
+            safeDivide(peopleClosed(days), days.reduce((n, c) => n + dLeads(c), 0) || null),
         },
         {
-          // Affiliate sales by source ÷ that source's opt-ins (user, 2026-10-28).
+          // People closed by source ÷ that source's opt-ins (user, 2026-10-28).
           key: "leadToCloseRatePaid",
           label: "↳ Lead-to-Close Rate (Paid)",
           format: "percent",
           goal: null,
           goalDirection: null,
-          day: (c) => safeDivide(dSalesLTPaid(c), dPaidLeads(c) || null),
-          week: (days) => safeDivide(sum(days.map(dSalesLTPaid)), sumLeads(days, dPaidLeads)),
+          day: (c) => safeDivide(peopleClosedFrom("Paid")([c]), dPaidLeads(c) || null),
+          week: (days) => safeDivide(peopleClosedFrom("Paid")(days), sumLeads(days, dPaidLeads)),
         },
         {
           key: "leadToCloseRateOrganic",
@@ -820,8 +848,8 @@ function buildSpecs(
           format: "percent",
           goal: null,
           goalDirection: null,
-          day: (c) => safeDivide(dSalesLTOrg(c), dOrganicLeads(c) || null),
-          week: (days) => safeDivide(sum(days.map(dSalesLTOrg)), sumLeads(days, dOrganicLeads)),
+          day: (c) => safeDivide(peopleClosedFrom("Organic")([c]), dOrganicLeads(c) || null),
+          week: (days) => safeDivide(peopleClosedFrom("Organic")(days), sumLeads(days, dOrganicLeads)),
         },
         {
           key: "yearlyShare",
@@ -1442,7 +1470,6 @@ const TYPED_RATE_KEYS = new Set([
   "costPerLeadMeta",
   "funnelConvPaid",
   "funnelConvOrganic",
-  "closeRateLowTicket",
   "optInRate",
   "connectionRate",
 ]);
@@ -1988,6 +2015,9 @@ function indexDays(
     }
   }
 
+  const dealsByDate = new Map<string, ClosedDeal[]>();
+  for (const d of extras.closes?.deals ?? []) dealsByDate.set(d.date, [...(dealsByDate.get(d.date) ?? []), d]);
+
   // One Connected Calls row per lead per day, so a row count is distinct leads.
   const connPaidByDate = new Map<string, number>();
   const connOrgByDate = new Map<string, number>();
@@ -2046,6 +2076,8 @@ function indexDays(
     closer: closerByDate.get(date),
     paidLeads: paidByDate.get(date) ?? 0,
     organicLeads: organicByDate.get(date) ?? 0,
+    deals: extras.closes ? (dealsByDate.get(date) ?? []) : undefined,
+    dealsTagged: extras.closes?.tagged,
     pcnTotal: pcnTotalByDate.get(date) ?? 0,
     pcnYearly: pcnYearlyByDate.get(date) ?? 0,
     connectedPaid: connTracked(date) ? (connPaidByDate.get(date) ?? 0) : null,
@@ -2241,8 +2273,9 @@ export function buildPacing(
   goals: Awaited<ReturnType<typeof getGoals>>,
   now: Date = new Date(),
   pacingRows: { totals: string[]; rates: string[] } = { totals: PACING_TOTALS, rates: PACING_RATES },
+  closes?: ScorecardExtras["closes"],
 ): PacingPayload {
-  const ctxFor = indexDays(allMarketing, allLeads, allEod, allCloser, {});
+  const ctxFor = indexDays(allMarketing, allLeads, allEod, allCloser, { closes });
   const specByKey = new Map(
     buildSpecs(goals, null)
       .flatMap((g) => g.metrics)

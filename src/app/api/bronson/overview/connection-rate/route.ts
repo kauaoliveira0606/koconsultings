@@ -2,9 +2,10 @@ import type { NextRequest } from "next/server";
 import { parseRangeFromRequest } from "@/lib/api-range";
 import { isDateInRange, toEasternDateOnly } from "@/lib/date-range";
 import { base44CallsTracked } from "@/lib/bronson-funnel";
-import { getLeads, getConnectedCalls, getMarketingDailyMetrics } from "@/lib/airtable/tables";
-import { isPaidSource, isOrganicSource } from "@/lib/airtable/lead-source-lookup";
-import { safeDivide, sum } from "@/lib/metrics";
+import { getLeads, getConnectedCalls, getBronsonAffiliatePcn } from "@/lib/airtable/tables";
+import { closedDeals, peopleCount } from "@/lib/closed-people";
+import { buildLeadSourceLookup, isPaidSource, isOrganicSource } from "@/lib/airtable/lead-source-lookup";
+import { safeDivide } from "@/lib/metrics";
 
 export const revalidate = 60;
 
@@ -21,10 +22,10 @@ export async function GET(request: NextRequest) {
   const inTracked = (date: string | null) =>
     !!date && base44CallsTracked(date) && isDateInRange(date, range);
 
-  const [leads, connected, marketing] = await Promise.all([
+  const [leads, connected, pcn] = await Promise.all([
     getLeads(),
     getConnectedCalls(),
-    getMarketingDailyMetrics(),
+    getBronsonAffiliatePcn(),
   ]);
 
   let optInsPaid = 0;
@@ -45,11 +46,11 @@ export async function GET(request: NextRequest) {
     else if (isOrganicSource(c.source)) connectedOrganic += 1;
   }
 
-  // Close rate by source: affiliate sales from the daily form ÷ the same
-  // tagged leads reached live, over the same days (Scorecard definition).
-  const trackedDays = marketing.filter((r) => inTracked(r.date));
-  const salesPaid = sum(trackedDays.map((r) => r.salesLowTicketPaid));
-  const salesOrganic = sum(trackedDays.map((r) => r.salesLowTicketOrganic));
+  // Close rate by source: individual people closed (one buyer of three tools is
+  // one) ÷ the leads reached live, both sides on the lead's own opt-in tag.
+  const deals = closedDeals(pcn, buildLeadSourceLookup(leads)).filter((d) => inTracked(d.date));
+  const closedPaid = peopleCount(deals.filter((d) => d.source === "Paid"));
+  const closedOrganic = peopleCount(deals.filter((d) => d.source === "Organic"));
 
   return Response.json({
     trackingStart: CONNECTION_TRACKING_START,
@@ -57,15 +58,15 @@ export async function GET(request: NextRequest) {
       optIns: optInsPaid,
       connected: connectedPaid,
       rate: safeDivide(connectedPaid, optInsPaid || null),
-      sales: salesPaid,
-      closeRate: safeDivide(salesPaid, connectedPaid || null),
+      peopleClosed: closedPaid,
+      closeRate: safeDivide(closedPaid, connectedPaid || null),
     },
     organic: {
       optIns: optInsOrganic,
       connected: connectedOrganic,
       rate: safeDivide(connectedOrganic, optInsOrganic || null),
-      sales: salesOrganic,
-      closeRate: safeDivide(salesOrganic, connectedOrganic || null),
+      peopleClosed: closedOrganic,
+      closeRate: safeDivide(closedOrganic, connectedOrganic || null),
     },
   });
 }
