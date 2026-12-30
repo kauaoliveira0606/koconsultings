@@ -6,10 +6,7 @@ import { usePathname } from "next/navigation";
 import {
   type LucideIcon,
   LayoutDashboard,
-  Megaphone,
-  Filter,
   Target,
-  Plug,
   CalendarDays,
   Users,
   Trophy,
@@ -18,15 +15,10 @@ import {
   Layers,
   ShieldCheck,
   PhoneCall,
-  Clapperboard,
   BookOpen,
-  Briefcase,
   Search as SearchIcon,
   ChevronsUpDown,
   LogOut,
-  Brain,
-  Rocket,
-  Sparkles,
 } from "lucide-react";
 import { SALES_PAGES, type Role } from "@/lib/admin-gate";
 
@@ -36,16 +28,13 @@ type Group = { label?: string; items: Item[] };
 // Solid, saturated tile colors: crisp white glyphs read clearly on these.
 const B = {
   blue: "#2563eb",
-  orange: "#ea580c",
   purple: "#7c3aed",
   green: "#059669",
   teal: "#0d9488",
   slate: "#334155",
   indigo: "#4f46e5",
-  pink: "#db2777",
   amber: "#d97706",
   rose: "#e11d48",
-  claude: "#c2552f",
 };
 
 function Tile({ Icon, color }: { Icon: LucideIcon; color: string }) {
@@ -57,26 +46,12 @@ function Tile({ Icon, color }: { Icon: LucideIcon; color: string }) {
 }
 
 const GROUPS: Group[] = [
-  // Office sits on its own above Workspace (user's reference, 2026-11-10).
-  { items: [{ href: "/bronson/office", label: "Office", icon: Briefcase, color: B.indigo }] },
   {
     label: "Workspace",
     items: [
       { href: "/bronson/overview", label: "Overview", icon: LayoutDashboard, color: B.blue },
       { href: "/bronson/scorecard", label: "Scorecard", icon: Target, color: B.teal },
       { href: "/bronson/cash-calendar", label: "Cash Calendar", icon: CalendarDays, color: B.green },
-      { href: "/bronson/integrations", label: "Integrations", icon: Plug, color: B.slate },
-      { href: "/bronson/feedback", label: "Feedback", icon: Sparkles, color: B.claude },
-    ],
-  },
-  {
-    label: "Marketing",
-    items: [
-      { href: "/bronson/ads", label: "Ads", icon: Megaphone, color: B.orange },
-      { href: "/bronson/funnels", label: "Funnel", icon: Filter, color: B.purple },
-      { href: "/bronson/ad-formats", label: "Ad formats", icon: Clapperboard, color: B.pink },
-      { href: "/bronson/copy-check", label: "Copy check", icon: ShieldCheck, color: B.green },
-      { href: "/bronson/launch", label: "Launch", icon: Rocket, color: B.orange },
     ],
   },
   {
@@ -93,10 +68,7 @@ const GROUPS: Group[] = [
     ],
   },
   // Webinars, Show Rate and No-Shows are off the menu while no webinars run (user, 2026-12-27). The pages still open by URL.
-  {
-    label: "Skills and SOPs",
-    items: [{ href: "/bronson/brain", label: "Skills and SOPs", icon: Brain, color: B.purple }],
-  },
+  // Office, Integrations, Feedback, Ads, Funnel, Ad formats, Copy check, Launch and Skills and SOPs are off the menu (user, 2026-12-30). The pages still open by URL.
 ];
 
 function isActive(pathname: string | null, href: string) {

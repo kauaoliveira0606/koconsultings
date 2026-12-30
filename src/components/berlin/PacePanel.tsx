@@ -35,14 +35,6 @@ type PaceData = {
 
 const fetcher = (url: string) => fetch(url).then((r) => r.json());
 
-const ACTION: Record<PaceCampaign["action"], { label: string; style: React.CSSProperties }> = {
-  scale: { label: "Scale +20%", style: { background: "var(--cell-green-bg)", color: "var(--cell-green-text)" } },
-  hold: { label: "Hold", style: { background: "var(--panel-subtle)", color: "var(--text-strong)" } },
-  watch: { label: "Watch", style: { background: "var(--cell-yellow-bg)", color: "var(--cell-yellow-text)" } },
-  cut: { label: "Cut", style: { background: "var(--cell-red-bg)", color: "var(--cell-red-text)" } },
-  paused: { label: "Paused", style: { background: "var(--panel-subtle)", color: "var(--text-muted)" } },
-};
-
 function hourLabel(h: number) {
   const s = h % 12 === 0 ? 12 : h % 12;
   return `${s}${h < 12 ? "a" : "p"}`;
@@ -63,7 +55,7 @@ function Delta({ now, before, label }: { now: number; before: number; label: str
   );
 }
 
-/** Manos-style 3-hour pace: last three finished hours, hour-by-hour opt-ins, and a budget call per campaign. */
+/** Manos-style 3-hour pace: last three finished hours, hour-by-hour opt-ins, and the numbers per campaign. */
 export function PacePanel() {
   const { data: raw } = useSWR<PaceData>("/api/bronson/ads/pace", fetcher, { refreshInterval: 120_000 });
   // Only draw a complete answer (a copy saved by an older build may be missing pieces).
@@ -145,7 +137,7 @@ export function PacePanel() {
         </div>
       </div>
 
-      {/* Budget calls */}
+      {/* Campaign numbers */}
       <div className="mt-6 overflow-x-auto">
         <table className="w-full min-w-[760px] text-[13px]">
           <thead>
@@ -158,7 +150,6 @@ export function PacePanel() {
               <th className="px-3 py-2 text-right font-medium">CPL yday</th>
               <th className="px-3 py-2 text-right font-medium">CPL 3 days</th>
               <th className="px-3 py-2 text-right font-medium">ROAS yday</th>
-              <th className="py-2 pl-3 font-medium">Call</th>
             </tr>
           </thead>
           <tbody>
@@ -177,22 +168,16 @@ export function PacePanel() {
                 <td className="px-3 py-2.5 text-right"><KpiValue value={c.cplYesterday} format="currency" tone={toneFor("costPerOptIn", c.cplYesterday)} /></td>
                 <td className="px-3 py-2.5 text-right"><KpiValue value={c.cpl3d} format="currency" tone={toneFor("costPerOptIn", c.cpl3d)} /></td>
                 <td className="px-3 py-2.5 text-right"><KpiValue value={c.roasYesterday} format="ratio" tone={toneFor("roas", c.roasYesterday)} /></td>
-                <td className="py-2.5 pl-3">
-                  <span className="inline-block rounded-md px-2 py-0.5 text-[12px] font-bold" style={ACTION[c.action].style} title={c.reason}>
-                    {ACTION[c.action].label}
-                  </span>
-                  <div className="mt-1 max-w-[220px] text-[11px] leading-snug text-[var(--text-muted)]">{c.reason}</div>
-                </td>
               </tr>
             ))}
             {data.campaigns.length === 0 ? (
-              <tr><td colSpan={9} className="py-6 text-center text-[var(--text-muted)]">No campaign activity in the last 3 days.</td></tr>
+              <tr><td colSpan={8} className="py-6 text-center text-[var(--text-muted)]">No campaign activity in the last 3 days.</td></tr>
             ) : null}
           </tbody>
         </table>
       </div>
       <p className="mt-3 text-[11px] leading-relaxed text-[var(--text-muted)]">
-        Calls are recommendations only. Spend by the hour isn&rsquo;t available from Cortana, so budget calls use yesterday&rsquo;s and the 3-day cost per registration. Goal: under ${data.rules.cplGood}, red over ${data.rules.cplBad}.
+        Spend by the hour isn&rsquo;t available from Cortana, so cost per lead is shown for yesterday and the last 3 days. Goal: under ${data.rules.cplGood}, red over ${data.rules.cplBad}.
       </p>
     </Panel>
   );
