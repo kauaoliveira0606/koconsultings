@@ -1,6 +1,5 @@
 import { aggregateEntities, getAdsRange, type AdsEntity } from "@/lib/ads-cortana";
 import { scoreCreatives } from "@/lib/creative-score";
-import { getStoredAlerts } from "@/lib/ad-alerts";
 import { ADMIN_COOKIE, SERVICE_TOKEN } from "@/lib/admin-gate";
 
 /**
@@ -46,13 +45,12 @@ export async function snapshot(origin: string) {
   const creative = scoreCreatives(aggregateEntities(last7.filter((r) => r.level === "ad")))
     .filter((s) => s.verdict !== "Not enough spend")
     .map((s) => ({ ad: s.name, score: s.score, verdict: s.verdict, hook: s.pieces.hook.score, body: s.pieces.body.score, cta: s.pieces.cta.score, why: s.why }));
-  const alerts = (await getStoredAlerts()).filter((a) => a.active).map((a) => ({ level: a.level, title: a.title, detail: a.detail }));
   const internal = (path: string) =>
     fetch(`${origin}${path}`, { headers: { cookie: `${ADMIN_COOKIE}=${SERVICE_TOKEN}` }, cache: "no-store" })
       .then((r) => (r.ok ? r.json() : null))
       .catch(() => null);
   const [pace, overview] = await Promise.all([internal("/api/bronson/ads/pace"), internal("/api/bronson/overview/metrics?preset=this_month")]);
-  return { ads, creativeScoresLast7Days: creative, activeAlerts: alerts, pace, overviewThisMonth: overview };
+  return { ads, creativeScoresLast7Days: creative, pace, overviewThisMonth: overview };
 }
 
 

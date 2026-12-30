@@ -9,7 +9,6 @@ export default function SalesPage() {
         title="No sales numbers yet"
         body="Once the CRM and Cortana are feeding, each close lands here with the cash collected, the traffic source it came from, and who closed it."
         hint="Ask your Claude: &ldquo;Sync Bronson's calls and sales for the last 14 days.&rdquo;"
-        action={{ href: "/bronson/integrations", label: "Set up the CRM in Integrations" }}
       />
     </div>
   );

@@ -68,7 +68,6 @@ const GROUPS: Group[] = [
     ],
   },
   // Webinars, Show Rate and No-Shows are off the menu while no webinars run (user, 2026-12-27). The pages still open by URL.
-  // Office, Integrations, Feedback, Ads, Funnel, Ad formats, Copy check, Launch and Skills and SOPs are off the menu (user, 2026-12-30). The pages still open by URL.
 ];
 
 function isActive(pathname: string | null, href: string) {

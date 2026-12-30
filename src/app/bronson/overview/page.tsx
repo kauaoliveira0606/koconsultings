@@ -5,7 +5,7 @@ import { RevenueBreakdown, addCash } from "@/components/dashboard/RevenueBreakdo
 import { OfferSplitSection } from "@/components/dashboard/OfferSplitSection";
 import { SalesCycleSection } from "@/components/dashboard/SalesCycleSection";
 import type { SalesCycleResponse } from "@/lib/sales-cycle";
-import { AddOnOrders, BronsonAiMrr } from "@/components/dashboard/BronsonWhopSections";
+import { BronsonAiMrr } from "@/components/dashboard/BronsonWhopSections";
 import { AffiliateFunnelSections, AffiliateHealthSections, PlanSplitPanel } from "@/components/dashboard/AffiliateSections";
 import { kpiLabel, kpiStatus } from "@/components/dashboard/kpi-goal";
 import { MetricGroups } from "@/components/dashboard/MetricGroups";
@@ -480,11 +480,6 @@ export default function OverviewPage() {
 
       <DashboardSection title="Sales Cycle">
         <SalesCycleSection apiPath="/api/bronson/overview/sales-cycle" range={range} period={period} />
-      </DashboardSection>
-
-      {/* TEMPLATES & SOPS: sold on their own on Whop, tracked like order bumps. */}
-      <DashboardSection title="Templates & SOPs">
-        <AddOnOrders range={range} period={period} />
       </DashboardSection>
 
       {/* BRONSON AI: the monthly subscription, its own product. MRR is live from Whop; the rest is the form. */}
