@@ -1,10 +1,12 @@
 /** Loads Bronson's front end numbers (see front-end-metrics.ts) and writes them to the Airtable Scorecard. */
 import { airtableListAll, airtableListFresh } from "@/lib/airtable/client";
-import { BRONSON_BASE_ID, BRONSON_TABLE_IDS, getBronsonAffiliatePcn, getMarketingDailyMetrics, getPostCallNotes } from "@/lib/airtable/tables";
+import { BRONSON_BASE_ID, BRONSON_TABLE_IDS, getBookings, getBronsonAffiliatePcn, getMarketingDailyMetrics, getPostCallNotes } from "@/lib/airtable/tables";
 import { getAdsDaily } from "@/lib/ads-cortana";
+import { highTicketBookings } from "@/lib/bronson-funnel";
 import { cortanaData, readCortana, type CortanaData } from "@/lib/cortana-data";
 import { easternDateString, isDateInRange, type ResolvedRange } from "@/lib/date-range";
 import { FRONT_END_FROM, FRONT_END_METRICS, frontEndStats, type FrontEndData } from "@/lib/front-end-metrics";
+import { CLOSED_OUTCOMES } from "@/lib/sales-cycle";
 import { cortanaFields, planSync, type DayValues } from "@/lib/scorecard-sync";
 
 const VISITORS_TABLE = "tblSFOcWvnhQMeTq9";
@@ -12,16 +14,20 @@ const VISITORS_TABLE = "tblSFOcWvnhQMeTq9";
 const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : 0);
 
 async function frontEndData(cortana: CortanaData): Promise<FrontEndData> {
-  const [affiliate, notes, visits, marketing] = await Promise.all([
+  const [affiliate, notes, visits, marketing, booked] = await Promise.all([
     getBronsonAffiliatePcn(),
     getPostCallNotes(),
     airtableListAll<Record<string, unknown>>(BRONSON_BASE_ID, VISITORS_TABLE),
     getMarketingDailyMetrics(),
+    getBookings(),
   ]);
   const visitors = new Map<string, number>();
+  const checkouts = new Map<string, number>();
   for (const { fields: f } of visits) {
     const d = String(f.Date ?? "");
-    if (d) visitors.set(d, (visitors.get(d) ?? 0) + num(f.Visitors));
+    if (!d) continue;
+    visitors.set(d, (visitors.get(d) ?? 0) + num(f.Visitors));
+    checkouts.set(d, (checkouts.get(d) ?? 0) + num(f.Checkouts));
   }
   const days: FrontEndData["days"] = new Map();
   for (const [date, { sources, campaigns }] of cortana.days) {
@@ -38,7 +44,11 @@ async function frontEndData(cortana: CortanaData): Promise<FrontEndData> {
   return {
     days,
     visitors,
+    checkouts,
     closes,
+    clients: notes.filter((n) => CLOSED_OUTCOMES.includes(n.callOutcome ?? "")).map((n) => ({ date: n.date, email: n.leadEmail })),
+    // The same bookings the High Ticket rows count: no cancellations, no masterclass leftovers.
+    bookings: highTicketBookings(booked).filter((b) => !b.canceled && b.funnel !== "VSL").map((b) => ({ date: b.bookedDate, email: b.email ?? null })),
     buyers: cortana.buyers,
     affiliate: affiliate.map((a) => ({ date: a.date, email: a.leadEmail, phone: a.leadPhone })),
   };
@@ -107,12 +117,12 @@ export async function syncFrontEndToScorecard(now = new Date()) {
   return { days: days.length, created: plan.create.length, updated: plan.update.length, removed: plan.remove.length };
 }
 
-/** One more unique visitor on ecom-mba.com/ai today. */
-export async function countVisitor() {
+/** One more unique visitor on ecom-mba.com/ai today, or one more who opened the checkout. */
+export async function countVisitor(field: "Visitors" | "Checkouts" = "Visitors") {
   const date = easternDateString();
   const [row] = await airtableListFresh<Record<string, unknown>>(BRONSON_BASE_ID, VISITORS_TABLE, { filterByFormula: `{Key} = "${date}"` });
   await write(VISITORS_TABLE, "PATCH", {
     performUpsert: { fieldsToMergeOn: ["Key"] },
-    records: [{ fields: { Key: date, Date: date, Visitors: num(row?.fields.Visitors) + 1 } }],
+    records: [{ fields: { Key: date, Date: date, [field]: num(row?.fields[field]) + 1 } }],
   });
 }

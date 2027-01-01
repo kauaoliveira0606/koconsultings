@@ -323,7 +323,7 @@ async function collectCalls(cfg: CallsCfg, dry: boolean) {
 
 /** Masterclass registrants are kept too, labelled "Masterclass" so the Paid / Organic connection-rate cards ignore them. */
 const base44Source = (tags: string[]) =>
-  tags.includes("base44 paid") ? "Paid" : tags.includes("base44 organic") ? "Organic" : tags.some((t) => t.startsWith("masterclass")) ? "Masterclass" : null;
+  tags.includes("base44 paid") || tags.includes("meta ads") ? "Paid" : tags.includes("base44 organic") ? "Organic" : tags.some((t) => t.startsWith("masterclass")) ? "Masterclass" : null;
 
 export async function collectConnectedCalls(dry = false) {
   const results: unknown[] = [];

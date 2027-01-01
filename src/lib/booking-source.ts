@@ -1,5 +1,5 @@
 import type { BookingRow, ConnectedCallRow, MasterclassRegistrantRow } from "@/lib/airtable/tables";
-import { toEasternDateOnly } from "@/lib/date-range";
+import { toEasternDateOnly } from "./date-range";
 
 /** First day the Bookings table has rows (backfilled from Calendly). */
 export const BOOKINGS_TRACKING_START = "2026-10-08";

@@ -73,7 +73,7 @@ type SourceRates = {
   peopleClosed: number | null;
   closeRate: number | null;
 };
-type ConnectionRateResponse = { trackingStart: string; total?: Pick<SourceRates, "optIns" | "connected" | "rate">; paid: SourceRates; organic: SourceRates };
+type ConnectionRateResponse = { trackingStart: string; buyers?: Pick<SourceRates, "optIns" | "connected" | "rate">; paidOptIns?: Pick<SourceRates, "optIns" | "connected" | "rate">; paid: SourceRates; organic: SourceRates };
 
 type PlanSplitResponse = {
   monthly: number;
@@ -89,6 +89,7 @@ export function AffiliateFunnelSections({ offer, range, metrics, goals }: Props)
     `/api/${offer}/overview/connection-rate`,
     range
   );
+  const paidOptIns = connectionRate?.paidOptIns ?? connectionRate?.paid;
   const totalOptIns = metrics ? (metrics.optInsPaid ?? 0) + (metrics.optInsOrganic ?? 0) : null;
   return (
     <>
@@ -178,31 +179,31 @@ export function AffiliateFunnelSections({ offer, range, metrics, goals }: Props)
             ...(offer === "bronson"
               ? [
                   {
-                    title: "Connection Rate",
-                    value: connectionRate?.total?.rate,
-                    formula: "Leads with a 1+ min call ÷ opt-ins, both from GHL.",
-                    status: kpiStatus(connectionRate?.total?.rate, goals?.connectionRate?.min, "higher"),
+                    title: "Connection Rate (Buyers, Paid)",
+                    value: connectionRate?.buyers?.rate,
+                    formula: "Low ticket buyers with a 1+ min call since buying ÷ low ticket buyers, from GHL.",
+                    status: kpiStatus(connectionRate?.buyers?.rate, goals?.connectionRate?.min, "higher"),
                     goal: kpiLabel(goals?.connectionRate?.min, "higher", "percent"),
                     inputs: [
-                      { label: "Connected", value: connectionRate?.total?.connected },
-                      { label: "Opt-Ins", value: connectionRate?.total?.optIns },
+                      { label: "Connected", value: connectionRate?.buyers?.connected },
+                      { label: "Buyers", value: connectionRate?.buyers?.optIns },
                     ],
                   },
                 ]
               : []),
             {
-              title: "Connection Rate (Paid)",
-              value: connectionRate?.paid.rate,
-              formula: "Paid leads with a 1+ min call ÷ paid opt-ins.",
-              status: kpiStatus(connectionRate?.paid.rate, goals?.connectionRate?.min, "higher"),
+              title: offer === "bronson" ? "Connection Rate (Opt-Ins, Paid)" : "Connection Rate (Paid)",
+              value: paidOptIns?.rate,
+              formula: offer === "bronson" ? "Paid opt-ins with a 1+ min call ÷ paid opt-ins. Buyers not included." : "Paid leads with a 1+ min call ÷ paid opt-ins.",
+              status: kpiStatus(paidOptIns?.rate, goals?.connectionRate?.min, "higher"),
               goal: kpiLabel(goals?.connectionRate?.min, "higher", "percent"),
               inputs: [
-                { label: "Connected", value: connectionRate?.paid.connected, note: connectionRate ? `Tracked since ${connectionRate.trackingStart}.` : undefined },
-                { label: "Paid Opt-Ins", value: connectionRate?.paid.optIns },
+                { label: "Connected", value: paidOptIns?.connected, note: connectionRate ? `Tracked since ${connectionRate.trackingStart}.` : undefined },
+                { label: "Paid Opt-Ins", value: paidOptIns?.optIns },
               ],
             },
             {
-              title: "Connection Rate (Organic)",
+              title: offer === "bronson" ? "Connection Rate (Opt-Ins, Organic)" : "Connection Rate (Organic)",
               value: connectionRate?.organic.rate,
               formula: "Organic leads with a 1+ min call ÷ organic opt-ins.",
               status: kpiStatus(connectionRate?.organic.rate, goals?.connectionRate?.min, "higher"),

@@ -97,3 +97,22 @@ export async function getGoals(): Promise<GoalsConfig> {
     touchPointsPerLead: { min: 5 },
   };
 }
+
+/**
+ * Bronson's front end targets (user, 2027-01-01: "add in the kpis/target"), from Josh
+ * Gavin's baselines: green = on his baseline. Red lines he doesn't give are the usual
+ * 20% under, or noted. Total sales and cash have no target of his.
+ */
+export const FRONT_END_GOALS = {
+  conversionRate: { min: 0.03 },
+  checkoutRate: { min: 0.4 },
+  bump1Rate: { min: 0.3 },
+  bump2Rate: { min: 0.3 },
+  aov: { min: 50 },
+  affiliateRate: { min: 0.2 },
+  cac: { max: 60, redAbove: 75 }, // red past 1.5x a $50 AOV, his ceiling
+  netCpa: { max: 10, redAbove: 20 },
+  bookRate: { min: 0.35, redBelow: 0.2 },
+  ascensionRate: { min: 0.03, redBelow: 0.01 },
+  netHighTicketCpa: { max: 2500 }, // half of the $5k offer
+} satisfies Record<string, MinGoal | MaxGoal>;

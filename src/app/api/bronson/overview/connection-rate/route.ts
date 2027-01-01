@@ -2,7 +2,7 @@ import type { NextRequest } from "next/server";
 import { parseRangeFromRequest } from "@/lib/api-range";
 import { isDateInRange, toEasternDateOnly } from "@/lib/date-range";
 import { BRONSON_BASE44_FROM, base44CallsTracked } from "@/lib/bronson-funnel";
-import { connectionTotals, splitKnown } from "@/lib/connection-rate";
+import { connectionTotals } from "@/lib/connection-rate";
 import { getGhlConnection } from "@/lib/ghl-connection";
 import { getLeads, getConnectedCalls, getBronsonAffiliatePcn } from "@/lib/airtable/tables";
 import { closedDeals, peopleCount } from "@/lib/closed-people";
@@ -53,23 +53,25 @@ export async function GET(request: NextRequest) {
   }
 
   const ghl = connectionTotals(ghlDays, range);
-  // The total also has the days GHL can't split into paid and organic.
-  const allOptIns = optInsPaid + optInsOrganic + (ghl.total.optIns ?? 0);
-  const allConnected = connectedPaid + connectedOrganic + (ghl.total.connected ?? 0);
-  optInsPaid += ghl.paid.optIns ?? 0;
-  optInsOrganic += ghl.organic.optIns ?? 0;
-  connectedPaid += ghl.paid.connected ?? 0;
-  connectedOrganic += ghl.organic.connected ?? 0;
+  // Before Dec 31 nobody had bought, so every paid opt-in is a regular one.
+  const regularPaid = { optIns: optInsPaid + ghl.paidOptIns.optIns, connected: connectedPaid + ghl.paidOptIns.connected };
+  optInsPaid += ghl.paid.optIns;
+  optInsOrganic += ghl.organic.optIns;
+  connectedPaid += ghl.paid.connected;
+  connectedOrganic += ghl.organic.connected;
 
   // Close rate by source: individual people closed (one buyer of three tools is
   // one) ÷ the leads reached live, both sides on the lead's own opt-in tag.
-  const deals = closedDeals(pcn, buildLeadSourceLookup(leads)).filter((d) => inTracked(d.date) && splitKnown(d.date!));
+  const deals = closedDeals(pcn, buildLeadSourceLookup(leads)).filter((d) => inTracked(d.date));
   const closedPaid = peopleCount(deals.filter((d) => d.source === "Paid"));
   const closedOrganic = peopleCount(deals.filter((d) => d.source === "Organic"));
 
   return Response.json({
     trackingStart: CONNECTION_TRACKING_START,
-    total: { optIns: allOptIns, connected: allConnected, rate: safeDivide(allConnected, allOptIns || null) },
+    /** Low ticket buyers, by the day they bought. All paid. */
+    buyers: ghl.buyers,
+    /** Paid opt-ins who didn't buy. `paid` below is every paid lead, for the close rate. */
+    paidOptIns: { ...regularPaid, rate: safeDivide(regularPaid.connected, regularPaid.optIns || null) },
     paid: {
       optIns: optInsPaid,
       connected: connectedPaid,

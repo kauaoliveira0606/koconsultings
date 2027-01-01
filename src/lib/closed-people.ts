@@ -6,7 +6,7 @@
  * paid / organic side from that buyer's own opt-in, so it sits on the same tag as
  * the connected calls it is divided by.
  */
-import { isOrganicSource, isPaidSource, lookupSource, type LeadSourceLookup } from "@/lib/airtable/lead-source-lookup";
+import { isOrganicSource, isPaidSource, lookupSource, type LeadSourceLookup } from "./airtable/lead-source-lookup";
 
 export type ClosedDeal = {
   date: string;

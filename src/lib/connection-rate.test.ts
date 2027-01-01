@@ -1,29 +1,33 @@
 import { describe, expect, it } from "vitest";
 import { connectionByDay, connectionTotals, type GhlLead } from "./connection-rate";
 
-const lead = (id: string, date: string, tags: string[], connected = false): GhlLead => ({ id, date, tags, connected });
+const lead = (id: string, date: string, tags: string[], lastCall: string | null = null, bought: string | null = null): GhlLead => ({ id, date, tags, lastCall, bought });
+const ai = ["base44 organic", "meta ads"];
 const days = connectionByDay([
-  lead("a", "2026-12-29", ["base44 organic"], true),
-  lead("b", "2026-12-29", ["base44 organic"]),
-  lead("c", "2027-01-01", ["base44 organic"], true), // maybe an ad, GHL can't say
-  lead("d", "2027-01-02", ["base44 organic", "meta ads"], true),
-  lead("e", "2027-01-02", ["base44 organic", "meta ads"]),
-  lead("f", "2027-01-02", ["base44 paid"]),
-  lead("g", "2027-01-02", ["base44 organic"], true),
-  lead("x", "2027-01-02", ["ai-store-unlock-buyer"], true), // no opt-in tag
+  lead("a", "2027-01-02", ai, "2027-01-02"),
+  lead("b", "2027-01-02", ai),
+  lead("c", "2027-01-02", ["base44 paid"]),
+  lead("d", "2027-01-02", ["base44 organic"], "2027-01-02"),
+  lead("e", "2027-01-02", ai, "2027-01-04", "2027-01-03"), // reached after buying
+  lead("f", "2027-01-02", ai, "2027-01-02", "2027-01-03"), // reached only before buying
+  lead("g", "2026-11-01", [], "2027-01-03", "2027-01-03"), // old contact who bought
+  lead("x", "2027-01-02", ["something else"], "2027-01-02"), // not an opt-in
 ]);
 
 describe("connection rate from GHL", () => {
-  it("counts each opt-in once and puts ad leads under paid", () => {
+  it("splits opt-ins into paid and organic and keeps buyers apart", () => {
     expect(connectionTotals(days, { start: "2027-01-02", end: "2027-01-02" })).toEqual({
-      total: { optIns: 4, connected: 2, rate: 0.5 },
-      paid: { optIns: 3, connected: 1, rate: 1 / 3 },
+      total: { optIns: 6, connected: 4, rate: 4 / 6 },
+      paid: { optIns: 5, connected: 3, rate: 3 / 5 },
       organic: { optIns: 1, connected: 1, rate: 1 },
+      paidOptIns: { optIns: 3, connected: 1, rate: 1 / 3 },
+      buyers: { optIns: 0, connected: 0, rate: null },
     });
   });
-  it("gives the total but no split on days GHL can't tell, and blanks empty ranges", () => {
-    expect(connectionTotals(days, { start: "2027-01-01", end: "2027-01-01" })).toMatchObject({ total: { rate: 1 }, paid: { rate: null, optIns: null }, organic: { rate: null } });
-    expect(connectionTotals(days, { start: "2026-12-29", end: "2027-01-01" })).toMatchObject({ total: { optIns: 3, connected: 2 }, organic: { optIns: 2, connected: 1 } });
+  it("counts buyers on their purchase day, by calls from then on", () => {
+    expect(connectionTotals(days, { start: "2027-01-03", end: "2027-01-03" }).buyers).toEqual({ optIns: 3, connected: 2, rate: 2 / 3 });
+  });
+  it("is blank on empty ranges", () => {
     expect(connectionTotals(days, { start: "2027-02-01", end: "2027-02-01" }).total.rate).toBeNull();
   });
 });

@@ -10,7 +10,7 @@ import {
   stayedUntilPitch,
   type BookingSource,
   type SourceBookingStats,
-} from "@/lib/booking-source";
+} from "./booking-source";
 import type {
   BronsonAffiliateEodRow,
   BronsonEodCloserRow,
@@ -1402,18 +1402,28 @@ function buildSpecs(
             ),
         },
         {
+          // Low ticket buyers, by the day they bought (Bronson).
+          key: "connectionRateBuyers",
+          label: "↳ Connection Rate (Buyers)",
+          format: "percent",
+          goal: goals.connectionRate?.min ?? null,
+          goalDirection: "higher",
+          day: (c) => (c.conn ? safeDivide(c.conn.buyers.connected, c.conn.buyers.leads || null) : null),
+          week: (days) => safeDivide(sum(days.map((c) => c.conn?.buyers.connected ?? null)), sum(days.map((c) => c.conn?.buyers.leads ?? null)) || null),
+        },
+        {
           key: "connectionRatePaid",
           label: "↳ Connection Rate (Paid)",
           format: "percent",
           goal: goals.connectionRate?.min ?? null,
           goalDirection: "higher",
           day: dConnRate(
-            (c) => c.connectedPaid,
-            (c) => (c.conn ? (c.conn.paid?.leads ?? 0) : (dPaidLeads(c) ?? 0)),
+            (c) => (c.conn ? c.conn.paidOptIns.connected : c.connectedPaid),
+            (c) => (c.conn ? c.conn.paidOptIns.leads : (dPaidLeads(c) ?? 0)),
           ),
           week: wConnRate(
-            (c) => c.connectedPaid,
-            (c) => (c.conn ? (c.conn.paid?.leads ?? 0) : (dPaidLeads(c) ?? 0)),
+            (c) => (c.conn ? c.conn.paidOptIns.connected : c.connectedPaid),
+            (c) => (c.conn ? c.conn.paidOptIns.leads : (dPaidLeads(c) ?? 0)),
           ),
         },
         {
@@ -1424,11 +1434,11 @@ function buildSpecs(
           goalDirection: "higher",
           day: dConnRate(
             (c) => c.connectedOrganic,
-            (c) => (c.conn ? (c.conn.organic?.leads ?? 0) : (dOrganicLeads(c) ?? 0)),
+            (c) => (c.conn ? c.conn.organic.leads : (dOrganicLeads(c) ?? 0)),
           ),
           week: wConnRate(
             (c) => c.connectedOrganic,
-            (c) => (c.conn ? (c.conn.organic?.leads ?? 0) : (dOrganicLeads(c) ?? 0)),
+            (c) => (c.conn ? c.conn.organic.leads : (dOrganicLeads(c) ?? 0)),
           ),
         },
         {
@@ -1907,8 +1917,15 @@ const isVslRow = (key: string) => /vsl/i.test(key);
 export const BRONSON_SCORECARD_LAYOUT: ScorecardLayout = AARON_SCORECARD_LAYOUT.map((g) => ({
   ...g,
   title: g.title === "VSL (High Ticket)" ? "High Ticket" : g.title,
-  keys: g.keys.filter((k) => !isVslRow(k)),
-  labels: { ...g.labels, yearlyShare: "Yearly Split % (Base44)", connectionRate: "Connection Rate (1+ min call, GHL)" },
+  keys: g.keys.filter((k) => !isVslRow(k)).flatMap((k) => (k === "connectionRatePaid" ? ["connectionRateBuyers", k] : [k])),
+  labels: {
+    ...g.labels,
+    yearlyShare: "Yearly Split % (Base44)",
+    connectionRate: "Connection Rate (1+ min call, GHL)",
+    connectionRateBuyers: "↳ Connection Rate (Buyers, Paid)",
+    connectionRatePaid: "↳ Connection Rate (Opt-Ins, Paid)",
+    connectionRateOrganic: "↳ Connection Rate (Opt-Ins, Organic)",
+  },
 }));
 
 /** Bronson's pacing rows: same as Aaron's. */
@@ -2095,10 +2112,10 @@ function indexDays(
     pcnYearly: pcnYearlyByDate.get(date) ?? 0,
     conn: extras.connectionByDay?.get(date),
     connectedPaid: extras.connectionByDay?.has(date)
-      ? (extras.connectionByDay.get(date)!.paid?.connected ?? null)
+      ? extras.connectionByDay.get(date)!.paid.connected
       : connTracked(date) ? (connPaidByDate.get(date) ?? 0) : null,
     connectedOrganic: extras.connectionByDay?.has(date)
-      ? (extras.connectionByDay.get(date)!.organic?.connected ?? null)
+      ? extras.connectionByDay.get(date)!.organic.connected
       : connTracked(date) ? (connOrgByDate.get(date) ?? 0) : null,
     bk: extras.bookings && date >= BOOKINGS_TRACKING_START ? (bkByDate.get(date) ?? zeroBk()) : null,
     stayed:

@@ -2,20 +2,22 @@
  * Bronson's front end: the $20 AI Store Unlock on ecom-mba.com/ai and its two order
  * bumps. Only Cortana and Airtable feed it, never Whop (user, 2027-01-01): orders, cash,
  * buyers and ad spend from Cortana, affiliate upsells from the Affiliate PCN, visitors
- * from the page's own counter in Airtable.
+ * and checkouts from the page's own counter in Airtable, calls from Bookings, high ticket
+ * clients from the Post Call Note.
  */
 import { normalizeEmail } from "./airtable/lead-source-lookup";
 import { addDaysToDateString, easternDateString, isDateInRange, type ResolvedRange } from "./date-range";
 import type { StatFormat } from "./format";
+import { FRONT_END_GOALS, type MaxGoal, type MinGoal } from "./goals";
 import { safeDivide } from "./metrics";
-import type { ScorecardGroup } from "./weekly-scorecard";
+import { cellStatus, type ScorecardGroup } from "./weekly-scorecard";
 
 /** AI Store Unlock, Email Template Vault, Ads A-Z. Cortana gives a day's payment count and cash, and the prices tell them apart. */
 export const PRICES = { unlock: 20, bump1: 29, bump2: 49 };
 
 /** First front end sale. Earlier ad spend went to other funnels, so it stays out of CAC. */
 export const FRONT_END_FROM = "2026-12-31";
-/** First full day the page counted its visitors. */
+/** First full day the page counted its visitors and checkouts. */
 export const VISITORS_FROM = "2027-01-02";
 
 type Person = { date: string | null; email: string | null; phone?: string | null };
@@ -28,8 +30,14 @@ export type FrontEndData = {
   affiliate: Person[];
   /** High ticket closes from the Post Call Note. Cortana files them under the same event, so they are taken out. */
   closes: { date: string; amounts: number[] }[];
+  /** High ticket clients: closed Post Call Notes. */
+  clients: Person[];
+  /** High ticket calls booked and not canceled, by the day they were booked. */
+  bookings: Person[];
   /** Unique visitors per Eastern day. */
   visitors: Map<string, number>;
+  /** Unique people who opened the checkout, per Eastern day. */
+  checkouts: Map<string, number>;
 };
 
 export type FrontEndStats = {
@@ -41,6 +49,11 @@ export type FrontEndStats = {
   cash: number | null;
   affiliateRate: number | null;
   cac: number | null;
+  checkoutRate: number | null;
+  netCpa: number | null;
+  bookRate: number | null;
+  ascensionRate: number | null;
+  netHighTicketCpa: number | null;
 };
 
 const phoneKey = (p: string | null | undefined) => {
@@ -83,8 +96,8 @@ export function frontEndStats(data: FrontEndData, range: ResolvedRange): FrontEn
 
   const sum = { unlock: 0, bump1: 0, bump2: 0 };
   let spend = 0;
-  let visitors = 0;
-  let counted = 0;
+  const seen = { visitors: 0, checkouts: 0 };
+  const sold = { visitors: 0, checkouts: 0 };
   let clear = true;
   for (const [date, d] of data.days) {
     if (!inRange(date)) continue;
@@ -97,38 +110,52 @@ export function frontEndStats(data: FrontEndData, range: ResolvedRange): FrontEn
       continue;
     }
     for (const k of ["unlock", "bump1", "bump2"] as const) sum[k] += o[k];
-    // Only days with a visitor count, so sales from before it never inflate the rate.
-    const v = date >= VISITORS_FROM ? (data.visitors.get(date) ?? 0) : 0;
-    visitors += v;
-    if (v) counted += o.unlock;
+    // Only days with a count, so sales from before it never inflate the rate.
+    for (const k of ["visitors", "checkouts"] as const) {
+      const n = date >= VISITORS_FROM ? (data[k].get(date) ?? 0) : 0;
+      seen[k] += n;
+      if (n) sold[k] += o.unlock;
+    }
   }
 
-  const upsold = buyers.filter((b) => {
-    const email = normalizeEmail(b.email);
-    const phone = phoneKey(b.phone);
-    return data.affiliate.some(
-      (a) => !!a.date && a.date >= b.date! && ((email !== null && normalizeEmail(a.email) === email) || (phone !== null && phoneKey(a.phone) === phone)),
-    );
-  }).length;
-  const affiliateRate = safeDivide(upsold, buyers.length || null);
+  /** Buyers who show up in another list on or after the day they bought. */
+  const went = (list: Person[]) =>
+    buyers.filter((b) => {
+      const email = normalizeEmail(b.email);
+      const phone = phoneKey(b.phone);
+      return list.some(
+        (a) => !!a.date && a.date >= b.date! && ((email !== null && normalizeEmail(a.email) === email) || (phone !== null && phoneKey(a.phone) === phone)),
+      );
+    }).length;
+  const clients = went(data.clients);
+  const people = {
+    affiliateRate: safeDivide(went(data.affiliate), buyers.length || null),
+    bookRate: safeDivide(went(data.bookings), buyers.length || null),
+    ascensionRate: safeDivide(clients, buyers.length || null),
+  };
 
   // A day that can't be read blanks the totals it belongs to instead of leaving them short.
-  if (!clear) return { conversionRate: null, bump1Rate: null, bump2Rate: null, sales: null, aov: null, cash: null, affiliateRate, cac: null };
+  if (!clear) return { ...people, conversionRate: null, bump1Rate: null, bump2Rate: null, sales: null, aov: null, cash: null, cac: null, checkoutRate: null, netCpa: null, netHighTicketCpa: null };
   const sales = sum.unlock;
   const cash = sum.unlock * PRICES.unlock + sum.bump1 * PRICES.bump1 + sum.bump2 * PRICES.bump2;
+  const aov = safeDivide(cash, sales || null);
+  const cac = spend > 0 ? safeDivide(spend, sales || null) : null;
   return {
-    conversionRate: safeDivide(counted, visitors || null),
+    ...people,
+    conversionRate: safeDivide(sold.visitors, seen.visitors || null),
+    checkoutRate: safeDivide(sold.checkouts, seen.checkouts || null),
     bump1Rate: safeDivide(sum.bump1, sales || null),
     bump2Rate: safeDivide(sum.bump2, sum.bump1 || null),
     sales,
-    aov: safeDivide(cash, sales || null),
+    aov,
     cash,
-    affiliateRate,
-    cac: spend > 0 ? safeDivide(spend, sales || null) : null,
+    cac,
+    netCpa: cac === null || aov === null ? null : cac - aov,
+    netHighTicketCpa: spend > 0 ? safeDivide(spend - cash, clients || null) : null,
   };
 }
 
-/** The eight numbers, in the user's order and wording. `field` is the Scorecard column. */
+/** The user's eight numbers in their order and wording, then the five added 2027-01-01. `field` is the Scorecard column. */
 export const FRONT_END_METRICS: { key: keyof FrontEndStats; field: string; format: StatFormat; sub: string }[] = [
   { key: "conversionRate", field: "Front End Conversion Rate (%)", format: "percent", sub: "AI Store Unlock sales ÷ visitors to ecom-mba.com/ai. Counting since Jan 2." },
   { key: "bump1Rate", field: "Order Bump #1 Take Rate", format: "percent", sub: "Front end buyers who also bought the Email Template Vault." },
@@ -138,7 +165,19 @@ export const FRONT_END_METRICS: { key: keyof FrontEndStats; field: string; forma
   { key: "cash", field: "Front End Cash", format: "currency", sub: "Unlock + both order bumps, from Cortana." },
   { key: "affiliateRate", field: "Affiliate Upsell Take Rate", format: "percent", sub: "Front end buyers who then bought an affiliate offer." },
   { key: "cac", field: "Front End CAC", format: "currency", sub: "Ad spend ÷ low ticket sales." },
+  { key: "checkoutRate", field: "Checkout Conversion Rate", format: "percent", sub: "AI Store Unlock sales ÷ people who opened the checkout. Counting since Jan 2." },
+  { key: "netCpa", field: "Net CPA", format: "currency", sub: "Front End CAC − Front End AOV. Below zero means each buyer pays back the ads." },
+  { key: "bookRate", field: "Buyers Who Book a Call", format: "percent", sub: "Front end buyers who then booked a high ticket call." },
+  { key: "ascensionRate", field: "Ascension Rate", format: "percent", sub: "Front end buyers who then bought high ticket." },
+  { key: "netHighTicketCpa", field: "Net High Ticket CPA", format: "currency", sub: "(Ad spend − front end cash) ÷ high ticket clients from the front end. Blank until the first one." },
 ];
+
+/** A metric's target line, its red line and which way is good. */
+export function frontEndGoal(key: keyof FrontEndStats): { goal: number; direction: "higher" | "lower"; redAt: number | null } | null {
+  const g = (FRONT_END_GOALS as Partial<Record<keyof FrontEndStats, MinGoal | MaxGoal>>)[key];
+  if (!g) return null;
+  return "max" in g ? { goal: g.max, direction: "lower", redAt: g.redAbove ?? null } : { goal: g.min, direction: "higher", redAt: g.redBelow ?? null };
+}
 
 /** The same rows on the Weekly Scorecard. Today stays blank until it closes, like every other row there. */
 export function frontEndScorecardGroup(data: FrontEndData, dayDates: string[], today = easternDateString()): ScorecardGroup {
@@ -148,15 +187,20 @@ export function frontEndScorecardGroup(data: FrontEndData, dayDates: string[], t
   return {
     emoji: "🛒",
     title: "Front End",
-    rows: FRONT_END_METRICS.map((m) => ({
+    rows: FRONT_END_METRICS.map((m) => {
+      const g = frontEndGoal(m.key);
+      const cell = (value: number | null) => ({ value, status: cellStatus(value, g?.goal ?? null, g?.direction ?? null, g?.redAt ?? null) });
+      return {
       key: `frontEnd.${m.key}`,
       label: m.field,
       format: m.format,
-      goal: null,
-      goalDirection: null,
+      goal: g?.goal ?? null,
+      goalDirection: g?.direction ?? null,
+      redAt: g?.redAt ?? null,
       cash: m.key === "cash",
-      days: dayDates.map((date) => ({ date, value: byDay.get(date)?.[m.key] ?? null, status: null })),
-      week: { value: week?.[m.key] ?? null, status: null },
-    })),
+      days: dayDates.map((date) => ({ date, ...cell(byDay.get(date)?.[m.key] ?? null) })),
+      week: cell(week?.[m.key] ?? null),
+      };
+    }),
   };
 }

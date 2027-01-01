@@ -33,7 +33,7 @@ import { staleWhileRevalidate } from "@/lib/swr-cache";
 
 // Same table ID in every offer's base (the bases were cloned from one template).
 const POST_CALL_NOTE_TABLE_ID = "tbltiRXQvojxiTJaM";
-const CLOSED_OUTCOMES = ["Closed (PIF)", "Payment Plan", "Deposit"];
+export const CLOSED_OUTCOMES = ["Closed (PIF)", "Payment Plan", "Deposit"];
 const GHL_API = "https://services.leadconnectorhq.com";
 
 type SalesCycleOffer = {

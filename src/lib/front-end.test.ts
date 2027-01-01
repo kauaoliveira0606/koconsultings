@@ -14,6 +14,9 @@ const data: FrontEndData = {
     { date: "2026-12-01", email: "b@x.com" }, // before the front end, not an upsell
   ],
   closes: [],
+  clients: [{ date: "2027-01-09", email: "a@x.com" }, { date: "2026-12-20", email: "b@x.com" }],
+  bookings: [{ date: "2027-01-03", email: "a@x.com" }, { date: "2027-01-05", email: "D@x.com" }, { date: "2027-01-05", email: "z@x.com" }],
+  checkouts: new Map([["2027-01-03", 22]]),
   visitors: new Map([["2026-12-31", 5], ["2027-01-03", 110]]),
 };
 
@@ -36,9 +39,10 @@ describe("front end", () => {
     expect(dayOrders(18, 414 + 2267)).toBeNull();
   });
 
-  it("works out the eight numbers", () => {
+  it("works out every number", () => {
     expect(frontEndStats(data, { start: "2027-01-03", end: "2027-01-03" })).toEqual({
       conversionRate: 0.1, bump1Rate: 5 / 11, bump2Rate: 0.2, sales: 11, cash: 414, aov: 414 / 11, affiliateRate: 0.5, cac: 40,
+      checkoutRate: 0.5, netCpa: 40 - 414 / 11, bookRate: 0.5, ascensionRate: 0.25, netHighTicketCpa: 26,
     });
   });
 
@@ -57,5 +61,12 @@ describe("front end", () => {
     const sales = frontEndScorecardGroup(data, ["2027-01-03", "2027-01-04"], "2027-01-04").rows.find((r) => r.key === "frontEnd.sales")!;
     expect(sales.days.map((d) => d.value)).toEqual([11, null]);
     expect(sales.week.value).toBe(11);
+    expect(sales.week.status).toBeNull();
+  });
+
+  it("colors the rows by target", () => {
+    const rows = frontEndScorecardGroup(data, ["2027-01-03"], "2027-01-04").rows;
+    const status = (k: string) => rows.find((r) => r.key === `frontEnd.${k}`)!.week.status;
+    expect([status("conversionRate"), status("bump2Rate"), status("cac"), status("netCpa"), status("aov")]).toEqual(["green", "red", "green", "green", "red"]);
   });
 });
