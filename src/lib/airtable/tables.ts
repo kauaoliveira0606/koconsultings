@@ -982,6 +982,7 @@ export type BronsonAffiliatePcnRow = {
   repName: string | null;
   leadName: string | null;
   leadEmail: string | null;
+  leadPhone?: string | null;
   software: string | null;
   plan: string | null;
   cpaCash: number | null;
@@ -1003,6 +1004,7 @@ export async function getBronsonAffiliatePcn(): Promise<BronsonAffiliatePcnRow[]
       repName: (f["Full Name"] as string) ?? null,
       leadName: (f["Lead name"] as string) ?? null,
       leadEmail: (f["lead email"] as string) ?? null,
+      leadPhone: (f["Phone Number"] as string) ?? null,
       software: (f["Which software"] as string) ?? null,
       plan: (f["Plan?"] as string) ?? null,
       cpaCash: parseNumericText(f["CPA (Payout / Cash Collected)"]),

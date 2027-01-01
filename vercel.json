@@ -29,6 +29,10 @@
       "schedule": "37 * * * *"
     },
     {
+      "path": "/api/cron/front-end",
+      "schedule": "22 * * * *"
+    },
+    {
       "path": "/api/cron/collect-connected-calls",
       "schedule": "12 * * * *"
     },

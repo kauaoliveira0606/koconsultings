@@ -5,6 +5,7 @@ import { RevenueBreakdown, addCash } from "@/components/dashboard/RevenueBreakdo
 import { OfferSplitSection } from "@/components/dashboard/OfferSplitSection";
 import { SalesCycleSection } from "@/components/dashboard/SalesCycleSection";
 import type { SalesCycleResponse } from "@/lib/sales-cycle";
+import { FrontEndSection } from "@/components/dashboard/FrontEndSection";
 import { BronsonAiMrr } from "@/components/dashboard/BronsonWhopSections";
 import { AffiliateFunnelSections, AffiliateHealthSections, PlanSplitPanel } from "@/components/dashboard/AffiliateSections";
 import { kpiLabel, kpiStatus } from "@/components/dashboard/kpi-goal";
@@ -322,6 +323,9 @@ export default function OverviewPage() {
           adSpend={metrics?.adSpend}
         />
       </DashboardSection>
+
+      {/* FRONT END: the $20 AI Store Unlock on ecom-mba.com/ai and its order bumps. */}
+      <FrontEndSection range={range} period={period} />
 
       {/* LOW TICKET (Base44): opt-ins, then the setter funnel from dial to close. */}
       <AffiliateFunnelSections offer="bronson" range={range} metrics={metrics} goals={goals} />

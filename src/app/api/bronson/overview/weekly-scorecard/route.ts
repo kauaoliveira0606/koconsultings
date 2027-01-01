@@ -13,6 +13,8 @@ import {
 import { closedDeals } from "@/lib/closed-people";
 import { buildLeadSourceLookup } from "@/lib/airtable/lead-source-lookup";
 import { BRONSON_SCORECARD_LAYOUT, buildWeeklyScorecard } from "@/lib/weekly-scorecard";
+import { getFrontEndData } from "@/lib/front-end";
+import { frontEndScorecardGroup } from "@/lib/front-end-metrics";
 import { getGoals } from "@/lib/goals";
 import { base44CallsTracked, highTicketBookings, isBase44Close } from "@/lib/bronson-funnel";
 import { applyWorkingHours, dedupeByPhone } from "@/lib/sales-team-metrics";
@@ -49,5 +51,10 @@ export async function GET(request: NextRequest) {
     connectionTrackingStart: CONNECTION_TRACKING_START,
     layout: BRONSON_SCORECARD_LAYOUT,
   });
+  try {
+    payload.groups.splice(1, 0, frontEndScorecardGroup(await getFrontEndData(), payload.dayDates));
+  } catch (err) {
+    console.error("Front end scorecard rows", err);
+  }
   return Response.json(payload);
 }

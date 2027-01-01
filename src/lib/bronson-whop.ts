@@ -30,7 +30,7 @@ export const isAddOn = (productId: string) => !NOT_ADD_ONS.has(productId);
 const BILLING = new Set(["active", "past_due"]);
 
 type Product = { id: string; title: string; archived: boolean };
-export type WhopPayment = { id: string; productId: string; product: string; buyer: string | null; buyerId: string; email: string | null; date: string; gross: number; refunded: number };
+export type WhopPayment = { id: string; productId: string; product: string; buyer: string | null; buyerId: string; email: string | null; phone: string | null; date: string; gross: number; refunded: number };
 type Subscription = { monthly: number; status: string; cancelling: boolean; started: string | null; ended: string | null };
 type WhopData = { products: Product[]; payments: WhopPayment[]; subscriptions: Subscription[] };
 
@@ -94,7 +94,8 @@ export function toPayment(p: Record<string, unknown>): WhopPayment | null {
     product: product.title ?? "Untitled product",
     buyer: user?.name || user?.username || null,
     buyerId: user?.id ?? String(p.id),
-    email: user?.email ?? null,
+    email: str(p.customer_email) ?? user?.email ?? null,
+    phone: str(p.customer_phone),
     date,
     gross,
     refunded: full ? gross : Math.min(gross, money(p.refunded_amount)),
@@ -174,7 +175,13 @@ export function summarizeWhop(data: WhopData, range: ResolvedRange): Omit<Bronso
   };
 }
 
-const whopData = () => staleWhileRevalidate("bronson-whop-v2", readWhop, 5 * 60, 24 * 60 * 60);
+const whopData = () => staleWhileRevalidate("bronson-whop-v3", readWhop, 5 * 60, 24 * 60 * 60);
+
+/** Every paid Whop payment; fails loudly, so a Whop outage never reads as zero sales. */
+export async function getWhopPaymentsOrThrow(): Promise<WhopPayment[]> {
+  if (!whopConfigured()) throw new Error("Whop isn't connected");
+  return (await whopData()).payments;
+}
 
 /**
  * Every paid Whop payment, for the cash totals. If Whop can't be read at all
