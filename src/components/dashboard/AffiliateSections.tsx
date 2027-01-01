@@ -73,7 +73,7 @@ type SourceRates = {
   peopleClosed: number | null;
   closeRate: number | null;
 };
-type ConnectionRateResponse = { trackingStart: string; paid: SourceRates; organic: SourceRates };
+type ConnectionRateResponse = { trackingStart: string; total?: Pick<SourceRates, "optIns" | "connected" | "rate">; paid: SourceRates; organic: SourceRates };
 
 type PlanSplitResponse = {
   monthly: number;
@@ -175,6 +175,21 @@ export function AffiliateFunnelSections({ offer, range, metrics, goals }: Props)
                 { label: "Dials", value: metrics?.dials },
               ],
             },
+            ...(offer === "bronson"
+              ? [
+                  {
+                    title: "Connection Rate",
+                    value: connectionRate?.total?.rate,
+                    formula: "Leads with a 1+ min call ÷ opt-ins, both from GHL.",
+                    status: kpiStatus(connectionRate?.total?.rate, goals?.connectionRate?.min, "higher"),
+                    goal: kpiLabel(goals?.connectionRate?.min, "higher", "percent"),
+                    inputs: [
+                      { label: "Connected", value: connectionRate?.total?.connected },
+                      { label: "Opt-Ins", value: connectionRate?.total?.optIns },
+                    ],
+                  },
+                ]
+              : []),
             {
               title: "Connection Rate (Paid)",
               value: connectionRate?.paid.rate,

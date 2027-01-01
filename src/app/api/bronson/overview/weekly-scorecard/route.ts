@@ -13,6 +13,7 @@ import {
 import { closedDeals } from "@/lib/closed-people";
 import { buildLeadSourceLookup } from "@/lib/airtable/lead-source-lookup";
 import { BRONSON_SCORECARD_LAYOUT, buildWeeklyScorecard } from "@/lib/weekly-scorecard";
+import { getGhlConnection } from "@/lib/ghl-connection";
 import { getCortanaDays } from "@/lib/cortana-data";
 import { getFrontEndData } from "@/lib/front-end";
 import { frontEndScorecardGroup } from "@/lib/front-end-metrics";
@@ -52,6 +53,10 @@ export async function GET(request: NextRequest) {
     connectionTrackingStart: CONNECTION_TRACKING_START,
     layout: BRONSON_SCORECARD_LAYOUT,
     leadsByDay: await getCortanaDays(),
+    connectionByDay: await getGhlConnection().catch((err) => {
+      console.error("GHL connection rate", err);
+      return undefined;
+    }),
   });
   try {
     payload.groups.splice(1, 0, frontEndScorecardGroup(await getFrontEndData(), payload.dayDates));

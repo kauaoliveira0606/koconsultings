@@ -1,3 +1,4 @@
+import type { ConnectionDay } from "./connection-rate";
 import type { StatFormat } from "./format";
 import type { BookingRow, MasterclassRegistrantRow } from "@/lib/airtable/tables";
 import {
@@ -158,6 +159,7 @@ type DayCtx = {
   closer?: CloserDay;
   paidLeads: number;
   organicLeads: number;
+  conn?: ConnectionDay;
   /** Affiliate PCN closes logged that day, and how many were Yearly plans. */
   /** Deals closed that day with who bought them; undefined when the offer still counts deals. */
   deals?: ClosedDeal[];
@@ -185,6 +187,8 @@ type DayCtx = {
 export type LeadsByDay = Map<string, { paid: number; organic: number }>;
 
 export type ScorecardExtras = {
+  /** Connection per opt-in day straight from GHL; wins on the days it has (Bronson). */
+  connectionByDay?: Map<string, ConnectionDay>;
   /** Paid and organic leads per day from Cortana; wins over the Leads table on the days it has (Bronson). */
   leadsByDay?: LeadsByDay;
   /** Rows to show and their order; defaults to the full layout. */
@@ -1388,9 +1392,14 @@ function buildSpecs(
           goal: goals.connectionRate?.min ?? null,
           goalDirection: "higher",
           day: (c) =>
-            (c.m ? num(c.m.connectionRate) : null) ?? safeDivide(dPickups(c), dLeads(c) || null),
+            c.conn
+              ? safeDivide(c.conn.total.connected, c.conn.total.leads || null)
+              : ((c.m ? num(c.m.connectionRate) : null) ?? safeDivide(dPickups(c), dLeads(c) || null)),
           week: (days) =>
-            safeDivide(sum(days.map(dPickups)), days.reduce((n, c) => n + dLeads(c), 0) || null),
+            safeDivide(
+              sum(days.map((c) => (c.conn ? c.conn.total.connected : dPickups(c)))),
+              days.reduce((n, c) => n + (c.conn ? c.conn.total.leads : dLeads(c)), 0) || null,
+            ),
         },
         {
           key: "connectionRatePaid",
@@ -1400,11 +1409,11 @@ function buildSpecs(
           goalDirection: "higher",
           day: dConnRate(
             (c) => c.connectedPaid,
-            (c) => dPaidLeads(c) ?? 0,
+            (c) => (c.conn ? (c.conn.paid?.leads ?? 0) : (dPaidLeads(c) ?? 0)),
           ),
           week: wConnRate(
             (c) => c.connectedPaid,
-            (c) => dPaidLeads(c) ?? 0,
+            (c) => (c.conn ? (c.conn.paid?.leads ?? 0) : (dPaidLeads(c) ?? 0)),
           ),
         },
         {
@@ -1415,11 +1424,11 @@ function buildSpecs(
           goalDirection: "higher",
           day: dConnRate(
             (c) => c.connectedOrganic,
-            (c) => dOrganicLeads(c) ?? 0,
+            (c) => (c.conn ? (c.conn.organic?.leads ?? 0) : (dOrganicLeads(c) ?? 0)),
           ),
           week: wConnRate(
             (c) => c.connectedOrganic,
-            (c) => dOrganicLeads(c) ?? 0,
+            (c) => (c.conn ? (c.conn.organic?.leads ?? 0) : (dOrganicLeads(c) ?? 0)),
           ),
         },
         {
@@ -1899,7 +1908,7 @@ export const BRONSON_SCORECARD_LAYOUT: ScorecardLayout = AARON_SCORECARD_LAYOUT.
   ...g,
   title: g.title === "VSL (High Ticket)" ? "High Ticket" : g.title,
   keys: g.keys.filter((k) => !isVslRow(k)),
-  labels: { ...g.labels, yearlyShare: "Yearly Split % (Base44)" },
+  labels: { ...g.labels, yearlyShare: "Yearly Split % (Base44)", connectionRate: "Connection Rate (1+ min call, GHL)" },
 }));
 
 /** Bronson's pacing rows: same as Aaron's. */
@@ -2084,8 +2093,13 @@ function indexDays(
     dealsTagged: extras.closes?.tagged,
     pcnTotal: pcnTotalByDate.get(date) ?? 0,
     pcnYearly: pcnYearlyByDate.get(date) ?? 0,
-    connectedPaid: connTracked(date) ? (connPaidByDate.get(date) ?? 0) : null,
-    connectedOrganic: connTracked(date) ? (connOrgByDate.get(date) ?? 0) : null,
+    conn: extras.connectionByDay?.get(date),
+    connectedPaid: extras.connectionByDay?.has(date)
+      ? (extras.connectionByDay.get(date)!.paid?.connected ?? null)
+      : connTracked(date) ? (connPaidByDate.get(date) ?? 0) : null,
+    connectedOrganic: extras.connectionByDay?.has(date)
+      ? (extras.connectionByDay.get(date)!.organic?.connected ?? null)
+      : connTracked(date) ? (connOrgByDate.get(date) ?? 0) : null,
     bk: extras.bookings && date >= BOOKINGS_TRACKING_START ? (bkByDate.get(date) ?? zeroBk()) : null,
     stayed:
       extras.registrants && date >= BOOKINGS_TRACKING_START
