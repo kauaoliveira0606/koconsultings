@@ -68,7 +68,7 @@ async function airtableUpsert(base: string, table: string, records: Record<strin
 const clean = (f: Record<string, unknown>) => Object.fromEntries(Object.entries(f).filter(([, v]) => v !== null && v !== undefined));
 
 // ---------- Cortana ----------
-async function cortana(startDate: string, endDate: string, groupBy: string, gapMs: number): Promise<any[]> {
+export async function cortana(startDate: string, endDate: string, groupBy: string, gapMs: number): Promise<any[]> {
   const key = process.env.CORTANA_API_KEY;
   if (!key) throw new Error("Missing CORTANA_API_KEY");
   const url = `https://app.usecortana.ai/api/v1/businesses/${CORTANA_BUSINESS}/attribution?` + new URLSearchParams({ startDate, endDate, groupBy });
