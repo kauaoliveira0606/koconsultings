@@ -3,7 +3,6 @@ import { parseDateOnly, parseNumericText } from "./parse";
 import { toEasternDateOnly } from "@/lib/date-range";
 import { getWhopPayments } from "@/lib/bronson-whop";
 import { whopCashByDay, whopCashFields, type WhopCashDay } from "@/lib/bronson-whop-cash";
-import { frontEndAdCash } from "@/lib/cortana-data";
 import { buildLeadSourceLookup } from "./lead-source-lookup";
 import { BRONSON_BASE44_FROM } from "@/lib/bronson-funnel";
 
@@ -333,8 +332,7 @@ export function createAirtableTables(
     if (!formOptions.includeWhopCash) return new Map();
     const payments = await getWhopPayments();
     if (!payments.length) return new Map();
-    const [leads, adCash] = await Promise.all([getLeads(), frontEndAdCash()]);
-    return whopCashByDay(payments, buildLeadSourceLookup(leads), adCash);
+    return whopCashByDay(payments, buildLeadSourceLookup(await getLeads()));
   }
 
   /**
@@ -438,31 +436,34 @@ export function createAirtableTables(
       f["Sales - Low Ticket (Sales team)"] ?? f["Sales - Low Ticket"]
     );
     // Each offer's base worded/cased this column differently: Bronson
-    // "Low ticket sales (paid)", Aval "Sales - Low Ticket (Paid)", Ecom
+    // "Affiliate – Sales (Paid)" ("Low ticket sales (paid)" until 2027-01-01,
+    // when low ticket came to mean the $20 front end), Aval "Sales - Low Ticket (Paid)", Ecom
     // Simulation "Low Ticket Sales (Paid)" — check all three so this
     // generic parser covers every offer's actual column.
     const salesLTPaid = parseNumericText(
-      f["Low ticket sales (paid)"] ??
+      f["Affiliate – Sales (Paid)"] ??
+        f["Low ticket sales (paid)"] ??
         f["Sales - Low Ticket (Paid)"] ??
         f["Low Ticket Sales (Paid)"]
     );
     const plainIsOrganic = formOptions.plainColumnsAreOrganic === true;
     const salesLTOrganicExplicit = plainIsOrganic
       ? salesLTRaw
-      : parseNumericText(f["Low ticket sales (Organic)"] ?? f["Low ticket sales (organic)"]);
+      : parseNumericText(f["Affiliate – Sales (Organic)"] ?? f["Low ticket sales (Organic)"] ?? f["Low ticket sales (organic)"]);
     const cashLTPlain = parseNumericText(f["Cash Collected - Low ticket"]);
     const cashLTRaw = plainIsOrganic ? null : cashLTPlain;
-    // Same story: Bronson "Low ticket cash collected (Paid)", Aval "Cash
+    // Same story: Bronson "Affiliate – Cash Collected (Paid)", Aval "Cash
     // collected - Low ticket (Paid)", Ecom Simulation "Cash Low ticket
     // (Paid)".
     const cashLTPaid = parseNumericText(
-      f["Low ticket cash collected (Paid)"] ??
+      f["Affiliate – Cash Collected (Paid)"] ??
+        f["Low ticket cash collected (Paid)"] ??
         f["Cash collected - Low ticket (Paid)"] ??
         f["Cash Low ticket (Paid)"]
     );
     const cashLTOrganicExplicit = plainIsOrganic
       ? cashLTPlain
-      : parseNumericText(f["Low ticket cash collected (Organic)"]);
+      : parseNumericText(f["Affiliate – Cash Collected (Organic)"] ?? f["Low ticket cash collected (Organic)"]);
     // Bronson "Cash collected (High Ticket)", Aval "High Ticket Cash
     // Collected", Ecom Simulation "High ticket cash collected".
     const cashHTRaw = parseNumericText(
@@ -576,8 +577,8 @@ export function createAirtableTables(
       ),
       base44Signups: parseNumericText(f["Base44 – Signups"]),
       base44Cash: parseNumericText(f["Base44 – Total Cash"]),
-      peopleSoldPaid: parseNumericText(f["People sold (Paid)"]),
-      peopleSoldOrganic: parseNumericText(f["People sold (Organic)"]),
+      peopleSoldPaid: parseNumericText(f["Affiliate – People Sold (Paid)"] ?? f["People sold (Paid)"]),
+      peopleSoldOrganic: parseNumericText(f["Affiliate – People Sold (Organic)"] ?? f["People sold (Organic)"]),
       vslViews: parseNumericText(f["VSL Views"]),
       vslPlayRate: parseNumericText(f["VSL Play Rate"]),
       vslEngagementRate: parseNumericText(f["VSL Engagement Rate"]),

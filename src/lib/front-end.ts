@@ -106,7 +106,13 @@ export async function syncFrontEndToScorecard(now = new Date()) {
     return {
       date,
       create: date < today,
-      live: Object.fromEntries(FRONT_END_METRICS.map((m) => [m.field, stats[m.key]])),
+      live: {
+        ...Object.fromEntries(FRONT_END_METRICS.map((m) => [m.field, stats[m.key]])),
+        // Next to the team's "Affiliate –" columns. Paid only: low ticket has no organic traffic.
+        "Low Ticket – Sales (Paid)": stats.sales,
+        "Low Ticket – People Sold (Paid)": data.buyers.filter((b) => b.date === date).length,
+        "Low Ticket – Cash Collected (Paid)": stats.cash,
+      },
       ads: date < today ? cortanaFields(day) : {},
     };
   });
