@@ -215,16 +215,6 @@ export async function collectAdsDailyHourly(dry = false) {
   return { dry, daily: daily.length, hourly: hourly.length, sampleDaily: dry ? daily.slice(0, 2) : undefined, sampleHourly: dry ? hourly.slice(0, 2) : undefined };
 }
 
-/** Temporary: rewrites one past day. Rows that day no longer has had only the next day's numbers, so those go to 0. */
-export async function backfillAdsDay(ds: string, existing: { key: string; spend: number }[]) {
-  const rows = await adsDailyRows(ds, 300);
-  const have = new Set(rows.map((r) => r.Key));
-  const gone = existing.filter((r) => !have.has(r.key) && r.spend === 0);
-  const zero = { Leads: 0, Registrations: 0, "Booked Calls": 0, "Calls Held": 0, "HT Sales": 0, "HT Revenue": 0, Sales: 0, Revenue: 0, "Page Views": 0, "Unique Visitors": 0 };
-  await airtableUpsert(BRONSON_BASE, ADS_DAILY_TABLE, [...rows, ...gone.map((r) => ({ Key: r.key, ...zero }))], true);
-  return { ds, rows: rows.length, zeroed: gone.length, missingWithSpend: existing.filter((r) => !have.has(r.key) && r.spend > 0).length };
-}
-
 // ---------- Ads Range Totals ----------
 export async function collectAdsRange(dry = false) {
   const today = day(new Date());
