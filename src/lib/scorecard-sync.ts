@@ -3,51 +3,37 @@
  * every finished day gets a row with the front end numbers and Cortana's ad numbers.
  * Pure planning only; front-end.ts reads and writes.
  */
-import type { AdsDailyRow } from "./ads-cortana";
+import type { CortanaSource } from "./collectors";
 
 /** Ticked on rows the job made, so it only ever removes its own. */
 export const AUTO_ROW = "Auto-Filled Row";
 
 const ratio = (a: number, b: number) => (b > 0 ? a / b : null);
-const total = (rows: AdsDailyRow[], k: "spend" | "impressions" | "linkClicks" | "lpViews" | "video3s" | "thruplays") =>
-  rows.reduce((n, r) => n + r[k], 0);
 
 /**
- * One day's ad fields from Cortana campaigns, worked out the way the team types them
- * (checked against the form, Nov 15 to Dec 30 2026). Frequency is Cortana's campaign
- * number; with several campaigns running, each counts by its impressions.
+ * One day's ad and lead fields from Cortana's traffic sources. "Meta Ads" is paid, every
+ * other source is organic (user, 2027-01-01). Frequency and cost per lead are Cortana's
+ * own metrics on the Meta Ads row; the rest is worked out the way the team types it.
  */
-export function adFields(rows: AdsDailyRow[]): Record<string, number | null> {
-  const day = rows.filter((r) => r.level === "campaign");
-  const spend = total(day, "spend");
-  if (spend <= 0) return {};
-  const impressions = total(day, "impressions");
-  const clicks = total(day, "linkClicks");
-  const views3s = total(day, "video3s");
-  const withFreq = day.filter((r) => r.frequency !== null && r.impressions > 0);
-  const cpm = ratio(spend * 1000, impressions);
-  return {
-    "Ad Spend Meta": spend,
-    "CPM's": cpm,
-    LCTR: ratio(clicks, impressions),
-    "Cost per link click": ratio(spend, clicks),
-    "Landing Page Connect Rate": ratio(total(day, "lpViews"), clicks),
-    "Hook rate": ratio(views3s, impressions),
-    "Hold Rate": ratio(total(day, "thruplays"), views3s),
-    Frequency: ratio(withFreq.reduce((n, r) => n + r.frequency! * r.impressions, 0), total(withFreq, "impressions")),
-  };
-}
-
-/** Meta Ads leads are paid, every other source is organic (user, 2027-01-01). Cost per lead is Meta spend over Meta leads. */
-export function leadFields(sources: { source: string; leads: number }[], spend: number | null): Record<string, number | null> {
+export function cortanaFields(sources: CortanaSource[]): Record<string, number | null> {
   if (!sources.length) return {};
-  const isMeta = (s: string) => s.trim().toLowerCase() === "meta ads";
-  const count = (meta: boolean) => sources.filter((s) => isMeta(s.source) === meta).reduce((n, s) => n + s.leads, 0);
-  const paid = count(true);
+  const meta = sources.find((s) => s.source.trim().toLowerCase() === "meta ads");
+  const leads = {
+    "Leads (Paid)": meta?.leads ?? 0,
+    "Leads (Organic)": sources.reduce((n, s) => (s === meta ? n : n + s.leads), 0),
+  };
+  if (!meta || meta.spend <= 0) return leads;
   return {
-    "Leads (Paid)": paid,
-    "Leads (Organic)": count(false),
-    "Cost per Lead (Meta)": spend ? ratio(spend, paid) : null,
+    ...leads,
+    "Cost per Lead (Meta)": meta.costPerLead,
+    Frequency: meta.frequency,
+    "Ad Spend Meta": meta.spend,
+    "CPM's": ratio(meta.spend * 1000, meta.impressions),
+    LCTR: ratio(meta.linkClicks, meta.impressions),
+    "Cost per link click": ratio(meta.spend, meta.linkClicks),
+    "Landing Page Connect Rate": ratio(meta.lpViews, meta.linkClicks),
+    "Hook rate": ratio(meta.video3s, meta.impressions),
+    "Hold Rate": ratio(meta.thruplays, meta.video3s),
   };
 }
 

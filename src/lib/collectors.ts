@@ -94,19 +94,63 @@ const cnt = (r: any, k: string) => {
 };
 const eid = (r: any) => String(r.platformEntityId || String(r.dimensionKey || "").split("|||").pop() || r.dimension);
 
-/** Temporary, read-only: Cortana's raw answer, to see its own metrics and conversion names. */
-export async function cortanaRaw(path: string, query: Record<string, string>) {
-  const res = await fetch(`https://app.usecortana.ai/api/v1/businesses/${CORTANA_BUSINESS}/${path}?${new URLSearchParams(query)}`, {
-    headers: { Authorization: `Bearer ${process.env.CORTANA_API_KEY}`, "User-Agent": BROWSER_UA, Accept: "application/json" },
-    cache: "no-store",
-  });
-  return { status: res.status, body: await res.json().catch(() => null) };
+export type CortanaSource = {
+  source: string;
+  leads: number;
+  spend: number;
+  impressions: number;
+  linkClicks: number;
+  lpViews: number;
+  video3s: number;
+  thruplays: number;
+  /** Cortana's own metrics, never recalculated here. */
+  frequency: number | null;
+  costPerLead: number | null;
+  /** The `high_ticket` event: every AI Store Unlock and order bump payment, plus any real high ticket close. */
+  orders: number;
+  orderCash: number;
+};
+
+/**
+ * One day in Cortana, a row per traffic source. The window has to be that calendar date
+ * start to end: one that runs into the next date makes Cortana answer with both days
+ * (checked against the team's typed leads, Dec 26 to 29 2026).
+ */
+export async function cortanaDay(date: string): Promise<CortanaSource[]> {
+  const n = (v: unknown) => Number(v) || 0;
+  return (await cortana(`${date}T00:00:00Z`, `${date}T23:59:59Z`, "source", 0)).map((r) => ({
+    source: String(r.dimension ?? ""),
+    leads: n(r.leads),
+    spend: n(r.spent),
+    impressions: n(r.impressions),
+    linkClicks: n(r.inlineLinkClicks),
+    lpViews: n(r.landingPageViews),
+    video3s: n(r.video3sViews),
+    thruplays: n(r.thruPlays),
+    frequency: n(r.frequency) || null,
+    costPerLead: n(r.costPerLead) || null,
+    orders: n(r.conversions?.high_ticket?.count),
+    orderCash: n(r.conversions?.high_ticket?.revenue),
+  }));
 }
 
-/** One Eastern day's leads per traffic source. Empty when Cortana has nothing for the day. */
-export async function cortanaLeadsBySource(date: string): Promise<{ source: string; leads: number }[]> {
-  const rows = await cortana(iso(etMidnight(date)), iso(etMidnight(addDays(date, 1))), "source", 500);
-  return rows.map((r) => ({ source: String(r.dimension ?? ""), leads: Number(r.conversions?.lead?.count) || 0 }));
+export type CortanaBuyer = { id: string; date: string; email: string | null; phone: string | null };
+
+/** People Cortana files under "ai-quiz": the AI Store Unlock buyers. Newest first, back to `since` (Eastern). */
+export async function cortanaBuyers(since: string): Promise<CortanaBuyer[]> {
+  const out = new Map<string, CortanaBuyer>();
+  for (let page = 1; page <= 200; page++) {
+    const url = `https://app.usecortana.ai/api/v1/businesses/${CORTANA_BUSINESS}/contacts?limit=100&page=${page}`;
+    const res = await fetch(url, { headers: { Authorization: `Bearer ${process.env.CORTANA_API_KEY}`, "User-Agent": BROWSER_UA, Accept: "application/json" }, cache: "no-store" });
+    if (!res.ok) throw new Error(`Cortana contacts failed: ${res.status}`);
+    const rows = ((await res.json()) as any)?.data ?? [];
+    for (const c of rows) {
+      const date = day(new Date(c.createdAt));
+      if (date >= since && !c.isTestContact && String(c.source ?? "").toLowerCase().startsWith("ai-quiz")) out.set(c.id, { id: c.id, date, email: c.email || null, phone: c.phone || null });
+    }
+    if (rows.length < 100 || day(new Date(rows[rows.length - 1].createdAt)) < since) break;
+  }
+  return [...out.values()];
 }
 
 /** Each entity's Meta delivery (UTC-day query) merged with its pixel events (Eastern-day query). */

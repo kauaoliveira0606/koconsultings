@@ -1,50 +1,61 @@
 import { describe, expect, it } from "vitest";
-import type { WhopPayment } from "./bronson-whop";
-import { BUMP_1, BUMP_2, FRONT_END, frontEndScorecardGroup, frontEndStats, type FrontEndData } from "./front-end-metrics";
+import { dayOrders, frontEndScorecardGroup, frontEndStats, type FrontEndData } from "./front-end-metrics";
 
-const pay = (buyerId: string, productId: string, gross: number, date = "2027-01-03", o: Partial<WhopPayment> = {}): WhopPayment => ({
-  id: buyerId + productId, productId, product: "", buyer: null, buyerId, email: `${buyerId}@x.com`, phone: null, date, gross, refunded: 0, ...o,
-});
+const person = (id: string, date: string, phone: string | null = null) => ({ date, email: `${id}@x.com`, phone });
 const data: FrontEndData = {
-  payments: [
-    pay("a", FRONT_END, 20), pay("a", BUMP_1, 29), pay("a", BUMP_2, 49),
-    pay("b", FRONT_END, 20), pay("b", BUMP_1, 29),
-    pay("c", FRONT_END, 20, "2027-01-03", { phone: "+1 (555) 123-4567" }), pay("c", BUMP_2, 49), // skipped bump 1
-    pay("d", FRONT_END, 20),
-    pay("r", FRONT_END, 20, "2027-01-03", { refunded: 20 }),
-    pay("e", FRONT_END, 20, "2027-01-01"),
-    pay("a", "prod_other", 500),
-  ],
+  days: new Map([
+    ["2026-12-31", { orders: 2, cash: 49, spend: 200 }],
+    ["2027-01-03", { orders: 17, cash: 414, spend: 440 }],
+  ]),
+  buyers: [person("e", "2026-12-31"), person("a", "2027-01-03"), person("b", "2027-01-03"), person("c", "2027-01-03", "+1 (555) 123-4567"), person("d", "2027-01-03")],
   affiliate: [
-    { date: "2027-01-04", leadEmail: "A@x.com " },
-    { date: "2027-01-04", leadEmail: "other@x.com", leadPhone: "5551234567" },
-    { date: "2026-12-01", leadEmail: "b@x.com" }, // before the front end, not an upsell
+    { date: "2027-01-04", email: "A@x.com " },
+    { date: "2027-01-04", email: "other@x.com", phone: "5551234567" },
+    { date: "2026-12-01", email: "b@x.com" }, // before the front end, not an upsell
   ],
-  visitors: new Map([["2027-01-01", 5], ["2027-01-03", 100]]),
-  spend: new Map([["2026-12-28", 600], ["2027-01-03", 200]]),
+  closes: [],
+  visitors: new Map([["2026-12-31", 5], ["2027-01-03", 110]]),
 };
 
 describe("front end", () => {
+  it("splits Cortana's payments into the unlock and the two bumps", () => {
+    expect(dayOrders(2, 49)).toEqual({ unlock: 1, bump1: 1, bump2: 0 });
+    expect(dayOrders(17, 414)).toEqual({ unlock: 11, bump1: 5, bump2: 1 });
+    expect(dayOrders(0, 0)).toEqual({ unlock: 0, bump1: 0, bump2: 0 });
+  });
+
+  it("is never ambiguous up to 150 payments a day without a close", () => {
+    for (let u = 1; u <= 75; u++) for (let b1 = 0; b1 <= Math.min(u, 28); b1++) for (let b2 = 0; b2 <= Math.min(u, 8); b2++)
+      expect(dayOrders(u + b1 + b2, u * 20 + b1 * 29 + b2 * 49, [], u)).toEqual({ unlock: u, bump1: b1, bump2: b2 });
+  });
+
+  it("takes high ticket closes out, and is blank when it can't tell", () => {
+    expect(dayOrders(18, 414 + 2267, [[2267, 6800]])).toEqual({ unlock: 11, bump1: 5, bump2: 1 });
+    expect(dayOrders(18, 414 + 6800, [[2267, 6800]])).toEqual({ unlock: 11, bump1: 5, bump2: 1 });
+    expect(dayOrders(1, 2267, [[2267]])).toEqual({ unlock: 0, bump1: 0, bump2: 0 });
+    expect(dayOrders(18, 414 + 2267)).toBeNull();
+  });
+
   it("works out the eight numbers", () => {
     expect(frontEndStats(data, { start: "2027-01-03", end: "2027-01-03" })).toEqual({
-      conversionRate: 0.04, bump1Rate: 0.5, bump2Rate: 0.5, sales: 4, cash: 236, aov: 59, affiliateRate: 0.5, cac: 50,
+      conversionRate: 0.1, bump1Rate: 5 / 11, bump2Rate: 0.2, sales: 11, cash: 414, aov: 414 / 11, affiliateRate: 0.5, cac: 40,
     });
   });
 
-  it("keeps uncounted visitor days and older ad spend out", () => {
+  it("keeps uncounted visitor days out of the conversion rate", () => {
     const all = frontEndStats(data, { start: null, end: null });
-    expect(all.conversionRate).toBe(0.04);
-    expect(all.sales).toBe(5);
-    expect(all.cac).toBe(40);
+    expect(all).toMatchObject({ conversionRate: 0.1, sales: 12, cash: 463, bump1Rate: 0.5 });
   });
 
-  it("is blank, not zero, when nothing sold", () => {
-    expect(frontEndStats(data, { start: "2027-01-05", end: "2027-01-05" })).toMatchObject({ conversionRate: null, bump1Rate: null, sales: 0, cash: 0, aov: null, cac: null });
+  it("is blank, not short, when a day can't be read", () => {
+    const odd = { ...data, days: new Map([...data.days, ["2027-01-04", { orders: 1, cash: 3000, spend: 10 }] as const]) };
+    expect(frontEndStats(odd, { start: null, end: null })).toMatchObject({ sales: null, cash: null, cac: null });
+    expect(frontEndStats(data, { start: "2027-01-05", end: "2027-01-05" })).toMatchObject({ conversionRate: null, sales: 0, cash: 0, aov: null, cac: null });
   });
 
   it("holds today back on the scorecard", () => {
     const sales = frontEndScorecardGroup(data, ["2027-01-03", "2027-01-04"], "2027-01-04").rows.find((r) => r.key === "frontEnd.sales")!;
-    expect(sales.days.map((d) => d.value)).toEqual([4, null]);
-    expect(sales.week.value).toBe(4);
+    expect(sales.days.map((d) => d.value)).toEqual([11, null]);
+    expect(sales.week.value).toBe(11);
   });
 });

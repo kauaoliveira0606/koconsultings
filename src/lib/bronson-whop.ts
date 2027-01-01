@@ -177,12 +177,6 @@ export function summarizeWhop(data: WhopData, range: ResolvedRange): Omit<Bronso
 
 const whopData = () => staleWhileRevalidate("bronson-whop-v3", readWhop, 5 * 60, 24 * 60 * 60);
 
-/** Every paid Whop payment; fails loudly, so a Whop outage never reads as zero sales. */
-export async function getWhopPaymentsOrThrow(): Promise<WhopPayment[]> {
-  if (!whopConfigured()) throw new Error("Whop isn't connected");
-  return (await whopData()).payments;
-}
-
 /**
  * Every paid Whop payment, for the cash totals. If Whop can't be read at all
  * the rest of the dashboard still loads, without this cash, and it is logged.

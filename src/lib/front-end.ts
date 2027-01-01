@@ -1,35 +1,77 @@
 /** Loads Bronson's front end numbers (see front-end-metrics.ts) and writes them to the Airtable Scorecard. */
 import { airtableListAll, airtableListFresh } from "@/lib/airtable/client";
-import { BRONSON_BASE_ID, BRONSON_TABLE_IDS, getBronsonAffiliatePcn, getMarketingDailyMetrics } from "@/lib/airtable/tables";
-import { getAdsDaily } from "@/lib/ads-cortana";
-import { cortanaLeadsBySource } from "@/lib/collectors";
-import { getWhopPaymentsOrThrow } from "@/lib/bronson-whop";
+import { BRONSON_BASE_ID, BRONSON_TABLE_IDS, getBronsonAffiliatePcn, getMarketingDailyMetrics, getPostCallNotes } from "@/lib/airtable/tables";
+import { cortanaBuyers, cortanaDay, type CortanaSource } from "@/lib/collectors";
 import { addDaysToDateString, easternDateString } from "@/lib/date-range";
 import { FRONT_END_FROM, FRONT_END_METRICS, frontEndStats, type FrontEndData } from "@/lib/front-end-metrics";
-import { adFields, leadFields, planSync, type DayValues } from "@/lib/scorecard-sync";
+import { cortanaFields, planSync, type DayValues } from "@/lib/scorecard-sync";
+import { staleWhileRevalidate } from "@/lib/swr-cache";
 
 const VISITORS_TABLE = "tblSFOcWvnhQMeTq9";
+const DAY = 24 * 60 * 60;
 
 const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : 0);
 
-export async function getFrontEndData(): Promise<FrontEndData> {
-  const [payments, affiliate, visits, marketing, ads] = await Promise.all([
-    getWhopPaymentsOrThrow(),
+type CortanaData = { days: [string, CortanaSource[]][]; buyers: Awaited<ReturnType<typeof cortanaBuyers>> };
+
+/** Everything Cortana knows since the first sale. The last three finished days and today are always read live; older ones are kept for a day. */
+async function readCortana(): Promise<CortanaData> {
+  const today = easternDateString();
+  const recent = addDaysToDateString(today, -3);
+  const dates: string[] = [];
+  for (let d = FRONT_END_FROM; d <= today; d = addDaysToDateString(d, 1)) dates.push(d);
+  const days: CortanaData["days"] = [];
+  for (let i = 0; i < dates.length; i += 4) {
+    days.push(
+      ...(await Promise.all(
+        dates.slice(i, i + 4).map(async (d): Promise<[string, CortanaSource[]]> => [
+          d,
+          d >= recent ? await cortanaDay(d) : await staleWhileRevalidate(`bronson-cortana-day-${d}`, () => cortanaDay(d), DAY, 30 * DAY),
+        ]),
+      )),
+    );
+  }
+  const [older, latest] = await Promise.all([
+    staleWhileRevalidate("bronson-cortana-buyers", () => cortanaBuyers(FRONT_END_FROM), DAY, 2 * DAY),
+    cortanaBuyers(recent > FRONT_END_FROM ? recent : FRONT_END_FROM),
+  ]);
+  return { days, buyers: [...new Map([...older, ...latest].map((b) => [b.id, b])).values()] };
+}
+
+async function frontEndData(cortana: CortanaData): Promise<FrontEndData> {
+  const [affiliate, notes, visits, marketing] = await Promise.all([
     getBronsonAffiliatePcn(),
+    getPostCallNotes(),
     airtableListAll<Record<string, unknown>>(BRONSON_BASE_ID, VISITORS_TABLE),
     getMarketingDailyMetrics(),
-    getAdsDaily(),
   ]);
   const visitors = new Map<string, number>();
   for (const { fields: f } of visits) {
     const d = String(f.Date ?? "");
     if (d) visitors.set(d, (visitors.get(d) ?? 0) + num(f.Visitors));
   }
-  const spend = new Map<string, number>();
-  // Cortana first; the form only covers days Cortana has no spend for.
-  for (const r of ads) if (r.level === "campaign") spend.set(r.date, (spend.get(r.date) ?? 0) + r.spend);
-  for (const r of marketing) if (r.date && r.adSpendMeta !== null && !spend.get(r.date)) spend.set(r.date, r.adSpendMeta);
-  return { payments, affiliate, visitors, spend };
+  const days: FrontEndData["days"] = new Map();
+  for (const [date, sources] of cortana.days) {
+    const sum = (k: "orders" | "orderCash" | "spend") => sources.reduce((n, s) => n + s[k], 0);
+    // Cortana's spend first; the Daily form only covers days Cortana has none for.
+    const typed = marketing.find((r) => r.date === date && r.adSpendMeta !== null)?.adSpendMeta ?? 0;
+    days.set(date, { orders: sum("orders"), cash: sum("orderCash"), spend: sum("spend") || typed });
+  }
+  const closes = notes.flatMap((n) => {
+    const amounts = [...new Set([n.cashCollected, n.totalRevenue].filter((a): a is number => !!a && a > 0))];
+    return n.date && amounts.length ? [{ date: n.date, amounts }] : [];
+  });
+  return {
+    days,
+    visitors,
+    closes,
+    buyers: cortana.buyers,
+    affiliate: affiliate.map((a) => ({ date: a.date, email: a.leadEmail, phone: a.leadPhone })),
+  };
+}
+
+export async function getFrontEndData(): Promise<FrontEndData> {
+  return frontEndData(await staleWhileRevalidate("bronson-front-end-cortana-v1", readCortana, 5 * 60, DAY));
 }
 
 const API = `https://api.airtable.com/v0/${BRONSON_BASE_ID}`;
@@ -49,38 +91,26 @@ async function remove(table: string, id: string) {
 }
 
 /**
- * Fills the Airtable Scorecard: the front end numbers and Cortana's ad numbers, on the
- * team's row when the Daily form is in, otherwise on a row of its own (scorecard-sync.ts).
+ * Fills the Airtable Scorecard: the front end numbers and Cortana's ad and lead numbers,
+ * on the team's row when the Daily form is in, otherwise on a row of its own (scorecard-sync.ts).
  */
 export async function syncFrontEndToScorecard(now = new Date()) {
   const table = BRONSON_TABLE_IDS.marketingDailyMetrics;
-  const [data, ads, rows] = await Promise.all([
-    getFrontEndData(),
-    getAdsDaily(),
+  const [cortana, rows] = await Promise.all([
+    readCortana(),
     airtableListFresh<Record<string, unknown>>(BRONSON_BASE_ID, table, { filterByFormula: `NOT(IS_BEFORE({Date}, "${FRONT_END_FROM}"))` }),
   ]);
+  const data = await frontEndData(cortana);
   const today = easternDateString(now);
-  const days: DayValues[] = [];
-  // Leads can still come in late, so the last three finished days are read again each run.
-  const leadsFrom = addDaysToDateString(today, -3);
-  for (let date = FRONT_END_FROM; date <= today; date = addDaysToDateString(date, 1)) {
-    const done = date < today;
+  const days: DayValues[] = cortana.days.map(([date, sources]) => {
     const stats = frontEndStats(data, { start: date, end: date });
-    const ad = done ? adFields(ads.filter((r) => r.date === date)) : {};
-    const leads =
-      done && date >= leadsFrom
-        ? await cortanaLeadsBySource(date).catch((e) => {
-            console.error(`Cortana leads ${date}`, e);
-            return [];
-          })
-        : [];
-    days.push({
+    return {
       date,
-      create: done,
+      create: date < today,
       live: Object.fromEntries(FRONT_END_METRICS.map((m) => [m.field, stats[m.key]])),
-      ads: { ...ad, ...leadFields(leads, ad["Ad Spend Meta"] ?? null) },
-    });
-  }
+      ads: date < today ? cortanaFields(sources) : {},
+    };
+  });
   const plan = planSync(rows, days);
   for (let i = 0; i < plan.create.length; i += 10) await write(table, "POST", { records: plan.create.slice(i, i + 10) });
   for (let i = 0; i < plan.update.length; i += 10) await write(table, "PATCH", { records: plan.update.slice(i, i + 10) });
