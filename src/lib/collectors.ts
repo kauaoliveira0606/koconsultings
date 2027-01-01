@@ -94,6 +94,15 @@ const cnt = (r: any, k: string) => {
 };
 const eid = (r: any) => String(r.platformEntityId || String(r.dimensionKey || "").split("|||").pop() || r.dimension);
 
+/** Temporary, read-only: Cortana's raw answer, to see its own metrics and conversion names. */
+export async function cortanaRaw(path: string, query: Record<string, string>) {
+  const res = await fetch(`https://app.usecortana.ai/api/v1/businesses/${CORTANA_BUSINESS}/${path}?${new URLSearchParams(query)}`, {
+    headers: { Authorization: `Bearer ${process.env.CORTANA_API_KEY}`, "User-Agent": BROWSER_UA, Accept: "application/json" },
+    cache: "no-store",
+  });
+  return { status: res.status, body: await res.json().catch(() => null) };
+}
+
 /** One Eastern day's leads per traffic source. Empty when Cortana has nothing for the day. */
 export async function cortanaLeadsBySource(date: string): Promise<{ source: string; leads: number }[]> {
   const rows = await cortana(iso(etMidnight(date)), iso(etMidnight(addDays(date, 1))), "source", 500);
