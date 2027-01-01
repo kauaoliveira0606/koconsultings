@@ -182,7 +182,11 @@ type DayCtx = {
  * Optional per-offer inputs for rows that live outside the shared form/EOD
  * tables. Any piece left out just renders that row blank.
  */
+export type LeadsByDay = Map<string, { paid: number; organic: number }>;
+
 export type ScorecardExtras = {
+  /** Paid and organic leads per day from Cortana; wins over the Leads table on the days it has (Bronson). */
+  leadsByDay?: LeadsByDay;
   /** Rows to show and their order; defaults to the full layout. */
   layout?: ScorecardLayout;
   pcn?: { date: string | null; plan: string | null }[];
@@ -2074,8 +2078,8 @@ function indexDays(
     m: byDate.get(date),
     eod: eodByDate.get(date),
     closer: closerByDate.get(date),
-    paidLeads: paidByDate.get(date) ?? 0,
-    organicLeads: organicByDate.get(date) ?? 0,
+    paidLeads: extras.leadsByDay?.get(date)?.paid ?? paidByDate.get(date) ?? 0,
+    organicLeads: extras.leadsByDay?.get(date)?.organic ?? organicByDate.get(date) ?? 0,
     deals: extras.closes ? (dealsByDate.get(date) ?? []) : undefined,
     dealsTagged: extras.closes?.tagged,
     pcnTotal: pcnTotalByDate.get(date) ?? 0,
@@ -2274,8 +2278,9 @@ export function buildPacing(
   now: Date = new Date(),
   pacingRows: { totals: string[]; rates: string[] } = { totals: PACING_TOTALS, rates: PACING_RATES },
   closes?: ScorecardExtras["closes"],
+  leadsByDay?: LeadsByDay,
 ): PacingPayload {
-  const ctxFor = indexDays(allMarketing, allLeads, allEod, allCloser, { closes });
+  const ctxFor = indexDays(allMarketing, allLeads, allEod, allCloser, { closes, leadsByDay });
   const specByKey = new Map(
     buildSpecs(goals, null)
       .flatMap((g) => g.metrics)

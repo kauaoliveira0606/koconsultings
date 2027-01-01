@@ -21,7 +21,8 @@ import { isPaidSource, normalizeEmail } from "@/lib/airtable/lead-source-lookup"
 import { COMMISSIONS_OFFERS, getPortalCashByDay } from "@/lib/airtable/commissions";
 import { closedDeals, peopleClosedOnEods, peopleCount } from "@/lib/closed-people";
 import { average, safeDivide, sum, vslTotals, formFirstByDay, sumByDate, webinarTotals, totalBuyers } from "@/lib/metrics";
-import { getAdNumbers, getCortanaSpend } from "@/lib/front-end";
+import { getAdNumbers } from "@/lib/front-end";
+import { getCortanaDays } from "@/lib/cortana-data";
 
 export const revalidate = 60;
 
@@ -31,7 +32,7 @@ const BRONSON_AI_MONTHLY_PRICE = 97;
 export async function GET(request: NextRequest) {
   const range = parseRangeFromRequest(request);
 
-  const [marketing, leads, affiliateEod, eodCloser, postCallNotes, affiliatePcn, bookings, cortanaSpend, adNumbers] =
+  const [marketing, leads, affiliateEod, eodCloser, postCallNotes, affiliatePcn, bookings, cortanaDays, adNumbers] =
     await Promise.all([
       getMarketingDailyMetrics(),
       getLeads(),
@@ -40,10 +41,7 @@ export async function GET(request: NextRequest) {
       getPostCallNotes(),
       getBronsonAffiliatePcn(),
       getBookings().then(highTicketBookings),
-      getCortanaSpend().catch((e): Map<string, number> => {
-        console.error("Cortana spend", e);
-        return new Map();
-      }),
+      getCortanaDays(),
       getAdNumbers(range).catch((e): Record<string, number | null> => {
         console.error("Cortana ad numbers", e);
         return {};
@@ -69,7 +67,7 @@ export async function GET(request: NextRequest) {
   // Cortana's spend wins over the typed one from Dec 31 on (user, 2027-01-01), today included.
   const spendByDay = new Map<string, number>();
   for (const r of inRangeMarketing) if (r.date && r.adSpendMeta !== null) spendByDay.set(r.date, (spendByDay.get(r.date) ?? 0) + r.adSpendMeta);
-  for (const [date, spend] of cortanaSpend) if (spend > 0 && isDateInRange(date, range)) spendByDay.set(date, spend);
+  for (const [date, { spend }] of cortanaDays) if (spend > 0 && isDateInRange(date, range)) spendByDay.set(date, spend);
   const adSpend = sum([...spendByDay.values()]);
   // A $0/range isn't necessarily a tracking bug — it can genuinely mean no
   // paid spend happened in that window. Every paid-derivative metric below
@@ -113,10 +111,13 @@ export async function GET(request: NextRequest) {
     addOnCashPaid !== null
       ? (cashLowTicket ?? 0) + (cashHighTicket ?? 0) + (webinar.vipCash ?? 0) + whopCash
       : null;
-  // Real paid-lead count from the Leads table, not the manually-typed form field.
-  const optInsPaid = inRangeLeads.filter((l) => isPaidSource(l.source)).length || null;
-  const optInsOrganic =
-    inRangeLeads.length - (inRangeLeads.filter((l) => isPaidSource(l.source)).length || 0);
+  // Paid and organic leads from Cortana on the days it has (user, 2027-01-01: the Leads table tags
+  // everyone from /ai as organic); before that, the Leads table.
+  const cortanaLeads = [...cortanaDays].filter(([d]) => isDateInRange(d, range)).map(([, d]) => d);
+  const tableLeads = inRangeLeads.filter((l) => !cortanaDays.has(toEasternDateOnly(l.createdAt) ?? ""));
+  const tablePaid = tableLeads.filter((l) => isPaidSource(l.source)).length;
+  const optInsPaid = tablePaid + (sum(cortanaLeads.map((d) => d.paid)) ?? 0) || null;
+  const optInsOrganic = tableLeads.length - tablePaid + (sum(cortanaLeads.map((d) => d.organic)) ?? 0);
   // Days in the selected range, ending no later than today. All Time starts at
   // the first lead.
   const todayEastern = easternDateString();
@@ -408,7 +409,7 @@ export async function GET(request: NextRequest) {
     cacHighTicketPaid: safeDivide(adSpend, highTicketDealsClosedPaid || null),
     costPerCallHT,
     costPerLiveCallHT,
-    leadToCloseRate: safeDivide(peopleAllDays || null, inRangeLeads.length || null),
+    leadToCloseRate: safeDivide(peopleAllDays || null, (optInsPaid ?? 0) + optInsOrganic || null),
     avgDaysToClose,
 
     // Tier 7 — Funnel / marketing health (diagnostic)

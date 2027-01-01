@@ -48,11 +48,6 @@ export async function getFrontEndData(): Promise<FrontEndData> {
   return frontEndData(await cortanaData());
 }
 
-/** Spend per day in Cortana since it took over from the typed numbers, today included. */
-export async function getCortanaSpend(): Promise<Map<string, number>> {
-  return new Map((await cortanaData()).days.map(([date, d]) => [date, d.campaigns.reduce((n, c) => n + c.spend, 0)]));
-}
-
 /** The ad numbers on the Overview, under the same names as the Airtable Scorecard columns. Before Cortana took over, organic leads are the typed ones. */
 export async function getAdNumbers(range: ResolvedRange): Promise<Record<string, number | null>> {
   const [cortana, older, marketing] = await Promise.all([cortanaData(), getAdsDaily(), getMarketingDailyMetrics()]);
