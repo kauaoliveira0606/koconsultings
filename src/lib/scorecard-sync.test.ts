@@ -3,7 +3,7 @@ import type { AdsDailyRow } from "./ads-cortana";
 import { AUTO_ROW, adFields, planSync, type DayValues } from "./scorecard-sync";
 
 const date = "2026-12-31";
-const day: DayValues = { date, create: true, live: { "Front End Cash": 49.02, "Front End AOV": null }, blanksOnly: { "Ad Spend Meta": 194.27, LCTR: 0.04081 } };
+const day: DayValues = { date, create: true, live: { "Front End Cash": 49.02, "Front End AOV": null }, ads: { "Ad Spend Meta": 194.27, LCTR: 0.04081 } };
 
 describe("scorecard sync", () => {
   it("makes the row when the form isn't in, and not for an unfinished day", () => {
@@ -16,18 +16,22 @@ describe("scorecard sync", () => {
     expect(planSync([made], [day])).toEqual({ create: [], update: [], remove: [] });
   });
 
-  it("moves to the form's row, keeps what was typed and drops its own row", () => {
+  it("moves to the form's row, puts Cortana over typed ad numbers and drops its own row", () => {
     const made = { id: "auto", fields: { ...planSync([], [day]).create[0].fields, Created: "x" } };
     const form = { id: "form", fields: { Date: date, "Ad Spend Meta": 200, "Leads (Organic)": 18 } };
-    expect(planSync([made, form], [day])).toEqual({ create: [], update: [{ id: "form", fields: { "Front End Cash": 49.02, LCTR: 0.0408 } }], remove: ["auto"] });
+    expect(planSync([made, form], [day])).toEqual({ create: [], update: [{ id: "form", fields: { "Front End Cash": 49.02, "Ad Spend Meta": 194.27, LCTR: 0.0408 } }], remove: ["auto"] });
   });
 
   it("never removes a row a person typed on, or one it didn't make", () => {
     const edited = { id: "auto", fields: { Date: date, [AUTO_ROW]: true, "Leads (Paid)": 4 } };
     const forms = ["f1", "f2"].map((id) => ({ id, fields: { Date: date } }));
     expect(planSync([edited, ...forms], [day]).remove).toEqual([]);
-    const corrected = { id: "auto", fields: { Date: date, [AUTO_ROW]: true, "Ad Spend Meta": 210 } };
-    expect(planSync([corrected, ...forms], [day]).remove).toEqual([]);
+  });
+
+  it("keeps the typed ad numbers when Cortana has none", () => {
+    const form = { id: "form", fields: { Date: date, "Ad Spend Meta": 200, "Front End Cash": 49.02 } };
+    expect(planSync([form], [{ ...day, ads: {} }]).update).toEqual([]);
+    expect(planSync([form], [{ ...day, ads: { "Ad Spend Meta": null } }]).update).toEqual([]);
   });
 
   it("matches the team's typed ad numbers for Nov 23", () => {

@@ -41,10 +41,10 @@ export type DayValues = {
   date: string;
   /** Make the day's row if nobody has. Only for finished days. */
   create: boolean;
-  /** Always kept equal to these. */
+  /** Front end numbers: always kept equal to these. */
   live: Record<string, number | null>;
-  /** Filled only where the cell is blank: what the team typed stays. */
-  blanksOnly: Record<string, number | null>;
+  /** Cortana wins over what the team typed (user, 2027-01-01). Where Cortana has nothing, typed stays. */
+  ads: Record<string, number | null>;
 };
 export type SyncPlan = {
   create: { fields: Record<string, unknown> }[];
@@ -63,22 +63,20 @@ export function planSync(rows: SheetRow[], days: DayValues[]): SyncPlan {
     const auto = same.filter((r) => r.fields[AUTO_ROW] === true);
     const target = typed[0] ?? auto[0];
     const live = Object.entries(d.live).map(([k, v]) => [k, round(v)] as const);
-    const fill = Object.entries(d.blanksOnly).map(([k, v]) => [k, round(v)] as const).filter(([, v]) => v !== null);
+    const fill = Object.entries(d.ads).map(([k, v]) => [k, round(v)] as const).filter(([, v]) => v !== null);
     if (!target) {
       if (d.create) plan.create.push({ fields: { Date: d.date, [AUTO_ROW]: true, ...Object.fromEntries([...live.filter(([, v]) => v !== null), ...fill]) } });
       continue;
     }
     const fields = Object.fromEntries([
       ...live.filter(([k, v]) => (typeof target.fields[k] === "number" ? target.fields[k] : null) !== v),
-      // A same-day row the team typed it on counts as filled too.
-      ...fill.filter(([k]) => typed.every((r) => blank(r.fields[k])) && blank(target.fields[k])),
+      ...fill.filter(([k, v]) => round(typeof target.fields[k] === "number" ? target.fields[k] : null) !== v),
     ]);
     if (Object.keys(fields).length) plan.update.push({ id: target.id, fields });
     // The form came in: drop the placeholder, unless a person typed anything on it.
     if (typed.length) {
-      const ours = new Set(["Date", "Created", AUTO_ROW, ...Object.keys(d.live)]);
-      const filled = new Map<string, unknown>(fill);
-      for (const r of auto) if (Object.entries(r.fields).every(([k, v]) => ours.has(k) || blank(v) || filled.get(k) === v)) plan.remove.push(r.id);
+      const ours = new Set(["Date", "Created", AUTO_ROW, ...Object.keys(d.live), ...fill.map(([k]) => k)]);
+      for (const r of auto) if (Object.entries(r.fields).every(([k, v]) => ours.has(k) || blank(v))) plan.remove.push(r.id);
     }
   }
   return plan;

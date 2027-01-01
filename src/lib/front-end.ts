@@ -3,7 +3,7 @@ import { airtableListAll, airtableListFresh } from "@/lib/airtable/client";
 import { BRONSON_BASE_ID, BRONSON_TABLE_IDS, getBronsonAffiliatePcn, getMarketingDailyMetrics } from "@/lib/airtable/tables";
 import { getAdsDaily } from "@/lib/ads-cortana";
 import { getWhopPaymentsOrThrow } from "@/lib/bronson-whop";
-import { addDaysToDateString, BUSINESS_TIME_ZONE, easternDateString } from "@/lib/date-range";
+import { addDaysToDateString, easternDateString } from "@/lib/date-range";
 import { FRONT_END_FROM, FRONT_END_METRICS, frontEndStats, type FrontEndData } from "@/lib/front-end-metrics";
 import { adFields, planSync, type DayValues } from "@/lib/scorecard-sync";
 
@@ -25,8 +25,9 @@ export async function getFrontEndData(): Promise<FrontEndData> {
     if (d) visitors.set(d, (visitors.get(d) ?? 0) + num(f.Visitors));
   }
   const spend = new Map<string, number>();
+  // Cortana first; the form only covers days Cortana has no spend for.
   for (const r of ads) if (r.level === "campaign") spend.set(r.date, (spend.get(r.date) ?? 0) + r.spend);
-  for (const r of marketing) if (r.date && r.adSpendMeta !== null) spend.set(r.date, r.adSpendMeta);
+  for (const r of marketing) if (r.date && r.adSpendMeta !== null && !spend.get(r.date)) spend.set(r.date, r.adSpendMeta);
   return { payments, affiliate, visitors, spend };
 }
 
@@ -46,9 +47,6 @@ async function remove(table: string, id: string) {
   if (!res.ok) throw new Error(`Airtable ${table} DELETE failed (${res.status})`);
 }
 
-/** Cortana only has a day's full spend the next morning, so yesterday waits until 9 AM Eastern. */
-const READY_HOUR = 9;
-
 /**
  * Fills the Airtable Scorecard: the front end numbers and Cortana's ad numbers, on the
  * team's row when the Daily form is in, otherwise on a row of its own (scorecard-sync.ts).
@@ -61,17 +59,15 @@ export async function syncFrontEndToScorecard(now = new Date()) {
     airtableListFresh<Record<string, unknown>>(BRONSON_BASE_ID, table, { filterByFormula: `NOT(IS_BEFORE({Date}, "${FRONT_END_FROM}"))` }),
   ]);
   const today = easternDateString(now);
-  const yesterday = addDaysToDateString(today, -1);
-  const hour = Number(new Intl.DateTimeFormat("en-US", { timeZone: BUSINESS_TIME_ZONE, hour: "2-digit", hourCycle: "h23" }).format(now));
   const days: DayValues[] = [];
   for (let date = FRONT_END_FROM; date <= today; date = addDaysToDateString(date, 1)) {
-    const done = date < yesterday || (date === yesterday && hour >= READY_HOUR);
+    const done = date < today;
     const stats = frontEndStats(data, { start: date, end: date });
     days.push({
       date,
       create: done,
       live: Object.fromEntries(FRONT_END_METRICS.map((m) => [m.field, stats[m.key]])),
-      blanksOnly: done ? adFields(ads.filter((r) => r.date === date)) : {},
+      ads: done ? adFields(ads.filter((r) => r.date === date)) : {},
     });
   }
   const plan = planSync(rows, days);

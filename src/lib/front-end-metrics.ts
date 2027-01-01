@@ -2,7 +2,7 @@
  * Bronson's front end: the $20 AI Store Unlock on ecom-mba.com/ai and its two
  * order bumps (user, 2027-01-01). Orders and cash come from Whop, affiliate
  * upsells from the Affiliate PCN, visitors from the page's own counter, ad spend
- * from the daily form (Cortana fills days the form hasn't logged).
+ * from Cortana (the daily form covers days it has none).
  *
  * Take rates follow the buyer: someone who bought the front end on a day counts
  * on that day, whenever they took the bump or the affiliate offer.

@@ -30,7 +30,7 @@
     },
     {
       "path": "/api/cron/front-end",
-      "schedule": "22 * * * *"
+      "schedule": "0 8,9 * * *"
     },
     {
       "path": "/api/cron/collect-connected-calls",
