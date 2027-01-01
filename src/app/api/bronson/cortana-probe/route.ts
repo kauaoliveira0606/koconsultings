@@ -3,7 +3,7 @@ import { cortanaRaw } from "@/lib/collectors";
 
 export const dynamic = "force-dynamic";
 
-const PATHS = new Set(["attribution", "custom-metrics", "metrics", "conversions", "events", "products"]);
+const PATHS = new Set(["attribution", "custom-metrics", "metrics", "conversions", "events", "products", "contacts", "leads", "customers", "orders", "payments", "sales", "transactions", "journeys", "visitors", "attribution/contacts", "attribution/events", "attribution/conversions", "attribution/leads", "attribution/journeys", "tracking/events", "pipelines", "opportunities", "appointments", "webhooks"]);
 
 /** Temporary, read-only, admin login required (proxy.ts). */
 export async function GET(request: NextRequest) {
