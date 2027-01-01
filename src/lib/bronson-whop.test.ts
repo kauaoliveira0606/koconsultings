@@ -59,4 +59,13 @@ describe("bronson whop", () => {
     expect(whopCashFields(day, form(null))).toMatchObject({ bronsonAiCash: 97, bronsonAiCashPaid: 0, bronsonAiCashOrganic: 97 });
     expect(whopCashFields(day, form(97))).toEqual({ addOnCashPaid: 47, addOnCashOrganic: 47 });
   });
+
+  it("counts front end cash as paid up to what Cortana credits to Meta Ads", () => {
+    const unlock = { id: "prod_4slnc1gAIQBJb", title: "AI Store Unlock" };
+    const payments = ["u1", "u2", "u3"].map((id) => pay({ id, product: unlock, usd_total: 20, user: { id, email: `${id}@x.com` } })).filter((p) => p !== null);
+    const split = (cash: number) => whopCashByDay(payments, new Map(), new Map([["2026-12-17", cash]])).get("2026-12-17")!.addOns;
+    expect(split(60)).toEqual({ paid: 60, organic: 0 });
+    expect(split(40)).toEqual({ paid: 40, organic: 20 });
+    expect(split(0)).toEqual({ paid: 0, organic: 60 });
+  });
 });

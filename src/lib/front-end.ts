@@ -2,42 +2,14 @@
 import { airtableListAll, airtableListFresh } from "@/lib/airtable/client";
 import { BRONSON_BASE_ID, BRONSON_TABLE_IDS, getBronsonAffiliatePcn, getMarketingDailyMetrics, getPostCallNotes } from "@/lib/airtable/tables";
 import { getAdsDaily } from "@/lib/ads-cortana";
-import { cortanaBuyers, cortanaDay, type CortanaDay } from "@/lib/collectors";
-import { addDaysToDateString, easternDateString, isDateInRange, type ResolvedRange } from "@/lib/date-range";
+import { cortanaData, readCortana, type CortanaData } from "@/lib/cortana-data";
+import { easternDateString, isDateInRange, type ResolvedRange } from "@/lib/date-range";
 import { FRONT_END_FROM, FRONT_END_METRICS, frontEndStats, type FrontEndData } from "@/lib/front-end-metrics";
 import { cortanaFields, planSync, type DayValues } from "@/lib/scorecard-sync";
-import { staleWhileRevalidate } from "@/lib/swr-cache";
 
 const VISITORS_TABLE = "tblSFOcWvnhQMeTq9";
-const DAY = 24 * 60 * 60;
 
 const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : 0);
-
-type CortanaData = { days: [string, CortanaDay][]; buyers: Awaited<ReturnType<typeof cortanaBuyers>> };
-
-/** Everything Cortana knows since the first sale. The last three finished days and today are always read live; older ones are kept for a day. */
-async function readCortana(): Promise<CortanaData> {
-  const today = easternDateString();
-  const recent = addDaysToDateString(today, -3);
-  const dates: string[] = [];
-  for (let d = FRONT_END_FROM; d <= today; d = addDaysToDateString(d, 1)) dates.push(d);
-  const days: CortanaData["days"] = [];
-  for (let i = 0; i < dates.length; i += 4) {
-    days.push(
-      ...(await Promise.all(
-        dates.slice(i, i + 4).map(async (d): Promise<[string, CortanaDay]> => [
-          d,
-          d >= recent ? await cortanaDay(d) : await staleWhileRevalidate(`bronson-cortana-day-v2-${d}`, () => cortanaDay(d), DAY, 30 * DAY),
-        ]),
-      )),
-    );
-  }
-  const [older, latest] = await Promise.all([
-    staleWhileRevalidate("bronson-cortana-buyers", () => cortanaBuyers(FRONT_END_FROM), DAY, 2 * DAY),
-    cortanaBuyers(recent > FRONT_END_FROM ? recent : FRONT_END_FROM),
-  ]);
-  return { days, buyers: [...new Map([...older, ...latest].map((b) => [b.id, b])).values()] };
-}
 
 async function frontEndData(cortana: CortanaData): Promise<FrontEndData> {
   const [affiliate, notes, visits, marketing] = await Promise.all([
@@ -71,8 +43,6 @@ async function frontEndData(cortana: CortanaData): Promise<FrontEndData> {
     affiliate: affiliate.map((a) => ({ date: a.date, email: a.leadEmail, phone: a.leadPhone })),
   };
 }
-
-const cortanaData = () => staleWhileRevalidate("bronson-front-end-cortana-v2", readCortana, 5 * 60, DAY);
 
 export async function getFrontEndData(): Promise<FrontEndData> {
   return frontEndData(await cortanaData());

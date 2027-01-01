@@ -3,6 +3,7 @@ import { parseDateOnly, parseNumericText } from "./parse";
 import { toEasternDateOnly } from "@/lib/date-range";
 import { getWhopPayments } from "@/lib/bronson-whop";
 import { whopCashByDay, whopCashFields, type WhopCashDay } from "@/lib/bronson-whop-cash";
+import { frontEndAdCash } from "@/lib/cortana-data";
 import { buildLeadSourceLookup } from "./lead-source-lookup";
 import { BRONSON_BASE44_FROM } from "@/lib/bronson-funnel";
 
@@ -331,7 +332,9 @@ export function createAirtableTables(
   async function getWhopCash(): Promise<Map<string, WhopCashDay>> {
     if (!formOptions.includeWhopCash) return new Map();
     const payments = await getWhopPayments();
-    return payments.length ? whopCashByDay(payments, buildLeadSourceLookup(await getLeads())) : new Map();
+    if (!payments.length) return new Map();
+    const [leads, adCash] = await Promise.all([getLeads(), frontEndAdCash()]);
+    return whopCashByDay(payments, buildLeadSourceLookup(leads), adCash);
   }
 
   /**
