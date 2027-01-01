@@ -103,22 +103,23 @@ export type CortanaSource = {
   lpViews: number;
   video3s: number;
   thruplays: number;
-  /** Cortana's own metrics, never recalculated here. */
   frequency: number | null;
-  costPerLead: number | null;
   /** The `high_ticket` event: every AI Store Unlock and order bump payment, plus any real high ticket close. */
   orders: number;
   orderCash: number;
 };
 
+export type CortanaDay = { sources: CortanaSource[]; /** Every Meta campaign that day; `source` is its name. */ campaigns: CortanaSource[] };
+
 /**
- * One day in Cortana, a row per traffic source. The window has to be that calendar date
+ * One day in Cortana, by traffic source and by Meta campaign. The window has to be that calendar date
  * start to end: one that runs into the next date makes Cortana answer with both days
  * (checked against the team's typed leads, Dec 26 to 29 2026).
  */
-export async function cortanaDay(date: string): Promise<CortanaSource[]> {
+export async function cortanaDay(date: string): Promise<CortanaDay> {
   const n = (v: unknown) => Number(v) || 0;
-  return (await cortana(`${date}T00:00:00Z`, `${date}T23:59:59Z`, "source", 0)).map((r) => ({
+  const read = (groupBy: string) => cortana(`${date}T00:00:00Z`, `${date}T23:59:59Z`, groupBy, 0);
+  const row = (r: any): CortanaSource => ({
     source: String(r.dimension ?? ""),
     leads: n(r.leads),
     spend: n(r.spent),
@@ -128,10 +129,11 @@ export async function cortanaDay(date: string): Promise<CortanaSource[]> {
     video3s: n(r.video3sViews),
     thruplays: n(r.thruPlays),
     frequency: n(r.frequency) || null,
-    costPerLead: n(r.costPerLead) || null,
     orders: n(r.conversions?.high_ticket?.count),
     orderCash: n(r.conversions?.high_ticket?.revenue),
-  }));
+  });
+  const [sources, campaigns] = await Promise.all([read("source"), read("campaign")]);
+  return { sources: sources.map(row), campaigns: campaigns.filter((r) => r.platformEntityId).map(row) };
 }
 
 export type CortanaBuyer = { id: string; date: string; email: string | null; phone: string | null };

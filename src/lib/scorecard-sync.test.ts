@@ -34,16 +34,19 @@ describe("scorecard sync", () => {
     expect(planSync([form], [{ ...day, ads: { "Ad Spend Meta": null } }]).update).toEqual([]);
   });
 
-  it("splits leads and takes Cortana's own frequency and cost per lead (Dec 27)", () => {
-    const row = (o: Partial<CortanaSource>): CortanaSource => ({ source: "", leads: 0, spend: 0, impressions: 0, linkClicks: 0, lpViews: 0, video3s: 0, thruplays: 0, frequency: null, costPerLead: null, orders: 0, orderCash: 0, ...o });
-    const meta = row({ source: "Meta Ads", leads: 45, spend: 495.39, impressions: 4244, linkClicks: 146, lpViews: 140, video3s: 1165, thruplays: 292, frequency: 1.206, costPerLead: 11.01 });
-    const f = cortanaFields([meta, row({ source: "TikTok", leads: 6 }), row({ source: "Direct/Organic", leads: 4 })]);
-    expect(f).toMatchObject({ "Leads (Paid)": 45, "Leads (Organic)": 10, "Cost per Lead (Meta)": 11.01, Frequency: 1.206, "Ad Spend Meta": 495.39 });
-    expect(f.LCTR).toBeCloseTo(0.034, 3);
-    expect(f["Landing Page Connect Rate"]).toBeCloseTo(0.959, 3);
-    expect(f["Hook rate"]).toBeCloseTo(0.275, 3);
-    expect(f["Hold Rate"]).toBeCloseTo(0.251, 3);
-    expect(cortanaFields([row({ source: "TikTok", leads: 20 })])).toEqual({ "Leads (Paid)": 0, "Leads (Organic)": 20 });
-    expect(cortanaFields([])).toEqual({});
+  it("totals every campaign for paid, and every other source for organic (Dec 27)", () => {
+    const row = (o: Partial<CortanaSource>): CortanaSource => ({ source: "", leads: 0, spend: 0, impressions: 0, linkClicks: 0, lpViews: 0, video3s: 0, thruplays: 0, frequency: null, orders: 0, orderCash: 0, ...o });
+    const sources = [row({ source: "Meta Ads", leads: 45 }), row({ source: "TikTok", leads: 6 }), row({ source: "Direct/Organic", leads: 4 })];
+    const campaigns = [
+      row({ source: "Affiliate", leads: 28, spend: 437.62, impressions: 5216, frequency: 1.211, linkClicks: 100, lpViews: 90, video3s: 1000, thruplays: 250 }),
+      row({ source: "Leads", leads: 17, spend: 57.77, impressions: 733, frequency: 1.1719, linkClicks: 50, lpViews: 30, video3s: 200, thruplays: 50 }),
+    ];
+    const f = cortanaFields({ sources, campaigns });
+    expect(f).toMatchObject({ "Leads (Paid)": 45, "Leads (Organic)": 10, "Landing Page Connect Rate": 0.8, "Hold Rate": 0.25 });
+    expect(f["Ad Spend Meta"]).toBeCloseTo(495.39, 2);
+    expect(f["Cost per Lead (Meta)"]).toBeCloseTo(11.01, 2);
+    expect(f.Frequency).toBeCloseTo(1.206, 3);
+    expect(cortanaFields({ sources: sources.slice(1), campaigns: [] })).toEqual({ "Leads (Paid)": 0, "Leads (Organic)": 10 });
+    expect(cortanaFields({ sources: [], campaigns: [] })).toEqual({});
   });
 });

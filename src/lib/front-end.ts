@@ -1,7 +1,7 @@
 /** Loads Bronson's front end numbers (see front-end-metrics.ts) and writes them to the Airtable Scorecard. */
 import { airtableListAll, airtableListFresh } from "@/lib/airtable/client";
 import { BRONSON_BASE_ID, BRONSON_TABLE_IDS, getBronsonAffiliatePcn, getMarketingDailyMetrics, getPostCallNotes } from "@/lib/airtable/tables";
-import { cortanaBuyers, cortanaDay, type CortanaSource } from "@/lib/collectors";
+import { cortanaBuyers, cortanaDay, type CortanaDay } from "@/lib/collectors";
 import { addDaysToDateString, easternDateString } from "@/lib/date-range";
 import { FRONT_END_FROM, FRONT_END_METRICS, frontEndStats, type FrontEndData } from "@/lib/front-end-metrics";
 import { cortanaFields, planSync, type DayValues } from "@/lib/scorecard-sync";
@@ -12,7 +12,7 @@ const DAY = 24 * 60 * 60;
 
 const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : 0);
 
-type CortanaData = { days: [string, CortanaSource[]][]; buyers: Awaited<ReturnType<typeof cortanaBuyers>> };
+type CortanaData = { days: [string, CortanaDay][]; buyers: Awaited<ReturnType<typeof cortanaBuyers>> };
 
 /** Everything Cortana knows since the first sale. The last three finished days and today are always read live; older ones are kept for a day. */
 async function readCortana(): Promise<CortanaData> {
@@ -24,9 +24,9 @@ async function readCortana(): Promise<CortanaData> {
   for (let i = 0; i < dates.length; i += 4) {
     days.push(
       ...(await Promise.all(
-        dates.slice(i, i + 4).map(async (d): Promise<[string, CortanaSource[]]> => [
+        dates.slice(i, i + 4).map(async (d): Promise<[string, CortanaDay]> => [
           d,
-          d >= recent ? await cortanaDay(d) : await staleWhileRevalidate(`bronson-cortana-day-${d}`, () => cortanaDay(d), DAY, 30 * DAY),
+          d >= recent ? await cortanaDay(d) : await staleWhileRevalidate(`bronson-cortana-day-v2-${d}`, () => cortanaDay(d), DAY, 30 * DAY),
         ]),
       )),
     );
@@ -51,11 +51,12 @@ async function frontEndData(cortana: CortanaData): Promise<FrontEndData> {
     if (d) visitors.set(d, (visitors.get(d) ?? 0) + num(f.Visitors));
   }
   const days: FrontEndData["days"] = new Map();
-  for (const [date, sources] of cortana.days) {
-    const sum = (k: "orders" | "orderCash" | "spend") => sources.reduce((n, s) => n + s[k], 0);
+  for (const [date, { sources, campaigns }] of cortana.days) {
+    const spend = campaigns.reduce((n, c) => n + c.spend, 0);
+    const sum = (k: "orders" | "orderCash") => sources.reduce((n, s) => n + s[k], 0);
     // Cortana's spend first; the Daily form only covers days Cortana has none for.
     const typed = marketing.find((r) => r.date === date && r.adSpendMeta !== null)?.adSpendMeta ?? 0;
-    days.set(date, { orders: sum("orders"), cash: sum("orderCash"), spend: sum("spend") || typed });
+    days.set(date, { orders: sum("orders"), cash: sum("orderCash"), spend: spend || typed });
   }
   const closes = notes.flatMap((n) => {
     const amounts = [...new Set([n.cashCollected, n.totalRevenue].filter((a): a is number => !!a && a > 0))];
@@ -71,7 +72,7 @@ async function frontEndData(cortana: CortanaData): Promise<FrontEndData> {
 }
 
 export async function getFrontEndData(): Promise<FrontEndData> {
-  return frontEndData(await staleWhileRevalidate("bronson-front-end-cortana-v1", readCortana, 5 * 60, DAY));
+  return frontEndData(await staleWhileRevalidate("bronson-front-end-cortana-v2", readCortana, 5 * 60, DAY));
 }
 
 const API = `https://api.airtable.com/v0/${BRONSON_BASE_ID}`;
@@ -102,13 +103,13 @@ export async function syncFrontEndToScorecard(now = new Date()) {
   ]);
   const data = await frontEndData(cortana);
   const today = easternDateString(now);
-  const days: DayValues[] = cortana.days.map(([date, sources]) => {
+  const days: DayValues[] = cortana.days.map(([date, day]) => {
     const stats = frontEndStats(data, { start: date, end: date });
     return {
       date,
       create: date < today,
       live: Object.fromEntries(FRONT_END_METRICS.map((m) => [m.field, stats[m.key]])),
-      ads: date < today ? cortanaFields(sources) : {},
+      ads: date < today ? cortanaFields(day) : {},
     };
   });
   const plan = planSync(rows, days);

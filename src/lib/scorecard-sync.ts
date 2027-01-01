@@ -3,7 +3,7 @@
  * every finished day gets a row with the front end numbers and Cortana's ad numbers.
  * Pure planning only; front-end.ts reads and writes.
  */
-import type { CortanaSource } from "./collectors";
+import type { CortanaDay, CortanaSource } from "./collectors";
 
 /** Ticked on rows the job made, so it only ever removes its own. */
 export const AUTO_ROW = "Auto-Filled Row";
@@ -11,29 +11,36 @@ export const AUTO_ROW = "Auto-Filled Row";
 const ratio = (a: number, b: number) => (b > 0 ? a / b : null);
 
 /**
- * One day's ad and lead fields from Cortana's traffic sources. "Meta Ads" is paid, every
- * other source is organic (user, 2027-01-01). Frequency and cost per lead are Cortana's
- * own metrics on the Meta Ads row; the rest is worked out the way the team types it.
+ * One day's ad and lead fields from Cortana. Paid is the total of every Meta campaign
+ * (user, 2027-01-01: campaign level for the total); every source but Meta Ads is organic.
+ * Frequency is Cortana's per campaign, each counted by its impressions, which is how
+ * Cortana's own Meta Ads total comes out.
  */
-export function cortanaFields(sources: CortanaSource[]): Record<string, number | null> {
-  if (!sources.length) return {};
-  const meta = sources.find((s) => s.source.trim().toLowerCase() === "meta ads");
+export function cortanaFields({ sources, campaigns }: CortanaDay): Record<string, number | null> {
+  if (!sources.length && !campaigns.length) return {};
+  const sum = (rows: CortanaSource[], f: (r: CortanaSource) => number) => rows.reduce((n, r) => n + f(r), 0);
+  const paid = sum(campaigns, (r) => r.leads);
   const leads = {
-    "Leads (Paid)": meta?.leads ?? 0,
-    "Leads (Organic)": sources.reduce((n, s) => (s === meta ? n : n + s.leads), 0),
+    "Leads (Paid)": paid,
+    "Leads (Organic)": sum(sources.filter((s) => s.source.trim().toLowerCase() !== "meta ads"), (r) => r.leads),
   };
-  if (!meta || meta.spend <= 0) return leads;
+  const spend = sum(campaigns, (r) => r.spend);
+  if (spend <= 0) return leads;
+  const impressions = sum(campaigns, (r) => r.impressions);
+  const clicks = sum(campaigns, (r) => r.linkClicks);
+  const views3s = sum(campaigns, (r) => r.video3s);
+  const withFreq = campaigns.filter((r) => r.frequency !== null);
   return {
     ...leads,
-    "Cost per Lead (Meta)": meta.costPerLead,
-    Frequency: meta.frequency,
-    "Ad Spend Meta": meta.spend,
-    "CPM's": ratio(meta.spend * 1000, meta.impressions),
-    LCTR: ratio(meta.linkClicks, meta.impressions),
-    "Cost per link click": ratio(meta.spend, meta.linkClicks),
-    "Landing Page Connect Rate": ratio(meta.lpViews, meta.linkClicks),
-    "Hook rate": ratio(meta.video3s, meta.impressions),
-    "Hold Rate": ratio(meta.thruplays, meta.video3s),
+    "Cost per Lead (Meta)": ratio(spend, paid),
+    Frequency: ratio(sum(withFreq, (r) => r.frequency! * r.impressions), sum(withFreq, (r) => r.impressions)),
+    "Ad Spend Meta": spend,
+    "CPM's": ratio(spend * 1000, impressions),
+    LCTR: ratio(clicks, impressions),
+    "Cost per link click": ratio(spend, clicks),
+    "Landing Page Connect Rate": ratio(sum(campaigns, (r) => r.lpViews), clicks),
+    "Hook rate": ratio(views3s, impressions),
+    "Hold Rate": ratio(sum(campaigns, (r) => r.thruplays), views3s),
   };
 }
 
