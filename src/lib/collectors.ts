@@ -80,7 +80,7 @@ export async function cortana(startDate: string, endDate: string, groupBy: strin
       await sleep(gapMs);
       return body?.data && Array.isArray(body.data.data) ? body.data.data : [];
     }
-    last = `${res.status} ${(await res.text()).slice(0, 120)}`;
+    last = `${res.status} ${(await res.text()).slice(0, 700)}`;
     await sleep(2000 * (attempt + 1));
   }
   throw new Error(`Cortana attribution failed: ${last}`);
