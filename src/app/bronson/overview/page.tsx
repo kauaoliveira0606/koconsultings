@@ -5,6 +5,7 @@ import { RevenueBreakdown, addCash } from "@/components/dashboard/RevenueBreakdo
 import { OfferSplitSection } from "@/components/dashboard/OfferSplitSection";
 import { SalesCycleSection } from "@/components/dashboard/SalesCycleSection";
 import type { SalesCycleResponse } from "@/lib/sales-cycle";
+import { AdNumbersSection } from "@/components/dashboard/AdNumbersSection";
 import { FrontEndSection } from "@/components/dashboard/FrontEndSection";
 import { BronsonAiMrr } from "@/components/dashboard/BronsonWhopSections";
 import { AffiliateFunnelSections, AffiliateHealthSections, PlanSplitPanel } from "@/components/dashboard/AffiliateSections";
@@ -15,7 +16,6 @@ import { rangePeriodLabel } from "@/lib/range-label";
 import { RateColumns } from "@/components/dashboard/RateColumns";
 import { PaidPnlSection } from "@/components/dashboard/PaidPnlSection";
 import { LiveCashToday } from "@/components/dashboard/LiveCashToday";
-import { PacePanel } from "@/components/berlin/PacePanel";
 import { RangeFilterBar } from "@/components/dashboard/RangeFilterBar";
 import { useSharedRange } from "@/lib/range-context";
 import { useSectionData } from "@/lib/use-section-data";
@@ -188,7 +188,7 @@ export default function OverviewPage() {
             value={metrics?.adSpend}
             format="currency"
             period={period}
-            sub="Meta, from the daily form"
+            sub="Meta, from Cortana"
           />
           <HeroStat
             size="md"
@@ -326,6 +326,8 @@ export default function OverviewPage() {
 
       {/* FRONT END: the $20 AI Store Unlock on ecom-mba.com/ai and its order bumps. */}
       <FrontEndSection range={range} period={period} />
+
+      <AdNumbersSection range={range} period={period} goals={goals} />
 
       {/* LOW TICKET (Base44): opt-ins, then the setter funnel from dial to close. */}
       <AffiliateFunnelSections offer="bronson" range={range} metrics={metrics} goals={goals} />
@@ -589,10 +591,6 @@ export default function OverviewPage() {
 
       {/* Owner's own reference, not one of the offer's real stats — kept last. */}
       <PaidPnlSection apiPath="/api/bronson/overview/pnl" range={range} />
-
-      <DashboardSection title="Pace">
-        <PacePanel />
-      </DashboardSection>
     </div>
   );
 }

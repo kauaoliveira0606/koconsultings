@@ -132,18 +132,23 @@ export function AffiliateFunnelSections({ offer, range, metrics, goals }: Props)
                   label: "Cost Per Lead (Paid)",
                   value: metrics?.costPerLeadPaid,
                   format: "currency",
-                  subtext: "From the daily form; if blank, ad spend ÷ paid opt-ins.",
+                  subtext: offer === "bronson" ? "Ad spend ÷ paid leads, all campaigns in Cortana." : "From the daily form; if blank, ad spend ÷ paid opt-ins.",
                   status: kpiStatus(metrics?.costPerLeadPaid, goals?.costPerLeadMeta?.max, "lower", goals?.costPerLeadMeta?.redAbove ?? null),
                   goal: kpiLabel(goals?.costPerLeadMeta?.max, "lower", "currency"),
                 },
-                {
-                  label: "Opt-In Rate (Paid)",
-                  value: metrics?.optInRate,
-                  format: "percent",
-                  subtext: "From the daily form.",
-                  status: kpiStatus(metrics?.optInRate, goals?.optInRate?.min, "higher", goals?.optInRate?.redBelow ?? null),
-                  goal: kpiLabel(goals?.optInRate?.min, "higher", "percent"),
-                },
+                // Bronson's form no longer asks for it (user, 2027-01-01).
+                ...(offer === "bronson"
+                  ? []
+                  : [
+                    {
+                      label: "Opt-In Rate (Paid)",
+                      value: metrics?.optInRate,
+                      format: "percent" as const,
+                      subtext: "From the daily form.",
+                      status: kpiStatus(metrics?.optInRate, goals?.optInRate?.min, "higher", goals?.optInRate?.redBelow ?? null),
+                      goal: kpiLabel(goals?.optInRate?.min, "higher", "percent"),
+                    },
+                    ]),
               ],
             },
             {

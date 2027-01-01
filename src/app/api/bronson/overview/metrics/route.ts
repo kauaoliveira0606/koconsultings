@@ -21,6 +21,7 @@ import { isPaidSource, normalizeEmail } from "@/lib/airtable/lead-source-lookup"
 import { COMMISSIONS_OFFERS, getPortalCashByDay } from "@/lib/airtable/commissions";
 import { closedDeals, peopleClosedOnEods, peopleCount } from "@/lib/closed-people";
 import { average, safeDivide, sum, vslTotals, formFirstByDay, sumByDate, webinarTotals, totalBuyers } from "@/lib/metrics";
+import { getAdNumbers, getCortanaSpend } from "@/lib/front-end";
 
 export const revalidate = 60;
 
@@ -30,7 +31,7 @@ const BRONSON_AI_MONTHLY_PRICE = 97;
 export async function GET(request: NextRequest) {
   const range = parseRangeFromRequest(request);
 
-  const [marketing, leads, affiliateEod, eodCloser, postCallNotes, affiliatePcn, bookings] =
+  const [marketing, leads, affiliateEod, eodCloser, postCallNotes, affiliatePcn, bookings, cortanaSpend, adNumbers] =
     await Promise.all([
       getMarketingDailyMetrics(),
       getLeads(),
@@ -39,6 +40,14 @@ export async function GET(request: NextRequest) {
       getPostCallNotes(),
       getBronsonAffiliatePcn(),
       getBookings().then(highTicketBookings),
+      getCortanaSpend().catch((e): Map<string, number> => {
+        console.error("Cortana spend", e);
+        return new Map();
+      }),
+      getAdNumbers(range).catch((e): Record<string, number | null> => {
+        console.error("Cortana ad numbers", e);
+        return {};
+      }),
     ]);
 
   const inRangeMarketing = marketing.filter((r) => isDateInRange(r.date, range));
@@ -57,7 +66,11 @@ export async function GET(request: NextRequest) {
     peopleCount(inRangeDeals) +
     (sum(inRangeMarketing.filter((r) => !r.date || !dealDays.has(r.date)).map(totalBuyers)) ?? 0);
   const salesLowTicketPaid = sum(inRangeMarketing.map((r) => r.salesLowTicketPaid));
-  const adSpend = sum(inRangeMarketing.map((r) => r.adSpendMeta));
+  // Cortana's spend wins over the typed one from Dec 31 on (user, 2027-01-01), today included.
+  const spendByDay = new Map<string, number>();
+  for (const r of inRangeMarketing) if (r.date && r.adSpendMeta !== null) spendByDay.set(r.date, (spendByDay.get(r.date) ?? 0) + r.adSpendMeta);
+  for (const [date, spend] of cortanaSpend) if (spend > 0 && isDateInRange(date, range)) spendByDay.set(date, spend);
+  const adSpend = sum([...spendByDay.values()]);
   // A $0/range isn't necessarily a tracking bug — it can genuinely mean no
   // paid spend happened in that window. Every paid-derivative metric below
   // keys off this flag so the UI shows "Not Active" instead of a
@@ -228,7 +241,7 @@ export async function GET(request: NextRequest) {
     (b) => b.source === "Paid" && isDateInRange(b.bookedDate, range),
   ).length;
   // Only the ad spend from days bookings are tracked, so older spend isn't put on these calls.
-  const trackedSpend = sum(inRangeMarketing.filter((r) => !!r.date && r.date >= BOOKINGS_TRACKING_START).map((r) => r.adSpendMeta));
+  const trackedSpend = sum([...spendByDay].filter(([date]) => date >= BOOKINGS_TRACKING_START).map(([, spend]) => spend));
   const costPerCallHT = adsActive ? safeDivide(trackedSpend, paidCallsBooked || null) : null;
   // Cost per live call: the same spend over the paid bookings that showed (a Post Call Note after booking, not a no show).
   const paidCallsLive = paidCallsShowed(bookings, postCallNotes, (d) => isDateInRange(d, range)).showed;
@@ -346,8 +359,9 @@ export async function GET(request: NextRequest) {
     optInRate:
       average(inRangeMarketing.map((r) => r.optInRate)) ??
       safeDivide(paidLeadsOnVslDays, vsl.vslViews),
-    // Form's typed CPL first; otherwise ad spend / paid opt-ins.
+    // Ad spend ÷ paid leads in Cortana; if Cortana can't be read, the Scorecard's.
     costPerLeadPaid:
+      adNumbers["Cost per Lead (Meta)"] ??
       average(inRangeMarketing.map((r) => r.costPerLeadMeta)) ??
       (adsActive ? safeDivide(adSpend, optInsPaid) : null),
 

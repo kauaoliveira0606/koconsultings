@@ -43,7 +43,7 @@ const ONLY = {
     "overview/plan-split?preset=this_month",
     "overview/reactivation-results?preset=this_month",
   ],
-  bronson: ["overview/pnl?preset=this_month"],
+  bronson: ["overview/pnl?preset=this_month", "overview/front-end?preset=this_month", "overview/ads?preset=this_month"],
 };
 const AGENCY_PATHS = [
   "/api/agency/overview/metrics?preset=this_month",

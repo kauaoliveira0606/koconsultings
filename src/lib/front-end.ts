@@ -1,8 +1,9 @@
 /** Loads Bronson's front end numbers (see front-end-metrics.ts) and writes them to the Airtable Scorecard. */
 import { airtableListAll, airtableListFresh } from "@/lib/airtable/client";
 import { BRONSON_BASE_ID, BRONSON_TABLE_IDS, getBronsonAffiliatePcn, getMarketingDailyMetrics, getPostCallNotes } from "@/lib/airtable/tables";
+import { getAdsDaily } from "@/lib/ads-cortana";
 import { cortanaBuyers, cortanaDay, type CortanaDay } from "@/lib/collectors";
-import { addDaysToDateString, easternDateString } from "@/lib/date-range";
+import { addDaysToDateString, easternDateString, isDateInRange, type ResolvedRange } from "@/lib/date-range";
 import { FRONT_END_FROM, FRONT_END_METRICS, frontEndStats, type FrontEndData } from "@/lib/front-end-metrics";
 import { cortanaFields, planSync, type DayValues } from "@/lib/scorecard-sync";
 import { staleWhileRevalidate } from "@/lib/swr-cache";
@@ -71,8 +72,30 @@ async function frontEndData(cortana: CortanaData): Promise<FrontEndData> {
   };
 }
 
+const cortanaData = () => staleWhileRevalidate("bronson-front-end-cortana-v2", readCortana, 5 * 60, DAY);
+
 export async function getFrontEndData(): Promise<FrontEndData> {
-  return frontEndData(await staleWhileRevalidate("bronson-front-end-cortana-v2", readCortana, 5 * 60, DAY));
+  return frontEndData(await cortanaData());
+}
+
+/** Spend per day in Cortana since it took over from the typed numbers, today included. */
+export async function getCortanaSpend(): Promise<Map<string, number>> {
+  return new Map((await cortanaData()).days.map(([date, d]) => [date, d.campaigns.reduce((n, c) => n + c.spend, 0)]));
+}
+
+/** The ad numbers on the Overview, under the same names as the Airtable Scorecard columns. Before Cortana took over, organic leads are the typed ones. */
+export async function getAdNumbers(range: ResolvedRange): Promise<Record<string, number | null>> {
+  const [cortana, older, marketing] = await Promise.all([cortanaData(), getAdsDaily(), getMarketingDailyMetrics()]);
+  const live = cortana.days.filter(([d]) => isDateInRange(d, range)).map(([, d]) => d);
+  const before = (d: string | null): d is string => !!d && d < FRONT_END_FROM && isDateInRange(d, range);
+  const row = { frequency: null, orders: 0, orderCash: 0, spend: 0, impressions: 0, linkClicks: 0, lpViews: 0, video3s: 0, thruplays: 0 };
+  return cortanaFields({
+    campaigns: [...live.flatMap((d) => d.campaigns), ...older.filter((r) => r.level === "campaign" && before(r.date)).map((r) => ({ ...row, ...r, source: r.name }))],
+    sources: [
+      ...live.flatMap((d) => d.sources),
+      ...marketing.filter((r) => before(r.date)).map((r) => ({ ...row, source: "Typed", leads: r.optInsOrganic ?? r.webinarOptInsOrganic ?? 0 })),
+    ],
+  });
 }
 
 const API = `https://api.airtable.com/v0/${BRONSON_BASE_ID}`;

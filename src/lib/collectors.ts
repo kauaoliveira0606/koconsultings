@@ -32,14 +32,7 @@ export function cronAllowed(request: Request) {
 }
 
 // ---------- shared time helpers (Eastern calendar) ----------
-function offMin(d: Date) {
-  const p = new Intl.DateTimeFormat("en-US", { timeZone: TZ, timeZoneName: "shortOffset" }).formatToParts(d).find((x) => x.type === "timeZoneName");
-  const m = (p?.value || "GMT-5").match(/GMT([+-]\d+)/);
-  return (m ? parseInt(m[1]) : -5) * 60;
-}
 const day = (d: Date) => new Intl.DateTimeFormat("en-CA", { timeZone: TZ, year: "numeric", month: "2-digit", day: "2-digit" }).format(d);
-const etMidnight = (ds: string) => new Date(Date.parse(ds + "T00:00:00Z") - offMin(new Date(ds + "T12:00:00Z")) * 60000);
-const iso = (d: Date) => d.toISOString().replace(/\.\d+Z$/, "Z");
 const addDays = (ds: string, n: number) => {
   const d = new Date(ds + "T12:00:00Z");
   d.setUTCDate(d.getUTCDate() + n);
@@ -86,8 +79,6 @@ async function cortana(startDate: string, endDate: string, groupBy: string, gapM
   throw new Error(`Cortana attribution failed: ${last}`);
 }
 
-const META_KEYS = ["spent", "impressions", "reach", "clicks", "inlineLinkClicks", "uniqueInlineLinkClicks", "landingPageViews", "frequency", "hookRate", "holdRate", "video3sViews", "video3sImpressions", "thruPlays", "dailyBudget", "status", "effectiveStatus"];
-const CONV_KEYS = ["conversions", "leads", "totalRevenue", "pageViews", "uniqueVisitors"];
 const cnt = (r: any, k: string) => {
   const x = (r.conversions || {})[k] || {};
   return x.uniqueCount || x.count || 0;
@@ -118,7 +109,7 @@ export type CortanaDay = { sources: CortanaSource[]; /** Every Meta campaign tha
  */
 export async function cortanaDay(date: string): Promise<CortanaDay> {
   const n = (v: unknown) => Number(v) || 0;
-  const read = (groupBy: string) => cortana(`${date}T00:00:00Z`, `${date}T23:59:59Z`, groupBy, 0);
+  const read = (groupBy: string) => cortana(...dates(date), groupBy, 0);
   const row = (r: any): CortanaSource => ({
     source: String(r.dimension ?? ""),
     leads: n(r.leads),
@@ -155,85 +146,64 @@ export async function cortanaBuyers(since: string): Promise<CortanaBuyer[]> {
   return [...out.values()];
 }
 
-/** Each entity's Meta delivery (UTC-day query) merged with its pixel events (Eastern-day query). */
-function mergeParts(meta: any[], conv: any[]) {
-  const by = new Map<string, any>();
-  const get = (r: any) => {
-    const id = String(r.platformEntityId);
-    if (!by.has(id)) by.set(id, { platformEntityId: r.platformEntityId, dimension: r.dimension, dimensionKey: r.dimensionKey, conversions: {} });
-    return by.get(id);
-  };
-  for (const r of meta) {
-    if (!r.platformEntityId) continue;
-    const m = get(r);
-    for (const k of META_KEYS) m[k] = r[k];
-    m.dimension = r.dimension;
+// ---------- Ads Daily + Hourly ----------
+/**
+ * Cortana's window for whole calendar dates, first to last. Cortana only works in whole dates:
+ * a window that touches the next date brings that day in as well, and a one-hour window
+ * answers with the whole day.
+ */
+const dates = (from: string, to = from) => [`${from}T00:00:00Z`, `${to}T23:59:59Z`] as const;
+
+/** One day's Ads Daily rows at campaign, ad and ad set level. */
+async function adsDailyRows(ds: string, gapMs: number) {
+  const nowIso = new Date().toISOString();
+  const out: Record<string, unknown>[] = [];
+  for (const level of ["campaign", "ad", "medium"]) {
+    const groupBy = level === "medium" ? "adset" : level;
+    for (const r of await cortana(...dates(ds), level, gapMs)) {
+      if (!r.platformEntityId) continue;
+      if (!(r.spent || r.impressions || r.leads || r.totalRevenue)) continue;
+      out.push(clean({
+        Key: `${ds}|${groupBy}|${eid(r)}`, Date: ds, Level: groupBy, Name: r.dimension, "Entity ID": eid(r),
+        Status: r.effectiveStatus || r.status || "", "Daily Budget": r.dailyBudget, Spend: r.spent || 0, Impressions: r.impressions || 0, Reach: r.reach || 0,
+        Clicks: r.clicks || 0, "Link Clicks": r.inlineLinkClicks || 0, "LP Views": r.landingPageViews || 0, "Page Views": r.pageViews || 0,
+        "Unique Visitors": r.uniqueVisitors || 0, Leads: r.leads || 0, Registrations: cnt(r, "complete_registration"), "Booked Calls": cnt(r, "appointment_booked"),
+        "Calls Held": cnt(r, "post_call_note"), "HT Sales": cnt(r, "high_ticket"), Sales: cnt(r, "all_payments"), Revenue: r.totalRevenue || 0,
+        "Hook Rate": r.hookRate, "Hold Rate": r.holdRate, Thruplays: r.thruPlays || 0, Frequency: r.frequency, "Video 3s Views": r.video3sViews || 0,
+        "Video 3s Impressions": r.video3sImpressions || 0, "Unique Link Clicks": r.uniqueInlineLinkClicks || 0,
+        "HT Revenue": (((r.conversions || {}).high_ticket || {}).revenue) || 0, "Synced At": nowIso,
+      }));
+    }
   }
-  for (const r of conv) {
-    if (!r.platformEntityId) continue;
-    const m = get(r);
-    for (const k of CONV_KEYS) m[k] = r[k];
-    if (!m.dimension) m.dimension = r.dimension;
-  }
-  return [...by.values()];
+  return out;
 }
 
-// ---------- Ads Daily + Hourly ----------
 export async function collectAdsDailyHourly(dry = false) {
   const now = new Date();
   const nowIso = now.toISOString();
   const today = day(now);
-  const yday = day(new Date(etMidnight(today).getTime() - 3600000));
-  const daily: Record<string, unknown>[] = [];
+  const yday = addDays(today, -1);
+  const daily = [...(await adsDailyRows(yday, 3000)), ...(await adsDailyRows(today, 3000))];
   const hourly: Record<string, unknown>[] = [];
 
-  for (const ds of [yday, today]) {
-    const s = etMidnight(ds);
-    const e = etMidnight(day(new Date(s.getTime() + 36 * 3600000)));
-    const ms = new Date(ds + "T00:00:00Z");
-    const me = new Date(ds + "T23:59:59Z");
-    for (const level of ["campaign", "ad", "medium"]) {
-      const conv = await cortana(iso(s), iso(e), level, 3000);
-      const meta = await cortana(iso(ms), iso(me), level, 3000);
-      const groupBy = level === "medium" ? "adset" : level;
-      for (const r of mergeParts(meta, conv)) {
-        if (!r.platformEntityId) continue;
-        if (!(r.spent || r.impressions || r.leads || r.totalRevenue)) continue;
-        daily.push(clean({
-          Key: `${ds}|${groupBy}|${eid(r)}`, Date: ds, Level: groupBy, Name: r.dimension, "Entity ID": eid(r),
-          Status: r.effectiveStatus || r.status || "", "Daily Budget": r.dailyBudget, Spend: r.spent || 0, Impressions: r.impressions || 0, Reach: r.reach || 0,
-          Clicks: r.clicks || 0, "Link Clicks": r.inlineLinkClicks || 0, "LP Views": r.landingPageViews || 0, "Page Views": r.pageViews || 0,
-          "Unique Visitors": r.uniqueVisitors || 0, Leads: r.leads || 0, Registrations: cnt(r, "complete_registration"), "Booked Calls": cnt(r, "appointment_booked"),
-          "Calls Held": cnt(r, "post_call_note"), "HT Sales": cnt(r, "high_ticket"), Sales: cnt(r, "all_payments"), Revenue: r.totalRevenue || 0,
-          "Hook Rate": r.hookRate, "Hold Rate": r.holdRate, Thruplays: r.thruPlays || 0, Frequency: r.frequency, "Video 3s Views": r.video3sViews || 0,
-          "Video 3s Impressions": r.video3sImpressions || 0, "Unique Link Clicks": r.uniqueInlineLinkClicks || 0,
-          "HT Revenue": (((r.conversions || {}).high_ticket || {}).revenue) || 0, "Synced At": nowIso,
-        }));
-      }
-    }
-  }
-
-  const top = Math.floor(now.getTime() / 3600000) * 3600000;
-  for (const back of [2, 1]) {
-    const s = new Date(top - back * 3600000);
-    const e = new Date(s.getTime() + 3600000);
-    const h = new Intl.DateTimeFormat("en-US", { timeZone: TZ, hour: "2-digit", hourCycle: "h23" }).format(s);
-    const hour = `${day(s)}T${h.padStart(2, "0")}:00`;
-    for (const groupBy of ["campaign", "ad"]) {
-      const rows = await cortana(iso(s), iso(e), groupBy, 3000);
-      for (const r of rows) {
-        if (!r.platformEntityId) continue;
-        const f: Record<string, number> = {
-          Leads: r.leads || 0, Registrations: cnt(r, "complete_registration"), "Booked Calls": cnt(r, "appointment_booked"), Sales: cnt(r, "all_payments"),
-          Revenue: r.totalRevenue || 0, "HT Sales": cnt(r, "high_ticket"), "HT Revenue": (((r.conversions || {}).high_ticket || {}).revenue) || 0,
-        };
-        if (!Object.values(f).some(Boolean)) continue;
-        if (groupBy === "ad") {
-          if (!f.Sales && !f["HT Sales"]) continue;
-          hourly.push(clean({ Key: `${hour}|ad|${eid(r)}`, Hour: hour, Level: "ad", Campaign: r.dimension, "Entity ID": eid(r), ...f, "Synced At": nowIso }));
-        } else {
-          hourly.push(clean({ Key: `${hour}|${eid(r)}`, Hour: hour, Level: "campaign", Campaign: r.dimension, "Entity ID": eid(r), ...f, "Synced At": nowIso }));
-        }
+  // The day so far, filed under the hour that just ended. getAdsHourly turns these running totals into hours.
+  const s = new Date(Math.floor(now.getTime() / 3600000) * 3600000 - 3600000);
+  const h = new Intl.DateTimeFormat("en-US", { timeZone: TZ, hour: "2-digit", hourCycle: "h23" }).format(s);
+  const hour = `${day(s)}T${h.padStart(2, "0")}:00`;
+  for (const groupBy of ["campaign", "ad"]) {
+    const rows = await cortana(...dates(day(s)), groupBy, 3000);
+    for (const r of rows) {
+      if (!r.platformEntityId) continue;
+      const f: Record<string, number> = {
+        Leads: r.leads || 0, Registrations: cnt(r, "complete_registration"), "Booked Calls": cnt(r, "appointment_booked"), Sales: cnt(r, "all_payments"),
+        Revenue: r.totalRevenue || 0, "HT Sales": cnt(r, "high_ticket"), "HT Revenue": (((r.conversions || {}).high_ticket || {}).revenue) || 0,
+      };
+      if (!Object.values(f).some(Boolean)) continue;
+      if (groupBy === "ad") {
+        if (!f.Sales && !f["HT Sales"]) continue;
+        hourly.push(clean({ Key: `${hour}|ad|${eid(r)}`, Hour: hour, Level: "ad", Campaign: r.dimension, "Entity ID": eid(r), ...f, "Synced At": nowIso }));
+      } else {
+        hourly.push(clean({ Key: `${hour}|${eid(r)}`, Hour: hour, Level: "campaign", Campaign: r.dimension, "Entity ID": eid(r), ...f, "Synced At": nowIso }));
       }
     }
   }
@@ -243,6 +213,16 @@ export async function collectAdsDailyHourly(dry = false) {
     await airtableUpsert(BRONSON_BASE, ADS_HOURLY_TABLE, hourly, true);
   }
   return { dry, daily: daily.length, hourly: hourly.length, sampleDaily: dry ? daily.slice(0, 2) : undefined, sampleHourly: dry ? hourly.slice(0, 2) : undefined };
+}
+
+/** Temporary: rewrites one past day. Rows that day no longer has had only the next day's numbers, so those go to 0. */
+export async function backfillAdsDay(ds: string, existing: { key: string; spend: number }[]) {
+  const rows = await adsDailyRows(ds, 300);
+  const have = new Set(rows.map((r) => r.Key));
+  const gone = existing.filter((r) => !have.has(r.key) && r.spend === 0);
+  const zero = { Leads: 0, Registrations: 0, "Booked Calls": 0, "Calls Held": 0, "HT Sales": 0, "HT Revenue": 0, Sales: 0, Revenue: 0, "Page Views": 0, "Unique Visitors": 0 };
+  await airtableUpsert(BRONSON_BASE, ADS_DAILY_TABLE, [...rows, ...gone.map((r) => ({ Key: r.key, ...zero }))], true);
+  return { ds, rows: rows.length, zeroed: gone.length, missingWithSpend: existing.filter((r) => !have.has(r.key) && r.spend > 0).length };
 }
 
 // ---------- Ads Range Totals ----------
@@ -258,10 +238,8 @@ export async function collectAdsRange(dry = false) {
   const recs: Record<string, unknown>[] = [];
   for (const [preset, [s, e]] of Object.entries(presets)) {
     for (const groupBy of ["campaign", "medium", "ad"]) {
-      const conv = await cortana(iso(etMidnight(s)), iso(etMidnight(addDays(e, 1))), groupBy, 1500);
-      const meta = await cortana(s + "T00:00:00Z", e + "T23:59:59Z", groupBy, 1500);
       const level = groupBy === "medium" ? "adset" : groupBy;
-      for (const r of mergeParts(meta, conv)) {
+      for (const r of await cortana(...dates(s, e), groupBy, 1500)) {
         if (!r.platformEntityId) continue;
         if (!(r.spent || r.impressions || r.leads || r.totalRevenue)) continue;
         recs.push(clean({

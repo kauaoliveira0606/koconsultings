@@ -96,20 +96,44 @@ export async function getAdsDaily(): Promise<AdsDailyRow[]> {
     .filter((r) => r.date && r.entityId);
 }
 
+const HOUR_KEYS = ["leads", "registrations", "booked", "sales", "revenue"] as const;
+
+/** Each stored row is the day so far at that hour; the hour itself is what it added since the row before it. */
+export function hoursFromRunningTotals(rows: AdsHourlyRow[]): AdsHourlyRow[] {
+  const peak = new Map<string, AdsHourlyRow>();
+  return [...rows]
+    .sort((a, b) => a.hour.localeCompare(b.hour))
+    .map((r) => {
+      const key = `${r.hour.slice(0, 10)}|${r.entityId}`;
+      const before = peak.get(key);
+      const added = { ...r };
+      const top = { ...r };
+      for (const k of HOUR_KEYS) {
+        added[k] = Math.max(0, r[k] - (before?.[k] ?? 0));
+        top[k] = Math.max(r[k], before?.[k] ?? 0);
+      }
+      peak.set(key, top);
+      return added;
+    });
+}
+
 export async function getAdsHourly(): Promise<AdsHourlyRow[]> {
   const recs = await airtableListAll<Record<string, unknown>>(BRONSON_BASE_ID, HOURLY_TABLE);
-  return recs
-    .map(({ fields: f }) => ({
-      hour: String(f.Hour ?? ""),
-      campaign: String(f.Campaign ?? ""),
-      entityId: String(f["Entity ID"] ?? ""),
-      leads: n(f.Leads),
-      registrations: n(f.Registrations),
-      booked: n(f["Booked Calls"]),
-      sales: n(f.Sales),
-      revenue: n(f.Revenue),
-    }))
-    .filter((r) => r.hour);
+  return hoursFromRunningTotals(
+    recs
+      .filter(({ fields: f }) => f.Level !== "ad")
+      .map(({ fields: f }) => ({
+        hour: String(f.Hour ?? ""),
+        campaign: String(f.Campaign ?? ""),
+        entityId: String(f["Entity ID"] ?? ""),
+        leads: n(f.Leads),
+        registrations: n(f.Registrations),
+        booked: n(f["Booked Calls"]),
+        sales: n(f.Sales),
+        revenue: n(f.Revenue),
+      }))
+      .filter((r) => r.hour),
+  );
 }
 
 /**
