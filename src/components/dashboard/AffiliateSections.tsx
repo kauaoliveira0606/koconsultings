@@ -155,8 +155,8 @@ export function AffiliateFunnelSections({ offer, range, metrics, goals }: Props)
             {
               title: "Base44",
               metrics: [
-                { label: "Signups", value: metrics?.base44Signups, format: "number", subtext: "Daily form, logged per tool since Dec 24." },
-                { label: "Cash Collected", value: metrics?.base44Cash, format: "currency", subtext: "Daily form, logged per tool since Dec 24." },
+                { label: "Signups", value: metrics?.base44Signups, format: "number", subtext: offer === "bronson" ? "Affiliate PCN, filled at 4 AM since Dec 31; daily form before." : "Daily form, logged per tool since Dec 24." },
+                { label: "Cash Collected", value: metrics?.base44Cash, format: "currency", subtext: offer === "bronson" ? "Affiliate PCN, filled at 4 AM since Dec 31; daily form before." : "Daily form, logged per tool since Dec 24." },
               ],
             },
           ]}

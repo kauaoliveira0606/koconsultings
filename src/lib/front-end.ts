@@ -1,6 +1,8 @@
 /** Loads Bronson's front end numbers (see front-end-metrics.ts) and writes them to the Airtable Scorecard. */
 import { airtableListAll, airtableListFresh } from "@/lib/airtable/client";
-import { BRONSON_BASE_ID, BRONSON_TABLE_IDS, getBookings, getBronsonAffiliatePcn, getMarketingDailyMetrics, getPostCallNotes } from "@/lib/airtable/tables";
+import { BRONSON_BASE_ID, BRONSON_TABLE_IDS, getBookings, getBronsonAffiliatePcn, getLeads, getMarketingDailyMetrics, getPostCallNotes } from "@/lib/airtable/tables";
+import { affiliateDay } from "@/lib/affiliate-payouts";
+import { isPaidSource, normalizeEmail } from "@/lib/airtable/lead-source-lookup";
 import { getAdsDaily } from "@/lib/ads-cortana";
 import { highTicketBookings } from "@/lib/bronson-funnel";
 import { cortanaData, readCortana, type CortanaData } from "@/lib/cortana-data";
@@ -89,8 +91,20 @@ async function remove(table: string, id: string) {
   if (!res.ok) throw new Error(`Airtable ${table} DELETE failed (${res.status})`);
 }
 
+/** Emails and 10-digit phones of every paid lead. Low ticket buyers are always paid. */
+async function paidPeople(cortana: CortanaData): Promise<Set<string>> {
+  const leads = (await getLeads()).filter((l) => isPaidSource(l.source));
+  return new Set(
+    [...leads, ...cortana.buyers].flatMap((p) => {
+      const phone = (p.phone ?? "").replace(/\D/g, "");
+      return [normalizeEmail(p.email), phone.length >= 10 ? phone.slice(-10) : null].filter((v): v is string => v !== null);
+    }),
+  );
+}
+
 /**
- * Fills the Airtable Scorecard: the front end numbers and Cortana's ad and lead numbers,
+ * Fills the Airtable Scorecard: the front end numbers, the affiliate numbers from the
+ * Affiliate PCN (affiliate-payouts.ts) and Cortana's ad and lead numbers,
  * on the team's row when the Daily form is in, otherwise on a row of its own (scorecard-sync.ts).
  */
 export async function syncFrontEndToScorecard(now = new Date()) {
@@ -99,21 +113,23 @@ export async function syncFrontEndToScorecard(now = new Date()) {
     readCortana(),
     airtableListFresh<Record<string, unknown>>(BRONSON_BASE_ID, table, { filterByFormula: `NOT(IS_BEFORE({Date}, "${FRONT_END_FROM}"))` }),
   ]);
-  const data = await frontEndData(cortana);
+  const [data, pcn, paid] = await Promise.all([frontEndData(cortana), getBronsonAffiliatePcn(), paidPeople(cortana)]);
   const today = easternDateString(now);
   const days: DayValues[] = cortana.days.map(([date, day]) => {
     const stats = frontEndStats(data, { start: date, end: date });
+    const affiliate = affiliateDay(pcn, date, paid);
     return {
       date,
       create: date < today,
       live: {
         ...Object.fromEntries(FRONT_END_METRICS.map((m) => [m.field, stats[m.key]])),
-        // Next to the team's "Affiliate –" columns. Paid only: low ticket has no organic traffic.
+        ...affiliate.live,
+        // Next to the "Affiliate –" columns. Paid only: low ticket has no organic traffic.
         "Low Ticket – Sales (Paid)": stats.sales,
         "Low Ticket – People Sold (Paid)": data.buyers.filter((b) => b.date === date).length,
         "Low Ticket – Cash Collected (Paid)": stats.cash,
       },
-      ads: date < today ? cortanaFields(day) : {},
+      ads: { ...affiliate.typed, ...(date < today ? cortanaFields(day) : {}) },
     };
   });
   const plan = planSync(rows, days);
