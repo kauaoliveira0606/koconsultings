@@ -2,10 +2,11 @@
 import { airtableListAll, airtableListFresh } from "@/lib/airtable/client";
 import { BRONSON_BASE_ID, BRONSON_TABLE_IDS, getBronsonAffiliatePcn, getMarketingDailyMetrics } from "@/lib/airtable/tables";
 import { getAdsDaily } from "@/lib/ads-cortana";
+import { cortanaLeadsBySource } from "@/lib/collectors";
 import { getWhopPaymentsOrThrow } from "@/lib/bronson-whop";
 import { addDaysToDateString, easternDateString } from "@/lib/date-range";
 import { FRONT_END_FROM, FRONT_END_METRICS, frontEndStats, type FrontEndData } from "@/lib/front-end-metrics";
-import { adFields, planSync, type DayValues } from "@/lib/scorecard-sync";
+import { adFields, leadFields, planSync, type DayValues } from "@/lib/scorecard-sync";
 
 const VISITORS_TABLE = "tblSFOcWvnhQMeTq9";
 
@@ -60,14 +61,24 @@ export async function syncFrontEndToScorecard(now = new Date()) {
   ]);
   const today = easternDateString(now);
   const days: DayValues[] = [];
+  // Leads can still come in late, so the last three finished days are read again each run.
+  const leadsFrom = addDaysToDateString(today, -3);
   for (let date = FRONT_END_FROM; date <= today; date = addDaysToDateString(date, 1)) {
     const done = date < today;
     const stats = frontEndStats(data, { start: date, end: date });
+    const ad = done ? adFields(ads.filter((r) => r.date === date)) : {};
+    const leads =
+      done && date >= leadsFrom
+        ? await cortanaLeadsBySource(date).catch((e) => {
+            console.error(`Cortana leads ${date}`, e);
+            return [];
+          })
+        : [];
     days.push({
       date,
       create: done,
       live: Object.fromEntries(FRONT_END_METRICS.map((m) => [m.field, stats[m.key]])),
-      ads: done ? adFields(ads.filter((r) => r.date === date)) : {},
+      ads: { ...ad, ...leadFields(leads, ad["Ad Spend Meta"] ?? null) },
     });
   }
   const plan = planSync(rows, days);

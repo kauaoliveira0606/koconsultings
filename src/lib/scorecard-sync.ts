@@ -14,8 +14,8 @@ const total = (rows: AdsDailyRow[], k: "spend" | "impressions" | "linkClicks" | 
 
 /**
  * One day's ad fields from Cortana campaigns, worked out the way the team types them
- * (checked against the form, Nov 15 to Dec 30 2026). Frequency and Cost per Lead are
- * left out: Cortana counts both differently from what the team logs.
+ * (checked against the form, Nov 15 to Dec 30 2026). Frequency is Cortana's campaign
+ * number; with several campaigns running, each counts by its impressions.
  */
 export function adFields(rows: AdsDailyRow[]): Record<string, number | null> {
   const day = rows.filter((r) => r.level === "campaign");
@@ -24,6 +24,7 @@ export function adFields(rows: AdsDailyRow[]): Record<string, number | null> {
   const impressions = total(day, "impressions");
   const clicks = total(day, "linkClicks");
   const views3s = total(day, "video3s");
+  const withFreq = day.filter((r) => r.frequency !== null && r.impressions > 0);
   const cpm = ratio(spend * 1000, impressions);
   return {
     "Ad Spend Meta": spend,
@@ -33,6 +34,20 @@ export function adFields(rows: AdsDailyRow[]): Record<string, number | null> {
     "Landing Page Connect Rate": ratio(total(day, "lpViews"), clicks),
     "Hook rate": ratio(views3s, impressions),
     "Hold Rate": ratio(total(day, "thruplays"), views3s),
+    Frequency: ratio(withFreq.reduce((n, r) => n + r.frequency! * r.impressions, 0), total(withFreq, "impressions")),
+  };
+}
+
+/** Meta Ads leads are paid, every other source is organic (user, 2027-01-01). Cost per lead is Meta spend over Meta leads. */
+export function leadFields(sources: { source: string; leads: number }[], spend: number | null): Record<string, number | null> {
+  if (!sources.length) return {};
+  const isMeta = (s: string) => s.trim().toLowerCase() === "meta ads";
+  const count = (meta: boolean) => sources.filter((s) => isMeta(s.source) === meta).reduce((n, s) => n + s.leads, 0);
+  const paid = count(true);
+  return {
+    "Leads (Paid)": paid,
+    "Leads (Organic)": count(false),
+    "Cost per Lead (Meta)": spend ? ratio(spend, paid) : null,
   };
 }
 

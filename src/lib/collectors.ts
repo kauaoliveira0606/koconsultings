@@ -94,6 +94,12 @@ const cnt = (r: any, k: string) => {
 };
 const eid = (r: any) => String(r.platformEntityId || String(r.dimensionKey || "").split("|||").pop() || r.dimension);
 
+/** One Eastern day's leads per traffic source. Empty when Cortana has nothing for the day. */
+export async function cortanaLeadsBySource(date: string): Promise<{ source: string; leads: number }[]> {
+  const rows = await cortana(iso(etMidnight(date)), iso(etMidnight(addDays(date, 1))), "source", 500);
+  return rows.map((r) => ({ source: String(r.dimension ?? ""), leads: Number(r.conversions?.lead?.count) || 0 }));
+}
+
 /** Each entity's Meta delivery (UTC-day query) merged with its pixel events (Eastern-day query). */
 function mergeParts(meta: any[], conv: any[]) {
   const by = new Map<string, any>();
