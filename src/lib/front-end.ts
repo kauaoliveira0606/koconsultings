@@ -3,8 +3,9 @@ import { airtableListAll, airtableListFresh } from "@/lib/airtable/client";
 import { BRONSON_BASE_ID, BRONSON_TABLE_IDS, getBronsonAffiliatePcn, getMarketingDailyMetrics } from "@/lib/airtable/tables";
 import { getAdsDaily } from "@/lib/ads-cortana";
 import { getWhopPaymentsOrThrow } from "@/lib/bronson-whop";
-import { easternDateString } from "@/lib/date-range";
+import { addDaysToDateString, BUSINESS_TIME_ZONE, easternDateString } from "@/lib/date-range";
 import { FRONT_END_FROM, FRONT_END_METRICS, frontEndStats, type FrontEndData } from "@/lib/front-end-metrics";
+import { adFields, planSync, type DayValues } from "@/lib/scorecard-sync";
 
 const VISITORS_TABLE = "tblSFOcWvnhQMeTq9";
 
@@ -40,33 +41,44 @@ async function write(table: string, method: "PATCH" | "POST", body: unknown) {
   if (!res.ok) throw new Error(`Airtable ${table} ${method} failed (${res.status}) ${(await res.text()).slice(0, 200)}`);
 }
 
+async function remove(table: string, id: string) {
+  const res = await fetch(`${API}/${table}/${id}`, { method: "DELETE", headers: { Authorization: `Bearer ${process.env.AIRTABLE_PAT}` }, cache: "no-store" });
+  if (!res.ok) throw new Error(`Airtable ${table} DELETE failed (${res.status})`);
+}
+
+/** Cortana only has a day's full spend the next morning, so yesterday waits until 9 AM Eastern. */
+const READY_HOUR = 9;
+
 /**
- * Writes each day's numbers on that day's Scorecard row. It never creates a row:
- * the team's daily form does, and the next run fills it in.
+ * Fills the Airtable Scorecard: the front end numbers and Cortana's ad numbers, on the
+ * team's row when the Daily form is in, otherwise on a row of its own (scorecard-sync.ts).
  */
-export async function syncFrontEndToScorecard() {
+export async function syncFrontEndToScorecard(now = new Date()) {
   const table = BRONSON_TABLE_IDS.marketingDailyMetrics;
-  const [data, rows] = await Promise.all([
+  const [data, ads, rows] = await Promise.all([
     getFrontEndData(),
+    getAdsDaily(),
     airtableListFresh<Record<string, unknown>>(BRONSON_BASE_ID, table, { filterByFormula: `NOT(IS_BEFORE({Date}, "${FRONT_END_FROM}"))` }),
   ]);
-  const seen = new Set<string>();
-  const updates: { id: string; fields: Record<string, number | null> }[] = [];
-  for (const r of rows) {
-    const date = String(r.fields.Date ?? "").slice(0, 10);
-    if (!date || seen.has(date)) continue;
-    seen.add(date);
+  const today = easternDateString(now);
+  const yesterday = addDaysToDateString(today, -1);
+  const hour = Number(new Intl.DateTimeFormat("en-US", { timeZone: BUSINESS_TIME_ZONE, hour: "2-digit", hourCycle: "h23" }).format(now));
+  const days: DayValues[] = [];
+  for (let date = FRONT_END_FROM; date <= today; date = addDaysToDateString(date, 1)) {
+    const done = date < yesterday || (date === yesterday && hour >= READY_HOUR);
     const stats = frontEndStats(data, { start: date, end: date });
-    const fields: Record<string, number | null> = {};
-    for (const m of FRONT_END_METRICS) {
-      const value = stats[m.key] === null ? null : Math.round(stats[m.key]! * 10_000) / 10_000;
-      const now = typeof r.fields[m.field] === "number" ? (r.fields[m.field] as number) : null;
-      if (now !== value) fields[m.field] = value;
-    }
-    if (Object.keys(fields).length) updates.push({ id: r.id, fields });
+    days.push({
+      date,
+      create: done,
+      live: Object.fromEntries(FRONT_END_METRICS.map((m) => [m.field, stats[m.key]])),
+      blanksOnly: done ? adFields(ads.filter((r) => r.date === date)) : {},
+    });
   }
-  for (let i = 0; i < updates.length; i += 10) await write(table, "PATCH", { records: updates.slice(i, i + 10) });
-  return { days: seen.size, updated: updates.length };
+  const plan = planSync(rows, days);
+  for (let i = 0; i < plan.create.length; i += 10) await write(table, "POST", { records: plan.create.slice(i, i + 10) });
+  for (let i = 0; i < plan.update.length; i += 10) await write(table, "PATCH", { records: plan.update.slice(i, i + 10) });
+  for (const id of plan.remove) await remove(table, id);
+  return { days: days.length, created: plan.create.length, updated: plan.update.length, removed: plan.remove.length };
 }
 
 /** One more unique visitor on ecom-mba.com/ai today. */
