@@ -286,7 +286,7 @@ export function sumSalesTeamPayout(rows: DailyOfferRow[]): { paid: number; organ
   return { paid, organic };
 }
 
-/** Affiliate cash and commissions run on the Affiliate PCN at the set payouts from this day (user, 2027-01-01). */
+/** Affiliate cash (not commission, which is always on attributed cash) runs on the Affiliate PCN at the set payouts from this day (user, 2027-01-01). */
 export const PCN_CASH_FROM = "2027-01-01";
 
 /**

@@ -1,7 +1,5 @@
 import type { NextRequest } from "next/server";
 import { parseRangeFromRequest } from "@/lib/api-range";
-import { AFFILIATE_COMMISSION_RATE, selfCheckoutCash } from "@/lib/affiliate-payouts";
-import { FRONT_END_FROM } from "@/lib/front-end-metrics";
 import { BOOKINGS_TRACKING_START, countedBookings } from "@/lib/booking-source";
 import { paidCallsShowed } from "@/lib/webinar-source-funnel";
 import { highTicketBookings } from "@/lib/bronson-funnel";
@@ -13,7 +11,6 @@ import {
   getLeads,
   getMarketingDailyMetrics,
   getBronsonAffiliateEod,
-  getBronsonAffiliateDeals,
   getBronsonAffiliatePcn,
   getBronsonEodCloser,
   getPostCallNotes,
@@ -186,13 +183,6 @@ export async function GET(request: NextRequest) {
   // average price, and collections all at once for the high-ticket side.
   const collectedPerBookedCallHT = safeDivide(cashHighTicket, highTicketCallsBooked || null);
 
-  // Deals the buyer checked out alone pay no commission. Only since the PCN sets the cash.
-  const { deals, paid: paidLeads } = await getBronsonAffiliateDeals();
-  const selfCheckout = selfCheckoutCash(
-    deals.filter((d) => d.date && d.date >= FRONT_END_FROM && isDateInRange(d.date, range)),
-    paidLeads
-  );
-
   // Refund / Chargeback — from the offer's "Refunds" table, overlaid on the
   // marketing rows by getMarketingDailyMetrics.
   const refundCount = sum(inRangeMarketing.map((r) => r.refundCount));
@@ -205,12 +195,11 @@ export async function GET(request: NextRequest) {
       : null;
 
   // Net Cash: Cash Collected − Ad Spend − affiliate/closer/setter
-  // commissions − fees − refunds. Low-ticket affiliate commission is a flat 10% (no weekend
-  // rate anymore); high-ticket is the closer's 10% plus the setter's 5%
+  // commissions − fees − refunds. Affiliate commission is always 10% of attributed cash,
+  // as the Commissions tab pays it (user, 2027-01-02); high-ticket is the closer's 10% plus the setter's 5%
   // on deals that had one, after fees, at the rate this range's deals really pay.
-  const lowTicketCommission =
-    cashLowTicket !== null ? Math.max(0, cashLowTicket - selfCheckout.total) * AFFILIATE_COMMISSION_RATE : null;
-  const { highTicketDeals } = await getCommissions(COMMISSIONS_OFFERS.bronson, range);
+  const { highTicketDeals, lowTicket: affiliateReps, totals: commissionTotals } = await getCommissions(COMMISSIONS_OFFERS.bronson, range);
+  const lowTicketCommission = cashLowTicket !== null || commissionTotals.lowTicketCommission ? commissionTotals.lowTicketCommission : null;
   const paidDeals = highTicketDeals.filter((d) => d.leadSource === "paid");
   const highTicketCommission = cashHighTicket !== null ? cashHighTicket * highTicketCommissionRate(highTicketDeals) : null;
   const totalCommissions = (lowTicketCommission ?? 0) + (highTicketCommission ?? 0);
@@ -245,9 +234,9 @@ export async function GET(request: NextRequest) {
   const frontEndRoas =
     adsActive && paidCash !== null ? safeDivide(paidCash - fees.paidFees, adSpend) : null;
   // Net ROAS: the same, after the sales team's commissions on that paid cash too
-  // (flat 10% on affiliate, self checkout left out, and high ticket at its deals' real rate).
+  // (10% of attributed affiliate cash, and high ticket at its deals' real rate).
   const paidCommissions =
-    Math.max(0, (cashLowTicketPaid ?? 0) - selfCheckout.paid) * AFFILIATE_COMMISSION_RATE +
+    affiliateReps.reduce((n, r) => n + r.paidCommission, 0) +
     (cashHighTicketPaidForm ?? 0) * highTicketCommissionRate(paidDeals.length ? paidDeals : highTicketDeals);
   const netRoas =
     adsActive && paidCash !== null
@@ -346,7 +335,6 @@ export async function GET(request: NextRequest) {
     financingFees: fees.financingFees,
     financedCash: fees.financedCash,
     lowTicketCommission,
-    selfCheckoutCash: selfCheckout.total,
     highTicketCommission,
     noSetterCash: noSetterCash(highTicketDeals),
     adsActive,

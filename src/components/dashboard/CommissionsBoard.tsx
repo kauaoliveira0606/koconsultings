@@ -231,8 +231,8 @@ function ClawbackLine({
 type PayoutStatus = { tone: "green" | "yellow" | "red"; title: string; detail: string };
 
 /** Green only once the pay period is over AND the portal has synced since it closed. */
-function payoutStatus(periodEnd: string | undefined, portalSyncedAt: string | null, pcnPays: boolean): PayoutStatus {
-  const synced = pcnPays ? "Affiliate pays on the PCN." : portalSyncedAt ? `Portal last synced ${formatDateTime(portalSyncedAt)}.` : "";
+function payoutStatus(periodEnd: string | undefined, portalSyncedAt: string | null): PayoutStatus {
+  const synced = portalSyncedAt ? `Portal last synced ${formatDateTime(portalSyncedAt)}.` : "";
   if (!periodEnd || easternDateString() <= periodEnd) {
     return {
       tone: "yellow",
@@ -240,7 +240,6 @@ function payoutStatus(periodEnd: string | undefined, portalSyncedAt: string | nu
       detail: `Numbers will keep moving until it closes. ${synced}`,
     };
   }
-  if (pcnPays) return { tone: "green", title: "Final. Ready to pay out", detail: synced };
   const syncedDay = toEasternDateOnly(portalSyncedAt);
   if (syncedDay && syncedDay > periodEnd) {
     return { tone: "green", title: "Final. Ready to pay out", detail: synced };
@@ -262,9 +261,7 @@ function RepCard({
   clawbackDate,
   onChanged,
   rates,
-  pcnPays,
 }: {
-  pcnPays: boolean;
   apiPath: string;
   rank: number;
   rep: CommissionTotalRow;
@@ -296,23 +293,19 @@ function RepCard({
             <RoleHeading title={`Affiliate · ${pct(rates.lowTicket)}, no fees`} amount={rep.lowTicket} />
             <div className="divide-y divide-[var(--panel-border)]">
               <MathLine
-                label={pcnPays ? "By Affiliate PCN (this is what pays)" : "By Affiliate PCN (what they logged)"}
-                math={
-                  `${lowTicket.submittedSales} sales · ${money(lowTicket.submittedCash)} logged x ${pct(rates.lowTicket)}` +
-                  (pcnPays ? " · self checkout left out" : " · for comparison, not paid")
-                }
+                label="By Affiliate PCN (what they logged)"
+                math={`${lowTicket.submittedSales} sales · ${money(lowTicket.submittedCash)} logged x ${pct(rates.lowTicket)} · for comparison, not paid`}
                 amount={lowTicket.submittedCommission}
-                notPaid={!pcnPays}
+                notPaid
               />
               <MathLine
-                label={pcnPays ? "By attribution (what the portal tracked, not paid)" : "By attribution (what actually tracked, this is what pays)"}
+                label="By attribution (what actually tracked, this is what pays)"
                 math={
                   `${lowTicket.realSales} sales · ${money(lowTicket.realCash)} attributed x ${pct(rates.lowTicket)}` +
                   ` · attribution rate ${formatStatValue(lowTicket.attributionRate, "percent")}` +
                   ` (${lowTicket.ratedTracked} tracked / ${lowTicket.ratedLogged} logged)`
                 }
-                amount={pcnPays ? lowTicket.realCash * rates.lowTicket : lowTicket.commission}
-                notPaid={pcnPays}
+                amount={lowTicket.commission}
               />
             </div>
           </>
@@ -465,11 +458,9 @@ function Departments({ data }: { data: CommissionsResponse }) {
         title="Affiliates"
         note={
           `Flat ${pct(rates.lowTicket)} of the cash, every day of the week, no fees. ` +
-          (data.pcnPays
-            ? "Paid on what each rep entered in Affiliate PCN, at the set payouts. Self checkout deals pay nobody. Attributed is what the portal tracked, for comparison."
-            : `Logged is what each rep entered in Affiliate PCN. Attributed is what the affiliate portal ` +
-              `actually tracked under their link, and it is what pays. ` +
-              `By Affiliate PCN the team would be at ${money(totals.lowTicketSubmittedCommission)}.`)
+          `Logged is what each rep entered in Affiliate PCN. Attributed is what the partner sites ` +
+          `actually tracked, and it is what pays. ` +
+          `By Affiliate PCN the team would be at ${money(totals.lowTicketSubmittedCommission)}.`
         }
         total={totals.lowTicketCommission}
         columns={["Logged (PCN)", `${pct(rates.lowTicket)} Of Logged`, "Attribution Rate", "Attributed", "Commission"]}
@@ -586,7 +577,7 @@ export function CommissionsBoard({
 
   const today = easternDateString();
   const clawbackDate = period && today >= period.start && today <= period.end ? today : period?.end ?? today;
-  const status = data ? payoutStatus(period?.end, data.portalSyncedAt, data.pcnPays) : null;
+  const status = data ? payoutStatus(period?.end, data.portalSyncedAt) : null;
 
   // Reps with only submitted (unattributed) sales still show, at $0, so the gap is visible.
   const reps = data?.byRep ?? [];
@@ -675,7 +666,6 @@ export function CommissionsBoard({
                 clawbackDate={clawbackDate}
                 onChanged={refresh}
                 rates={data.rates}
-                pcnPays={data.pcnPays}
               />
             ))
           : null}

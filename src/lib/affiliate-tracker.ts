@@ -55,6 +55,8 @@ export type TrackerEvent = {
   cash: number;
   billing: "monthly" | "yearly" | null;
   plan: string | null;
+  /** The rep's Shared ID, when the link carried one. */
+  sharedId?: string | null;
   source: "affiliateconsulting" | "launchpartners" | "scorecard";
 };
 
@@ -124,6 +126,7 @@ type AffconRow = {
   billing_period: string | null;
   plan: string | null;
   affiliate_local_date: string | null;
+  sub_id_2: string | null;
 };
 type AffconAffiliate = { id: string; name: string; slug: string };
 
@@ -136,7 +139,7 @@ async function affconFetch<T>(path: string, token: string): Promise<T> {
   return res.json() as Promise<T>;
 }
 
-async function loadAffcon(): Promise<{ events: TrackerEvent[]; extraAccounts: { key: string; label: string }[] }> {
+export async function loadAffcon(): Promise<{ events: TrackerEvent[]; extraAccounts: { key: string; label: string }[] }> {
   const token = await affconLogin();
   const affiliates = await affconFetch<AffconAffiliate[]>("/rest/v1/affiliates?select=id,name,slug", token);
   const keyById = new Map<string, string>();
@@ -148,7 +151,7 @@ async function loadAffcon(): Promise<{ events: TrackerEvent[]; extraAccounts: { 
   }
   const ids = affiliates.filter((a) => ACCOUNTS.some((x) => x.affconId === a.id)).map((a) => a.id).join(",");
   if (!ids) return { events: [], extraAccounts: [] };
-  const select = "action_id,affiliate_id,brand,event_type,status,commission_amount,billing_period,plan,affiliate_local_date";
+  const select = "action_id,affiliate_id,brand,event_type,status,commission_amount,billing_period,plan,affiliate_local_date,sub_id_2";
   const rows: AffconRow[] = [];
   for (let offset = 0; offset < 200_000; offset += 1000) {
     const page = await affconFetch<AffconRow[]>(
@@ -175,6 +178,7 @@ async function loadAffcon(): Promise<{ events: TrackerEvent[]; extraAccounts: { 
         cash: Number(r.commission_amount) || 0,
         billing: bp.startsWith("month") ? "monthly" : bp.startsWith("year") || bp.startsWith("annual") ? "yearly" : null,
         plan: r.plan,
+        sharedId: r.sub_id_2?.trim() || null,
         source: "affiliateconsulting",
       };
     });

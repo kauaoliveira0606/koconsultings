@@ -37,8 +37,6 @@ type MetricsResponse = {
   financingFees: number | null;
   financedCash: number | null;
   lowTicketCommission: number | null;
-  /** Affiliate cash with no rep on the PCN: no commission on it. */
-  selfCheckoutCash: number;
   highTicketCommission: number | null;
   /** High ticket cash on deals nobody set: closer's 10% only. */
   noSetterCash: number;
@@ -216,7 +214,7 @@ export default function OverviewPage() {
         </div>
         <div className="mt-3 flex flex-wrap gap-4 text-xs text-[var(--text-muted)]">
           <span>
-            Affiliate commission (10%, {formatStatValue(metrics?.selfCheckoutCash, "currency")} self checkout left out):{" "}
+            Affiliate commission (10% of attributed cash):{" "}
             <span className="font-semibold text-[var(--text)]">
               {formatStatValue(metrics?.lowTicketCommission, "currency")}
             </span>

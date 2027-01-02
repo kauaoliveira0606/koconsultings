@@ -42,6 +42,14 @@ describe("Aaron's numbers", () => {
     expect(out.filter((s) => s.rep === "Ewan").length).toBe(5);
     expect(out.filter((s) => s.rep === null).length).toBe(2);
   });
+  it("waits out Shopify's trial, and keeps the rep the site names", () => {
+    const out = assignPartnerSales(
+      [{ date: "2027-01-02", brand: "shopify", cash: 90 }, { date: "2027-01-02", brand: "shopify", cash: 81, rep: "Max" }, { date: "2027-01-08", brand: "shopify", cash: 90 }],
+      [{ date: "2026-12-29", brand: "shopify", rep: "Trask", cash: 81 }, { date: "2026-12-29", brand: "shopify", rep: "jeven", cash: 90 }, { date: "2027-01-08", brand: "shopify", rep: "Trask", cash: 90 }],
+      () => 4,
+    );
+    expect(out.map((s) => s.rep)).toEqual(["jeven", "Max", null]);
+  });
   it("writes to his own Scorecard columns, and a day Cortana has no leads for keeps the typed ones", () => {
     expect(aaronColumns({ "Affiliate – Cash Collected (Organic)": 130, "GoHighLevel – Signups": 1, "Shopify – Signups": 0 })).toEqual({ "Cash Collected - Low ticket": 130, "GoHighLevel – Signups": 1 });
     const source = { source: "Direct", leads: 0, spend: 0, impressions: 0, linkClicks: 0, lpViews: 0, video3s: 0, thruplays: 0, frequency: null, orders: 1, orderCash: 20 };

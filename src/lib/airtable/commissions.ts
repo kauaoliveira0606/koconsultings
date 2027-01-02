@@ -4,9 +4,9 @@ import { parseDateOnly, parseNumericText } from "./parse";
 import { isDateInRange, toEasternDateOnly, type ResolvedRange } from "@/lib/date-range";
 import { AFFILIATE_COMMISSION_RATE, aaronPcnSoftware, isSelfCheckout, payout } from "@/lib/affiliate-payouts";
 import { hasNoSetter } from "@/lib/high-ticket-commission";
-import { PCN_CASH_FROM } from "@/lib/agency";
-import { brandMatcher } from "@/lib/attribution";
-import { loadLaunchPartners, normalizeBrand } from "@/lib/affiliate-tracker";
+import { attributionWaitDays, brandMatcher } from "@/lib/attribution";
+import { staleWhileRevalidate } from "@/lib/swr-cache";
+import { loadAffcon, loadLaunchPartners, normalizeBrand } from "@/lib/affiliate-tracker";
 import { assignPartnerSales, type PartnerSale } from "@/lib/partner-sales";
 import { DEAL_FEE_RATES, type DealFeeRates } from "@/lib/deal-fee-rates";
 
@@ -21,9 +21,8 @@ import { DEAL_FEE_RATES, type DealFeeRates } from "@/lib/deal-fee-rates";
  *                     Shared ID ("Affiliate Portal By Rep", synced daily by the
  *                     n8n Base44/Wix Attribution Collector; sub_id_2 = the rep).
  *  - Submitted cash = what the rep logged themselves in "Affiliate PCN".
- * Bronson pays on the PCN instead from `pcnPaysFrom` (user, 2027-01-01), at the set
- * payouts, with self checkout deals left out. Aaron always pays on attributed cash (user,
- * 2027-01-01); his GoHighLevel sales come from the partner site (`partnerSales`).
+ * Always attributed cash, never the PCN (user, 2027-01-02, both offers). Tools the portal
+ * table doesn't have come from the partner sites (`partnerSales`).
  *
  * High ticket ("Post Call Note"): closer 10%, setter 5% of cash collected
  * after fees: the offer's processing rate on every deal (2.5%), plus
@@ -68,8 +67,8 @@ export type CommissionsOffer = {
   attributionBrands?: string[];
   /** Sales from a partner site the portal table doesn't have. Each goes to the rep who logged it. */
   partnerSales?: () => Promise<PartnerSale[]>;
-  /** From this day affiliate commission is paid on the Affiliate PCN, not the portal. Starts on a pay period. */
-  pcnPaysFrom?: string;
+  /** First day those sales pay. Earlier periods were closed without them. */
+  partnerSalesFrom?: string;
 };
 
 /** Where the lead behind a sale came from, by matching its email to the Leads table. */
@@ -86,7 +85,20 @@ export const COMMISSIONS_OFFERS = {
     feeRates: DEAL_FEE_RATES.bronson,
     sharedIdTrackingStart: "2026-09-08",
     leadsTableId: "tbl4E1VNyL7ZbTi5C",
-    pcnPaysFrom: PCN_CASH_FROM,
+    // The portal table only has Base44 and Wix.
+    partnerSales: () =>
+      staleWhileRevalidate(
+        "bronson-partner-sales",
+        async () => {
+          const [ghl, affcon] = await Promise.all([loadLaunchPartners(), loadAffcon()]);
+          return [...ghl, ...affcon.events.filter((e) => e.brand === "shopify")]
+            .filter((e) => e.account === "ad-ventur" && e.type === "purchase" && !e.reversed)
+            .map((e) => ({ date: e.date, brand: e.brand, cash: e.cash, rep: e.sharedId ?? null }));
+        },
+        10 * 60,
+        2 * 24 * 60 * 60,
+      ),
+    partnerSalesFrom: "2027-01-01",
     attributionBrands: ["base44"],
   },
   aval: {
@@ -156,7 +168,7 @@ export type LowTicketRepRow = {
   ratedLogged: number;
   /** ratedTracked / ratedLogged — same definition as the Overview attribution rate. */
   attributionRate: number | null;
-  /** Paid on real (attributed) cash, or on submitted cash from `pcnPaysFrom`. */
+  /** Paid on real (attributed) cash. */
   commission: number;
   /** What the same rate would pay on the cash the rep logged in Affiliate PCN. */
   submittedCommission: number;
@@ -243,8 +255,6 @@ export type CommissionsResponse = {
     highTicketFinancingFee: number;
   };
   sharedIdTrackingStart: string;
-  /** Every day in this range pays affiliate commission on the Affiliate PCN. */
-  pcnPays: boolean;
   totals: {
     commission: number;
     lowTicketCommission: number;
@@ -391,10 +401,14 @@ async function partnerRecords(offer: CommissionsOffer, pcn: PcnRecord[]): Promis
     const rep = text(f[offer.affiliatePcnRepField]);
     const date = rowEasternDate(f.Date, createdTime);
     if (!rep || !date || isSelfCheckout(rep)) return [];
-    const software = offer.pcnSoftware?.(f, parseNumericText(f[offer.affiliatePcnCashField])) ?? text(f["Which software"]);
-    return [{ date, rep, brand: normalizeBrand(software) }];
+    const logged = parseNumericText(f[offer.affiliatePcnCashField]);
+    const software = offer.pcnSoftware?.(f, logged) ?? text(f["Which software"]);
+    const brand = normalizeBrand(software);
+    return [{ date, rep, brand, cash: payout({ software, plan: text(f["Plan?"]), leadPhone: text(f["Phone Number"] ?? f["Phone number"]), cpaCash: logged }) }];
   });
-  return assignPartnerSales(await offer.partnerSales(), deals).map((s) => ({
+  const from = offer.partnerSalesFrom ?? "";
+  const sales = assignPartnerSales(await offer.partnerSales(), deals, attributionWaitDays).filter((s) => s.date >= from);
+  return sales.map((s) => ({
     fields: { Date: s.date, Brand: s.brand, "Shared ID": s.rep ?? UNASSIGNED_SHARED_ID, Purchases: 1, Commission: s.cash },
   }));
 }
@@ -482,7 +496,6 @@ async function computeCommissions(
   }));
 
   const rated = offer.attributionBrands ? brandMatcher(offer.attributionBrands) : () => true;
-  const paysOnPcn = (date: string) => !!offer.pcnPaysFrom && date >= offer.pcnPaysFrom;
 
   // Submitted side first: it also gives each rep's paid share per pay period,
   // which is what splits their real (portal) commission into paid vs organic.
@@ -494,10 +507,7 @@ async function computeCommissions(
     if (!rep || !date || isSelfCheckout(rep)) continue;
     const logged = parseNumericText(f[offer.affiliatePcnCashField]);
     const software = offer.pcnSoftware ? offer.pcnSoftware(f, logged) : text(f["Which software"]);
-    const pcnPays = paysOnPcn(date);
-    const cash = pcnPays
-      ? payout({ software, plan: text(f["Plan?"]), leadPhone: text(f["Phone Number"]), cpaCash: logged })
-      : (logged ?? 0);
+    const cash = logged ?? 0;
     const email = normalizeEmail(f["lead email"] ?? f["Lead Email"]);
     const source = paidSplit ? leadSource(email) : "organic";
 
@@ -513,15 +523,6 @@ async function computeCommissions(
     if (rated(software)) row.ratedLogged += 1;
     row.submittedCash += cash;
     if (source === "paid") row.submittedPaidCash += cash;
-    if (pcnPays) {
-      const commission = cash * LOW_TICKET_RATE;
-      row.commission += commission;
-      addAll(date, commission);
-      if (source === "paid") {
-        row.paidCommission += commission;
-        addPaid(date, commission);
-      }
-    }
     if (source === "unmatched") {
       row.submittedUnmatchedSales += 1;
       unmatchedLeads.push({
@@ -561,7 +562,6 @@ async function computeCommissions(
     row.reversedSales += parseNumericText(f["Reversed Purchases"]) ?? 0;
     row.reversedCash += parseNumericText(f["Reversed Commission"]) ?? 0;
     if (rated(text(f.Brand))) row.ratedTracked += sales + (parseNumericText(f["Reversed Purchases"]) ?? 0);
-    if (paysOnPcn(date)) continue;
     row.commission += cash * LOW_TICKET_RATE;
     addAll(date, cash * LOW_TICKET_RATE);
     if (paidSplit) {
@@ -768,7 +768,6 @@ async function computeCommissions(
       highTicketFinancingFee: offer.feeRates.financing,
     },
     sharedIdTrackingStart: offer.sharedIdTrackingStart,
-    pcnPays: !!range.start && paysOnPcn(range.start),
     totals: {
       commission: lowTicketCommission + highTicketCommission - clawbackTotal,
       lowTicketCommission,
