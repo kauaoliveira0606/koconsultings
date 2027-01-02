@@ -10,7 +10,7 @@ type RefundRow = {
  * Puts each day's refunds + chargebacks on its row, split by traffic. The daily form
  * doesn't say which traffic a refund came from, so each one is split like that month's
  * cash: a month that was 70% paid puts 70% of its refunds on paid. A month with no cash
- * puts them on paid. Bronson only: they come off his profit and the agency split (user, 2027-01-01).
+ * puts them on paid. They come off the profit and the agency split, Bronson and Aaron (user, 2027-01-01).
  */
 export function withRefunds(rows: DailyOfferRow[], marketing: RefundRow[]): DailyOfferRow[] {
   const months = new Map<string, { paid: number; organic: number }>();

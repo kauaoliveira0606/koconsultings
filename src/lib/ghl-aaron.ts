@@ -6,6 +6,7 @@
 
 const GHL_API = "https://services.leadconnectorhq.com";
 
+import { PAID_TAGS } from "@/lib/connection-rate";
 export type AaronContactInfo = { ids: string[]; paid: boolean; organic: boolean };
 
 /** Every Aaron GHL contact id per email (lowercased), and whether any of them is tagged paid / organic; one person can be two contacts. */
@@ -28,8 +29,8 @@ export async function aaronContacts(emails: string[]): Promise<Record<string, Aa
         if (!res.ok) throw new Error(`GHL contact search failed (${res.status})`);
         const { contacts } = (await res.json()) as { contacts: { id: string; tags?: string[] }[] };
         const tags = new Set(contacts.flatMap((c) => (c.tags ?? []).map((t) => t.trim().toLowerCase())));
-        // The n8n opt-in workflow tags "base44 paid" / "base44 organic".
-        out[email] = { ids: contacts.map((c) => c.id), paid: tags.has("paid") || tags.has("base44 paid"), organic: tags.has("organic") || tags.has("base44 organic") };
+        // The n8n opt-in workflows tag "base44 paid" / "base44 organic" / "remote quiz" (paid).
+        out[email] = { ids: contacts.map((c) => c.id), paid: tags.has("paid") || PAID_TAGS.some((t) => tags.has(t)), organic: tags.has("organic") || tags.has("base44 organic") };
       }),
     );
   }

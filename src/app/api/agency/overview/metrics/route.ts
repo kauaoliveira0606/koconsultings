@@ -5,7 +5,8 @@ import {
   BRONSON_BASE_ID,
   getMarketingDailyMetrics as getBronsonMarketingDailyMetrics,
 } from "@/lib/airtable/tables";
-import { AARON_BASE_ID, getAaronMarketingDailyMetrics } from "@/lib/airtable/tables-aaron";
+import { getAaronRows } from "@/lib/aaron-rows";
+import { getAaronMarketingDailyMetrics } from "@/lib/airtable/tables-aaron";
 import {
   EXPENSE_TABLES,
   effectiveExpenses,
@@ -76,7 +77,6 @@ export async function GET(request: NextRequest) {
     bronsonCommissions,
     bronsonPortalCash,
     bronsonFinanced,
-    aaronFinanced,
   ] = await Promise.all([
     getBronsonMarketingDailyMetrics(),
     getAaronMarketingDailyMetrics(),
@@ -85,7 +85,6 @@ export async function GET(request: NextRequest) {
     getCommissionsByDay(COMMISSIONS_OFFERS.bronson),
     getPortalCashByDay(COMMISSIONS_OFFERS.bronson),
     getFinancedHighTicketCashByDay(BRONSON_BASE_ID),
-    getFinancedHighTicketCashByDay(AARON_BASE_ID),
   ]);
 
   // Everything — cash, ad spend, Paid/Organic splits — comes straight from
@@ -120,9 +119,9 @@ export async function GET(request: NextRequest) {
   ), bronsonMarketing);
   // Aaron (user 2026-12-16): 70% of paid profit, 30% of organic profit, for all
   // of his history. Logged cash from his Marketing Daily Metrics form; the sales
-  // team payout is the usual cash-based commission (10%/20% LT, 15% HT).
+  // team payout is 10% of affiliate cash every day, and 10% closer + 5% setter on high ticket.
   // Bills are split 50/50 on their own, outside the 70/30 (AARON_DEAL.expenseShare).
-  const aaronAllRows = withDealFees(buildDailyOfferRows(aaronMarketing, aaronBills), aaronFinanced, DEAL_FEE_RATES.aaron);
+  const aaronAllRows = await getAaronRows(aaronBills);
   // Andy (user 2026-12-16): 7.5% organic, 7.5% paid doubling to 15% in a month
   // over $100K paid cash. His data was deleted in Oct 2026 and isn't connected
   // yet, so his rows are empty and his card shows $0 until it is.

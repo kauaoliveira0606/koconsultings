@@ -265,6 +265,8 @@ export type MarketingFormOptions = {
    * "Opt In Rate (Webinar)" are webinar registrations.
    */
   leadsColumnsAreOptInsFrom?: string;
+  /** Aaron: low ticket cash per day, all paid traffic. */
+  frontEndCash?: () => Promise<Map<string, number>>;
   /** Bronson: templates and Bronson AI sold on Whop count as cash on their day. */
   includeWhopCash?: boolean;
 };
@@ -324,10 +326,10 @@ export function createAirtableTables(
       byDate.set(date, {
         refundCount: addNullable(day?.refundCount ?? null, parseNumericText(r.fields["Refund count"])),
         refundDollars: addNullable(day?.refundDollars ?? null, parseNumericText(r.fields["Refund dollars"])),
-        chargebackCount: addNullable(day?.chargebackCount ?? null, parseNumericText(r.fields["Chargebacks"])),
+        chargebackCount: addNullable(day?.chargebackCount ?? null, parseNumericText(r.fields["Chargebacks"] ?? r.fields["Disputes"])),
         chargebackDollars: addNullable(
           day?.chargebackDollars ?? null,
-          parseNumericText(r.fields["Chargebacks dollars"])
+          parseNumericText(r.fields["Chargebacks dollars"] ?? r.fields["Dispute dollars"])
         ),
       });
     }
@@ -359,7 +361,7 @@ export function createAirtableTables(
    * old refund columns only count on days that table has no row for.
    */
   async function getMarketingDailyMetrics(): Promise<MarketingDailyMetricRow[]> {
-    const [rawFormRecords, vslByDate, htVslByDate, refundsByDate, whopByDate, affiliateByDate, cortanaByDate] = await Promise.all([
+    const [rawFormRecords, vslByDate, htVslByDate, refundsByDate, whopByDate, affiliateByDate, cortanaByDate, frontEndByDate] = await Promise.all([
       airtableListAll<Record<string, unknown>>(baseId, tableIds.marketingDailyMetrics),
       getVslDailyStats(tableIds.vslDailyStats),
       getVslDailyStats(tableIds.htVslDailyStats),
@@ -368,11 +370,12 @@ export function createAirtableTables(
       getAffiliateDays(),
       // Ad spend live from Cortana, so today has it before the 4 AM fill.
       formOptions.includeWhopCash ? getCortanaDays() : new Map<string, { spend: number }>(),
+      formOptions.frontEndCash?.() ?? new Map<string, number>(),
     ]);
     const formRecords = mergeSameDateRecords(rawFormRecords);
     const formDates = new Set(formRecords.map((r) => parseDateOnly(r.fields.Date)));
     const extraDates = new Set(
-      [...vslByDate.keys(), ...htVslByDate.keys(), ...refundsByDate.keys(), ...whopByDate.keys(), ...affiliateByDate.keys(), ...cortanaByDate.keys()].filter(
+      [...vslByDate.keys(), ...htVslByDate.keys(), ...refundsByDate.keys(), ...whopByDate.keys(), ...affiliateByDate.keys(), ...cortanaByDate.keys(), ...frontEndByDate.keys()].filter(
         (date) => !formDates.has(date)
       )
     );
@@ -443,7 +446,14 @@ export function createAirtableTables(
     return withRefunds.map((row) => {
       const whop = row.date ? whopByDate.get(row.date) : undefined;
       const spend = row.date ? cortanaByDate.get(row.date)?.spend : undefined;
-      return { ...row, ...(whop ? whopCashFields(whop, row) : {}), ...(spend ? { adSpendMeta: spend } : {}) };
+      const frontEnd = row.date ? frontEndByDate.get(row.date) : undefined;
+      return {
+        ...row,
+        ...(whop ? whopCashFields(whop, row) : {}),
+        ...(spend ? { adSpendMeta: spend } : {}),
+        // Low ticket sits inside the add-on cash, as it does for Bronson, so every total picks it up.
+        ...(frontEnd ? { frontEndCash: frontEnd, addOnCashPaid: frontEnd } : {}),
+      };
     });
   }
 

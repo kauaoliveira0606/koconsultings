@@ -1,29 +1,11 @@
-import { getLiveCashToday } from "@/lib/airtable/live-cash";
-import { AARON_BASE_ID } from "@/lib/airtable/tables-aaron";
+import { aaronCash } from "@/lib/aaron-live-cash";
+import { easternDateString } from "@/lib/date-range";
 
-// Polled every minute by the Live Cash Today card; the Airtable walk itself
-// is still shared through the 60s table cache.
+// Polled every minute by the Live Cash Today card; the Airtable walk is shared
+// through the 60s table cache, and GHL is read at most every 10 minutes.
 export const dynamic = "force-dynamic";
 
 export async function GET() {
-  return Response.json(
-    await getLiveCashToday({
-      postCallNotes: {
-        baseId: AARON_BASE_ID,
-        tableId: "tbltiRXQvojxiTJaM",
-        cashFields: ["Cash Collected"],
-      },
-      affiliatePcn: {
-        baseId: AARON_BASE_ID,
-        tableId: "tblFZy89IvQ6Dcsl0",
-        cashFields: ["CPA?"],
-      },
-      followUpPayments: {
-        baseId: AARON_BASE_ID,
-        tableId: "tblIv06rB4qG0msnZ",
-        dateField: "Payment Collected Date",
-        cashFields: ["Cash Collected"],
-      },
-    })
-  );
+  const date = easternDateString();
+  return Response.json({ date, ...(await aaronCash(date, date)), fetchedAt: new Date().toISOString() });
 }

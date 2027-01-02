@@ -1,3 +1,4 @@
+import { orderCashByDay, type LowTicketOrder } from "@/lib/low-ticket-orders";
 import { airtableListAll, airtableListAllIncremental } from "./client";
 import {
   createAirtableTables,
@@ -7,6 +8,7 @@ import {
   type ConnectedCallRow,
   type TableIds,
 } from "./tables";
+import { aaronPcnSoftware } from "@/lib/affiliate-payouts";
 import { parseDateOnly, parseNumericText } from "./parse";
 
 export const AARON_BASE_ID = "appuxfqSlDCFgNzn0"; // "Aaron" base (Remote Sales HQ)
@@ -34,7 +36,22 @@ export const {
 } = createAirtableTables(AARON_BASE_ID, AARON_TABLE_IDS, {
   plainColumnsAreOrganic: true,
   leadsColumnsAreOptIns: true,
+  frontEndCash: async () => orderCashByDay(await getAaronOrders()),
 });
+
+// The quiz on remotesaleshq.io/remote: n8n SjGb0KWpkNJUYKVP adds a row per Whop payment, the page counts its own visitors.
+const AARON_ORDERS_TABLE_ID = "tbl4F4Xjyb3iFOG2u";
+export const AARON_VISITORS_TABLE_ID = "tblHZcq5pED5xvrHC";
+
+export async function getAaronOrders(): Promise<LowTicketOrder[]> {
+  const records = await airtableListAll<Record<string, unknown>>(AARON_BASE_ID, AARON_ORDERS_TABLE_ID);
+  return records.map(({ fields: f }) => ({
+    date: parseDateOnly(f.Date),
+    product: (f.Product as string) ?? null,
+    email: (f.Email as string) ?? null,
+    phone: (f.Phone as string) ?? null,
+  }));
+}
 
 // One row per lead per Eastern-time day with a 1+ minute GHL phone call,
 // written hourly by the n8n "Aaron · Connected Calls Collector (GHL →
@@ -266,8 +283,7 @@ export async function getAaronAffiliatePcn(): Promise<AaronAffiliatePcnRow[]> {
     return {
       id: r.id,
       date: parseDateOnly(f.Date),
-      // Aaron's PCN form has no "Which Software" field; Base44 is the only affiliate product.
-      brand: (f["Which Software"] as string) ?? "base44",
+      brand: aaronPcnSoftware(f, parseNumericText(f["CPA?"])),
       plan: (f["Plan?"] as string) ?? null,
       repName: (f["Your Name"] as string) ?? null,
       leadName: (f["Lead Name"] as string) ?? null,

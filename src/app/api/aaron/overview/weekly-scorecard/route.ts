@@ -9,13 +9,16 @@ import {
   getAaronMarketingDailyMetrics,
   getAaronSpeedToLead,
 } from "@/lib/airtable/tables-aaron";
+import { getAaronFrontEndData } from "@/lib/aaron-front-end";
+import { isBase44Close } from "@/lib/bronson-funnel";
 import { closedDeals } from "@/lib/closed-people";
 import { AARON_SCORECARD_LAYOUT, buildWeeklyScorecard } from "@/lib/weekly-scorecard";
 import { aaronScorecardInputs, matchCalledContact } from "@/lib/aaron-funnel";
 import { easternDateString } from "@/lib/date-range";
 import { applyWorkingHours, dedupeByPhone } from "@/lib/sales-team-metrics";
 import { getAaronGoals } from "@/lib/goals-aaron";
-import { CONNECTION_TRACKING_START } from "../connection-rate/route";
+import { AARON_FRONT_END_METRICS, frontEndScorecardGroup } from "@/lib/front-end-metrics";
+import { AARON_CONNECTION_FROM, getGhlConnection } from "@/lib/ghl-connection";
 import { BRANDS, DATA_FLOOR } from "../attribution/route";
 
 export const revalidate = 60;
@@ -44,14 +47,23 @@ export async function GET(request: NextRequest) {
   ]);
   const payload = await buildWeeklyScorecard(marketing, leads, eod, closer, weekStart, new Date(), goals, {
     layout: AARON_SCORECARD_LAYOUT,
-    pcn,
+    pcn: pcn.filter((r) => isBase44Close({ software: r.brand })),
     connected,
     closes: { deals: closedDeals(pcn), tagged: false },
     speedToLead: applyWorkingHours(dedupeByPhone(speed)),
-    connectionTrackingStart: CONNECTION_TRACKING_START,
+    connectionTrackingStart: AARON_CONNECTION_FROM,
+    connectionByDay: await getGhlConnection("aaron").catch((err) => {
+      console.error("Aaron GHL connection rate", err);
+      return undefined;
+    }),
     bookings: webinar && matchCalledContact(webinar.bookings, connected),
     registrants: webinar?.registrants,
     attribution: { portal, pcn, brands: BRANDS, dataFloor: DATA_FLOOR, daily: true },
   });
+  try {
+    payload.groups.splice(1, 0, frontEndScorecardGroup(await getAaronFrontEndData(), payload.dayDates, undefined, AARON_FRONT_END_METRICS));
+  } catch (err) {
+    console.error("Aaron front end scorecard rows", err);
+  }
   return Response.json(payload);
 }

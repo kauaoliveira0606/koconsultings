@@ -192,7 +192,7 @@ export type LeadsByDay = Map<string, { paid: number; organic: number }>;
 const NO_LEADS = Object.fromEntries(["total", "paid", "organic", "paidOptIns", "buyers"].map((k) => [k, { leads: 0, connected: 0 }])) as ConnectionDay;
 
 export type ScorecardExtras = {
-  /** Connection per opt-in day straight from GHL; wins on the days it has (Bronson). */
+  /** Connection per opt-in day straight from GHL; wins on the days it has. */
   connectionByDay?: GhlConnection;
   /** Paid and organic leads per day from Cortana; wins over the Leads table on the days it has (Bronson). */
   leadsByDay?: LeadsByDay;
@@ -1789,6 +1789,14 @@ export const AVAL_PACING_ROWS = {
   rates: ["roasTotal", "costPerLeadMeta", "cpaLowTicket"],
 };
 
+const USA_LABELS = {
+  yearlyShare: "Yearly Split % (Base44)",
+  connectionRate: "Connection Rate (USA, 1+ min call)",
+  connectionRateBuyers: "↳ Connection Rate USA (Buyers, Paid)",
+  connectionRatePaid: "↳ Connection Rate USA (Opt-Ins, Paid)",
+  connectionRateOrganic: "↳ Connection Rate USA (Opt-Ins, Organic)",
+};
+
 /**
  * Aaron's scorecard (Remote Sales HQ): no webinar. Free course opt-in -> Base44
  * affiliate (monthly / yearly) -> high ticket VSL and call. Same rows as
@@ -1822,6 +1830,7 @@ export const AARON_SCORECARD_LAYOUT: ScorecardLayout = [
       "pickups",
       "pickupRate",
       "connectionRate",
+      "connectionRateBuyers",
       "connectionRatePaid",
       "connectionRateOrganic",
       "softwarePitched",
@@ -1848,6 +1857,7 @@ export const AARON_SCORECARD_LAYOUT: ScorecardLayout = [
       "attributionRate",
       "htBookingRateFromLt",
     ],
+    labels: USA_LABELS,
   },
   {
     emoji: "📣",
@@ -1922,15 +1932,7 @@ const isVslRow = (key: string) => /vsl/i.test(key);
 export const BRONSON_SCORECARD_LAYOUT: ScorecardLayout = AARON_SCORECARD_LAYOUT.map((g) => ({
   ...g,
   title: g.title === "VSL (High Ticket)" ? "High Ticket" : g.title,
-  keys: g.keys.filter((k) => !isVslRow(k)).flatMap((k) => (k === "connectionRatePaid" ? ["connectionRateBuyers", k] : [k])),
-  labels: {
-    ...g.labels,
-    yearlyShare: "Yearly Split % (Base44)",
-    connectionRate: "Connection Rate (USA, 1+ min call)",
-    connectionRateBuyers: "↳ Connection Rate USA (Buyers, Paid)",
-    connectionRatePaid: "↳ Connection Rate USA (Opt-Ins, Paid)",
-    connectionRateOrganic: "↳ Connection Rate USA (Opt-Ins, Organic)",
-  },
+  keys: g.keys.filter((k) => !isVslRow(k)),
 }));
 
 /** Bronson's pacing rows: same as Aaron's. */

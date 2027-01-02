@@ -1,6 +1,5 @@
 "use client";
 
-import type { ReactNode } from "react";
 import { DashboardSection } from "@/components/dashboard/StatCardGrid";
 import { RevenueBreakdown, addCash } from "@/components/dashboard/RevenueBreakdown";
 import { OfferSplitSection } from "@/components/dashboard/OfferSplitSection";
@@ -10,6 +9,7 @@ import { FrontEndSection } from "@/components/dashboard/FrontEndSection";
 import { AffiliateAttribution, AffiliateFunnelSections } from "@/components/dashboard/AffiliateSections";
 import { kpiLabel, kpiStatus } from "@/components/dashboard/kpi-goal";
 import { MetricGroups } from "@/components/dashboard/MetricGroups";
+import { OfferGroup } from "@/components/dashboard/OfferGroup";
 import { HeroStat } from "@/components/dashboard/HeroStat";
 import { rangePeriodLabel } from "@/lib/range-label";
 import { RateColumns } from "@/components/dashboard/RateColumns";
@@ -114,16 +114,6 @@ type MetricsResponse = {
   cashAfterRefunds: number | null;
   refundChargebackRate: number | null;
 };
-
-/** Everything about one offer under one large heading, so the three never mix. */
-function OfferGroup({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <div className="mt-16 border-t border-[var(--panel-border)] pt-8">
-      <h2 className="mb-6 text-2xl font-bold tracking-tight text-[var(--text-strong)]">{title}</h2>
-      <div>{children}</div>
-    </div>
-  );
-}
 
 export default function OverviewPage() {
   const { range, setRange } = useSharedRange();

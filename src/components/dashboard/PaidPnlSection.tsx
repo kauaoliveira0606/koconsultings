@@ -44,13 +44,16 @@ function PnlCard({
 export function PaidPnlSection({
   apiPath,
   range,
+  offer = "bronson",
 }: {
+  offer?: "bronson" | "aaron";
   apiPath: string;
   range: RangeState;
 }) {
   const { data } = useSectionData<PaidPnl>(apiPath, range);
   const money = (value: number | undefined) =>
     formatStatValue(value, "currency");
+  const aaron = offer === "aaron";
   return (
     <>
       <DashboardSection title="PNL (Paid Traffic)">
@@ -58,7 +61,7 @@ export function PaidPnlSection({
           <PnlCard
             label="Cash Collected"
             value={data?.cash}
-            subtext={`Low ticket ${money(data?.paidCashFrontEnd)} + affiliate ${money(data?.paidCashLowTicket)} (${money(data?.loggedLowTicketPaid)} logged) + high ticket ${money(data?.paidCashHighTicket)}${data && data.paidCashAi + data.paidCashAddOns ? ` + past offers ${money(data.paidCashAi + data.paidCashAddOns)}` : ""}${data?.paidCashVip ? ` + past VIP ${money(data.paidCashVip)}` : ""}.`}
+            subtext={`Low ticket ${money(data?.paidCashFrontEnd)} + affiliate ${money(data?.paidCashLowTicket)}${aaron ? "" : ` (${money(data?.loggedLowTicketPaid)} logged)`} + high ticket ${money(data?.paidCashHighTicket)}${data && data.paidCashAi + data.paidCashAddOns ? ` + past offers ${money(data.paidCashAi + data.paidCashAddOns)}` : ""}${data?.paidCashVip ? ` + past VIP ${money(data.paidCashVip)}` : ""}.`}
           />
           <PnlCard
             label="Sales Team Commission"
@@ -70,7 +73,7 @@ export function PaidPnlSection({
           <PnlCard
             label="Expenses"
             value={data?.expenses}
-            subtext="Monthly bills, booked on the 1st."
+            subtext={aaron ? "Monthly bills, split 50/50 on their own. Not taken off the profit here." : "Monthly bills, booked on the 1st."}
             cost
           />
           <PnlCard
@@ -88,7 +91,7 @@ export function PaidPnlSection({
           <PnlCard
             label="Paid Profit"
             value={data?.profit}
-            subtext="Cash minus commission, ad spend, expenses, fees and refunds."
+            subtext={aaron ? "Cash minus commission, ad spend, fees and refunds. Your 70% is taken on this." : "Cash minus commission, ad spend, expenses, fees and refunds."}
           />
         </div>
       </DashboardSection>
@@ -106,11 +109,13 @@ export function PaidPnlSection({
             subtext="2.5% processing on high ticket, plus 15% on financed high ticket deals."
             cost
           />
-          <PnlCard
-            label="Organic After Fees + Refunds"
-            value={data ? data.organicCash - data.organicFees - data.organicRefunds : undefined}
-            subtext="What your 20% is taken on."
-          />
+          {aaron ? null : (
+            <PnlCard
+              label="Organic After Fees + Refunds"
+              value={data ? data.organicCash - data.organicFees - data.organicRefunds : undefined}
+              subtext="What your 20% is taken on."
+            />
+          )}
           <PnlCard
             label="Sales Team Commission"
             value={data?.organicCommission}
@@ -126,12 +131,12 @@ export function PaidPnlSection({
           <PnlCard
             label="Organic Profit"
             value={data?.organicProfit}
-            subtext="Cash minus fees, commission and refunds."
+            subtext={aaron ? "Cash minus fees, commission and refunds. Your 30% is taken on this." : "Cash minus fees, commission and refunds."}
           />
           <PnlCard
             label="Affiliate"
             value={data?.organicCashLowTicket}
-            subtext={`${money(data?.loggedLowTicketOrganic)} logged x ${formatStatValue(data?.lowTicketAttributionRate, "percent")} attribution.`}
+            subtext={aaron ? "As logged on the daily form." : `${money(data?.loggedLowTicketOrganic)} logged x ${formatStatValue(data?.lowTicketAttributionRate, "percent")} attribution.`}
           />
           <PnlCard label="High Ticket" value={data?.organicCashHighTicket} />
           {data?.organicCashVip ? <PnlCard label="Past VIP" value={data.organicCashVip} subtext="From before Dec 15." /> : null}

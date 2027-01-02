@@ -27,13 +27,21 @@ const METRICS: {
   { key: "Hold Rate", label: "Hold Rate", format: "percent", sub: "ThruPlays ÷ 3-second views.", goal: "holdRate" },
 ];
 
-/** Bronson's ad and lead numbers from Cortana, totalled across every campaign. */
-export function AdNumbersSection({ range, period, goals }: { range: RangeState; period: string | null; goals: GoalsConfig | undefined }) {
-  const { data, error } = useSectionData<Record<string, number | null>>("/api/bronson/overview/ads", range);
+/** Aaron's come off the daily form, so only the ones worked out differently are worded differently. */
+const AARON_SUBS: Record<string, string> = {
+  "Leads (Paid)": "From the daily form.",
+  "Leads (Organic)": "From the daily form.",
+  "Cost per Lead (Meta)": "Ad spend ÷ paid leads.",
+  Frequency: "Daily average.",
+};
+
+/** Ad and lead numbers: Bronson's from Cortana, totalled across every campaign; Aaron's from the daily form. */
+export function AdNumbersSection({ offer = "bronson", range, period, goals }: { offer?: "bronson" | "aaron"; range: RangeState; period: string | null; goals: GoalsConfig | undefined }) {
+  const { data, error } = useSectionData<Record<string, number | null>>(`/api/${offer}/overview/ads`, range);
   return (
     <>
       {error && !data ? (
-        <p className="text-sm text-amber-300">Cortana didn&apos;t answer. Refresh in a minute.</p>
+        <p className="text-sm text-amber-300">{offer === "bronson" ? "Cortana" : "Airtable"} didn&apos;t answer. Refresh in a minute.</p>
       ) : (
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
           {METRICS.map((m) => {
@@ -48,7 +56,7 @@ export function AdNumbersSection({ range, period, goals }: { range: RangeState; 
                 value={value}
                 format={m.format}
                 period={period}
-                sub={m.sub}
+                sub={offer === "aaron" ? (AARON_SUBS[m.key] ?? `${m.sub} Daily average.`) : m.sub}
                 status={kpiStatus(value, target, direction, redAt)}
                 goal={kpiLabel(target, direction, m.format)}
               />

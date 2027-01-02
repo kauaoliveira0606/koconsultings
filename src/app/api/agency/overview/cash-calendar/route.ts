@@ -3,7 +3,7 @@ import {
   BRONSON_BASE_ID,
   getMarketingDailyMetrics as getBronsonMarketingDailyMetrics,
 } from "@/lib/airtable/tables";
-import { AARON_BASE_ID, getAaronMarketingDailyMetrics } from "@/lib/airtable/tables-aaron";
+import { getAaronRows } from "@/lib/aaron-rows";
 import {
   EXPENSE_TABLES,
   effectiveExpenses,
@@ -54,22 +54,18 @@ export async function GET(request: NextRequest) {
 
   const [
     bronsonMarketing,
-    aaronMarketing,
     bronsonExpenses,
     aaronExpenses,
     bronsonPaidCommissions,
     bronsonPortalCash,
     bronsonFinanced,
-    aaronFinanced,
   ] = await Promise.all([
     getBronsonMarketingDailyMetrics(),
-    getAaronMarketingDailyMetrics(),
     listExpenses(EXPENSE_TABLES.bronson),
     listExpenses(EXPENSE_TABLES.aaron),
     getPaidCommissionsByDay(COMMISSIONS_OFFERS.bronson),
     getPortalCashByDay(COMMISSIONS_OFFERS.bronson),
     getFinancedHighTicketCashByDay(BRONSON_BASE_ID),
-    getFinancedHighTicketCashByDay(AARON_BASE_ID),
   ]);
 
   // Everything comes straight from each offer's Marketing Daily Metrics
@@ -98,7 +94,7 @@ export async function GET(request: NextRequest) {
   const aaronBills = expensesByMonth(
     withBaselineExpenses(effectiveExpenses(EXPENSE_TABLES.aaron, aaronExpenses), AGENCY_DATA_START.slice(0, 7))
   );
-  const aaronRows = withDealFees(buildDailyOfferRows(aaronMarketing, aaronBills), aaronFinanced, DEAL_FEE_RATES.aaron);
+  const aaronRows = await getAaronRows(aaronBills);
 
   const bronsonAgencyByDay = bronsonAgencyProfitByDay(bronsonRows);
   const aaronAgencyByDay = splitAgencyProfitByDay(aaronRows, AARON_DEAL);

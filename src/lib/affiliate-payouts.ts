@@ -73,11 +73,23 @@ export type PcnDeal = {
   cpaCash: number | null;
 };
 
+/** GoHighLevel's payout: the only tool that pays this much. */
+const GHL_PAYOUT = 130;
+
+/**
+ * Which tool an Aaron PCN is for. The form got "Which affiliate?" on Dec 29; blank before
+ * that means Base44, except a $130 deal, which can only be GoHighLevel (Dec 28).
+ */
+export const aaronPcnSoftware = (fields: Record<string, unknown>, cash: number | null): string => {
+  const typed = [fields["Which affiliate?"], fields["Which Software"]].find((v): v is string => typeof v === "string" && !!v.trim());
+  return typed ?? (cash === GHL_PAYOUT ? "GoHighLevel" : "Base44");
+};
+
 /** What a deal pays. Tools without a set rate (Wix, LLC, Business Banking) keep the PCN's amount. */
 export function payout(d: Pick<PcnDeal, "software" | "plan" | "leadPhone" | "cpaCash">): number {
   switch (softwareColumn(d.software)) {
     case "GoHighLevel":
-      return 130;
+      return GHL_PAYOUT;
     case "Constant Contact":
       return 200;
     case "Base44":

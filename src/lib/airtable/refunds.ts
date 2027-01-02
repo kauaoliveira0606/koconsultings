@@ -9,13 +9,17 @@ export type RefundEntry = {
   chargebackDollars: number;
 };
 
-const COLUMNS: Record<keyof RefundEntry, string> = {
+type Columns = Record<keyof RefundEntry, string>;
+export const BRONSON_REFUND_COLUMNS: Columns = {
   refundCount: "Refund count",
   refundDollars: "Refund dollars",
   chargebackCount: "Chargebacks",
   chargebackDollars: "Chargebacks dollars",
 };
-const KEYS = Object.keys(COLUMNS) as (keyof RefundEntry)[];
+/** Aaron's table calls chargebacks disputes. */
+export const AARON_REFUND_COLUMNS: Columns = { ...BRONSON_REFUND_COLUMNS, chargebackCount: "Disputes", chargebackDollars: "Dispute dollars" };
+const KEYS = Object.keys(BRONSON_REFUND_COLUMNS) as (keyof RefundEntry)[];
+export type RefundsTable = { baseId: string; tableId: string; columns: Columns };
 
 async function rowsOn(baseId: string, tableId: string, date: string) {
   const records = await airtableListFresh(baseId, tableId);
@@ -23,20 +27,20 @@ async function rowsOn(baseId: string, tableId: string, date: string) {
 }
 
 /** What is saved for a day, rows added up as the dashboard does. Null when nothing is. */
-export async function getRefundEntry(baseId: string, tableId: string, date: string): Promise<RefundEntry | null> {
+export async function getRefundEntry({ baseId, tableId, columns }: RefundsTable, date: string): Promise<RefundEntry | null> {
   const rows = await rowsOn(baseId, tableId, date);
   if (!rows.length) return null;
-  const sum = (key: keyof RefundEntry) => rows.reduce((t, r) => t + (parseNumericText(r.fields[COLUMNS[key]]) ?? 0), 0);
+  const sum = (key: keyof RefundEntry) => rows.reduce((t, r) => t + (parseNumericText(r.fields[columns[key]]) ?? 0), 0);
   return Object.fromEntries(KEYS.map((k) => [k, sum(k)])) as RefundEntry;
 }
 
 /** Sets a day's numbers: updates the day's row, or adds one. False when the day has several rows, which are never guessed at. */
-export async function saveRefundEntry(baseId: string, tableId: string, date: string, entry: RefundEntry): Promise<boolean> {
+export async function saveRefundEntry({ baseId, tableId, columns }: RefundsTable, date: string, entry: RefundEntry): Promise<boolean> {
   const pat = process.env.AIRTABLE_PAT;
   if (!pat) throw new AirtableError("Missing AIRTABLE_PAT environment variable", 500);
   const rows = await rowsOn(baseId, tableId, date);
   if (rows.length > 1) return false;
-  const numbers = Object.fromEntries(KEYS.map((k) => [COLUMNS[k], entry[k]]));
+  const numbers = Object.fromEntries(KEYS.map((k) => [columns[k], entry[k]]));
   const res = await fetch(`https://api.airtable.com/v0/${baseId}/${tableId}${rows[0] ? `/${rows[0].id}` : ""}`, {
     method: rows[0] ? "PATCH" : "POST",
     headers: { Authorization: `Bearer ${pat}`, "Content-Type": "application/json" },

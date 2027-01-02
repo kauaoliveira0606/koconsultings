@@ -23,7 +23,7 @@ export const VISITORS_FROM = "2027-01-02";
 type Person = { date: string | null; email: string | null; phone?: string | null };
 export type FrontEndData = {
   /** Cortana per day: payments under its `high_ticket` event, their cash, and ad spend. */
-  days: Map<string, { orders: number; cash: number; spend: number }>;
+  days: Map<string, { orders: number; cash: number; spend: number; /** Known product by product (Aaron), so nothing has to be worked out. */ mix?: Orders }>;
   /** AI Store Unlock buyers in Cortana. */
   buyers: Person[];
   /** Affiliate PCN rows. */
@@ -61,7 +61,7 @@ const phoneKey = (p: string | null | undefined) => {
   return digits.length >= 10 ? digits.slice(-10) : null;
 };
 
-type Orders = { unlock: number; bump1: number; bump2: number };
+export type Orders = { unlock: number; bump1: number; bump2: number };
 
 /** The one mix of unlocks and bumps that makes this many payments and this much cash. A bump needs an unlock. */
 function mixes(count: number, cash: number): Orders[] {
@@ -104,7 +104,7 @@ export function frontEndStats(data: FrontEndData, range: ResolvedRange): FrontEn
     spend += d.spend;
     // A close can reach Cortana the day before or after the note's date.
     const near = data.closes.filter((c) => c.date >= addDaysToDateString(date, -1) && c.date <= addDaysToDateString(date, 1)).map((c) => c.amounts);
-    const o = dayOrders(d.orders, d.cash, near, buyers.filter((b) => b.date === date).length);
+    const o = d.mix ?? dayOrders(d.orders, d.cash, near, buyers.filter((b) => b.date === date).length);
     if (!o) {
       clear = false;
       continue;
@@ -172,6 +172,18 @@ export const FRONT_END_METRICS: { key: keyof FrontEndStats; field: string; forma
   { key: "netHighTicketCpa", field: "Net High Ticket CPA", format: "currency", sub: "(Ad spend − front end cash) ÷ high ticket clients from the front end. Blank until the first one." },
 ];
 
+/** Aaron's wording: the quiz on remotesaleshq.io/remote, its Playbook and its two upsells. */
+const AARON_SUBS: Partial<Record<keyof FrontEndStats, string>> = {
+  conversionRate: "Playbook sales ÷ visitors to remotesaleshq.io/remote. Counting since Jan 2.",
+  bump1Rate: "Playbook buyers who also bought The Read-It-Off-Your-Screen Scripts.",
+  bump2Rate: "Buyers of the Playbook + upsell #1 who also bought The Objection Crusher.",
+  sales: "The Remote Sales Playbook orders, from Whop.",
+  cash: "Playbook + both upsells, from Whop.",
+  cac: "All ad spend on the daily form ÷ low ticket sales.",
+  checkoutRate: "Playbook sales ÷ people who opened the checkout. Counting since Jan 2.",
+};
+export const AARON_FRONT_END_METRICS = FRONT_END_METRICS.map((m) => ({ ...m, field: m.field.replace("Order Bump", "Upsell"), sub: AARON_SUBS[m.key] ?? m.sub }));
+
 type Note = { date: string | null; cashCollected: number | null; totalRevenue: number | null };
 /** High ticket closes, to take out of Cortana's `high_ticket` event. */
 export const closesFrom = (notes: Note[]): FrontEndData["closes"] =>
@@ -201,14 +213,14 @@ export function frontEndGoal(key: keyof FrontEndStats): { goal: number; directio
 }
 
 /** The same rows on the Weekly Scorecard. Today stays blank until it closes, like every other row there. */
-export function frontEndScorecardGroup(data: FrontEndData, dayDates: string[], today = easternDateString()): ScorecardGroup {
+export function frontEndScorecardGroup(data: FrontEndData, dayDates: string[], today = easternDateString(), metrics = FRONT_END_METRICS): ScorecardGroup {
   const scored = dayDates.filter((d) => d < today && d >= FRONT_END_FROM);
   const byDay = new Map(scored.map((d) => [d, frontEndStats(data, { start: d, end: d })]));
   const week = scored.length ? frontEndStats(data, { start: scored[0], end: scored[scored.length - 1] }) : null;
   return {
     emoji: "🛒",
     title: "Front End",
-    rows: FRONT_END_METRICS.map((m) => {
+    rows: metrics.map((m) => {
       const g = frontEndGoal(m.key);
       const cell = (value: number | null) => ({ value, status: cellStatus(value, g?.goal ?? null, g?.direction ?? null, g?.redAt ?? null) });
       return {

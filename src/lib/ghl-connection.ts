@@ -1,10 +1,13 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-/** Reads Bronson's opt-ins and calls from GHL for the connection rate (see connection-rate.ts). */
+/** Reads each offer's opt-ins and calls from GHL for the connection rate (see connection-rate.ts). */
 import { BRONSON_BASE44_FROM } from "@/lib/bronson-funnel";
-import { connectionByDay, isUsaNumber, type ConnectionDay, type GhlConnection, type GhlLead } from "@/lib/connection-rate";
+import { normalizeEmail } from "@/lib/airtable/lead-source-lookup";
+import { getAaronOrders } from "@/lib/airtable/tables-aaron";
+import { connectionByDay, isUsaNumber, PAID_TAGS, type ConnectionDay, type GhlConnection, type GhlLead } from "@/lib/connection-rate";
 import { cortanaData } from "@/lib/cortana-data";
 import { addDaysToDateString, easternDateString } from "@/lib/date-range";
 import { FRONT_END_FROM } from "@/lib/front-end-metrics";
+import { playbookBuyers } from "@/lib/low-ticket-orders";
 import { staleWhileRevalidate } from "@/lib/swr-cache";
 
 const DAY = 24 * 60 * 60;
@@ -13,9 +16,16 @@ const MIN_SECONDS = 60;
 /** Midnight Eastern is 4 or 5 AM UTC; a few hours either way only moves which block a record is read in. */
 const utc = (date: string) => `${date}T05:00:00.000Z`;
 
-async function ghl(path: string, version: string, body?: unknown): Promise<any> {
-  const pit = process.env.GHL_BRONSON_PIT;
-  if (!pit) throw new Error("Missing GHL_BRONSON_PIT");
+type Account = { offer: "bronson" | "aaron"; pit: string | undefined; locationId: string; /** First opt-in day counted. */ from: string };
+/** Aaron's first day with opt-ins and calls. */
+export const AARON_CONNECTION_FROM = "2026-11-28";
+const account = (offer: Account["offer"]): Account =>
+  offer === "bronson"
+    ? { offer, pit: process.env.GHL_BRONSON_PIT, locationId: process.env.GHL_BRONSON_LOCATION_ID ?? "", from: BRONSON_BASE44_FROM }
+    : { offer, pit: process.env.GHL_AARON_PIT, locationId: process.env.GHL_AARON_LOCATION_ID ?? "", from: AARON_CONNECTION_FROM };
+
+async function ghl({ offer, pit }: Account, path: string, version: string, body?: unknown): Promise<any> {
+  if (!pit) throw new Error(`Missing GHL token for ${offer}`);
   let status = 0;
   for (let attempt = 0; attempt < 4; attempt++) {
     const res = await fetch(`https://services.leadconnectorhq.com${path}`, {
@@ -31,16 +41,16 @@ async function ghl(path: string, version: string, body?: unknown): Promise<any> 
   throw new Error(`GHL ${path.split("?")[0]} failed (${status})`);
 }
 
-type Contact = { id: string; date: string; tags: string[]; email: string | null; usa: boolean };
+type Contact = { id: string; date: string; tags: string[]; email: string | null; phone?: string | null; usa: boolean };
 /** `calls` is each contact's latest day with a 1+ minute call in the block. */
 type Block = { leads: Contact[]; calls: [string, string][] };
 
-async function searchContacts(filters: unknown[]): Promise<Contact[]> {
+async function searchContacts(acc: Account, filters: unknown[]): Promise<Contact[]> {
   const out: Contact[] = [];
   let searchAfter: unknown;
   for (let page = 0; page < 50; page++) {
-    const { contacts = [] } = await ghl("/contacts/search", "2021-07-28", {
-      locationId: process.env.GHL_BRONSON_LOCATION_ID ?? "",
+    const { contacts = [] } = await ghl(acc, "/contacts/search", "2021-07-28", {
+      locationId: acc.locationId,
       pageLimit: 100,
       ...(searchAfter ? { searchAfter } : {}),
       filters,
@@ -51,6 +61,7 @@ async function searchContacts(filters: unknown[]): Promise<Contact[]> {
         date: easternDateString(new Date(c.dateAdded)),
         tags: (c.tags ?? []).map((t: unknown) => String(t).toLowerCase().trim()),
         email: c.email ? String(c.email).trim().toLowerCase() : null,
+        phone: c.phone ? String(c.phone) : null,
         usa: isUsaNumber(c.phone),
       });
     }
@@ -61,14 +72,14 @@ async function searchContacts(filters: unknown[]): Promise<Contact[]> {
 }
 
 /** Leads added and people reached between two dates (`to` not included). */
-async function readBlock(from: string, to: string): Promise<Block> {
-  const locationId = process.env.GHL_BRONSON_LOCATION_ID ?? "";
+async function readBlock(acc: Account, from: string, to: string): Promise<Block> {
+  const { locationId } = acc;
   const readCalls = async () => {
     const reached = new Map<string, string>();
     let cursor = "";
     for (let page = 0; page < 200; page++) {
       const q = new URLSearchParams({ locationId, channel: "Call", startDate: utc(from), endDate: utc(to), limit: "100", ...(cursor ? { cursor } : {}) });
-      const { messages = [], nextCursor } = await ghl(`/conversations/messages/export?${q}`, "2021-04-15");
+      const { messages = [], nextCursor } = await ghl(acc, `/conversations/messages/export?${q}`, "2021-04-15");
       for (const m of messages) {
         if (!m.contactId || m.messageType !== "TYPE_CALL" || !(Number(m.meta?.call?.duration) >= MIN_SECONDS)) continue;
         const date = easternDateString(new Date(m.dateAdded));
@@ -80,16 +91,17 @@ async function readBlock(from: string, to: string): Promise<Block> {
     return [...reached];
   };
   const [leads, calls] = await Promise.all([
-    searchContacts([{ field: "dateAdded", operator: "range", value: { gte: utc(from), lte: utc(to) } }]),
+    searchContacts(acc, [{ field: "dateAdded", operator: "range", value: { gte: utc(from), lte: utc(to) } }]),
     readCalls(),
   ]);
   return { leads, calls };
 }
 
 /** AI Store Unlock buyers, whenever they first came in, with the day they bought (Cortana's; GHL's own date if it has none). */
-async function readBuyers(): Promise<(Contact & { bought: string })[]> {
+type Buyer = Contact & { bought: string };
+async function readBronsonBuyers(acc: Account): Promise<Buyer[]> {
   const [contacts, cortana] = await Promise.all([
-    searchContacts([{ field: "tags", operator: "contains", value: BUYER_TAG }]),
+    searchContacts(acc, [{ field: "tags", operator: "contains", value: BUYER_TAG }]),
     cortanaData().then((c) => c.buyers, () => []),
   ]);
   const bought = new Map(cortana.flatMap((b) => (b.email ? [[b.email.trim().toLowerCase(), b.date] as const] : [])));
@@ -99,27 +111,46 @@ async function readBuyers(): Promise<(Contact & { bought: string })[]> {
     .filter((c) => c.bought >= FRONT_END_FROM);
 }
 
+/** Aaron's Playbook buyers, found among his leads by the email they paid with. */
+async function readAaronBuyers(leads: Contact[]): Promise<Buyer[]> {
+  const byEmail = new Map(leads.flatMap((c) => (c.email ? [[c.email, c] as const] : [])));
+  return playbookBuyers(await getAaronOrders()).flatMap((o) => {
+    const contact = byEmail.get(normalizeEmail(o.email) ?? "");
+    return contact ? [{ ...contact, bought: o.date! }] : [];
+  });
+}
+
 type Days = [string, ConnectionDay][];
-async function readConnection(): Promise<{ all: Days; usa: Days }> {
+type Connection = { all: Days; usa: Days; /** Emails and 10-digit phones of paid leads. */ paid: string[] };
+async function readConnection(acc: Account): Promise<Connection> {
   const end = addDaysToDateString(easternDateString(), 1);
   const blocks: Block[] = [];
   // Week by week: finished weeks are kept for a day, the running one is always read live.
-  for (let from = BRONSON_BASE44_FROM; from < end; from = addDaysToDateString(from, 7)) {
+  for (let from = acc.from; from < end; from = addDaysToDateString(from, 7)) {
     const to = addDaysToDateString(from, 7);
-    blocks.push(to < end ? await staleWhileRevalidate(`bronson-ghl-connection-v3-${from}`, () => readBlock(from, to), DAY, 7 * DAY) : await readBlock(from, end));
+    blocks.push(to < end ? await staleWhileRevalidate(`${acc.offer}-ghl-connection-v3-${from}`, () => readBlock(acc, from, to), DAY, 7 * DAY) : await readBlock(acc, from, end));
   }
-  const buyers = await readBuyers();
+  const buyers = acc.offer === "bronson" ? await readBronsonBuyers(acc) : await readAaronBuyers(blocks.flatMap((b) => b.leads));
   const bought = new Map(buyers.map((b) => [b.id, b.bought]));
   const lastCall = new Map<string, string>();
   for (const [id, date] of blocks.flatMap((b) => b.calls)) if (date > (lastCall.get(id) ?? "")) lastCall.set(id, date);
-  // A buyer from before Dec 15 isn't in any block; they only count as a buyer.
+  // A Bronson buyer from before Dec 15 isn't in any block; they only count as a buyer.
   const contacts = new Map([...buyers.map((b) => ({ ...b, tags: [] as string[] })), ...blocks.flatMap((b) => b.leads)].map((c) => [c.id, c]));
   const leads: GhlLead[] = [...contacts.values()].map(({ id, date, tags, usa }) => ({ id, date, tags, usa, lastCall: lastCall.get(id) ?? null, bought: bought.get(id) ?? null }));
-  return { all: [...connectionByDay(leads)], usa: [...connectionByDay(leads.filter((l) => l.usa))] };
+  const paid = [...contacts.values()]
+    .filter((c) => bought.has(c.id) || c.tags.some((t) => PAID_TAGS.includes(t)))
+    .flatMap((c) => [c.email, (c.phone ?? "").replace(/\D/g, "").slice(-10)])
+    .filter((v): v is string => !!v && (v.includes("@") || v.length === 10));
+  return { all: [...connectionByDay(leads)], usa: [...connectionByDay(leads.filter((l) => l.usa))], paid };
 }
 
-/** Connection per opt-in day since Base44 came back (Dec 15). */
-export async function getGhlConnection(): Promise<GhlConnection> {
-  const { all, usa } = await staleWhileRevalidate("bronson-ghl-connection-v3", readConnection, 10 * 60, DAY);
+const connection = (offer: Account["offer"]) => staleWhileRevalidate(`${offer}-ghl-connection-v3`, () => readConnection(account(offer)), 10 * 60, DAY);
+
+/** Connection per opt-in day: Bronson since Base44 came back (Dec 15), Aaron since his first leads (Nov 28). */
+export async function getGhlConnection(offer: Account["offer"] = "bronson"): Promise<GhlConnection> {
+  const { all, usa } = await connection(offer);
   return { all: new Map(all), usa: new Map(usa) };
 }
+
+/** Everybody Aaron's GHL has as a paid lead. His Leads table in Airtable is empty, so this is what tells paid sales from organic. */
+export const getAaronPaidLeads = async (): Promise<Set<string>> => new Set((await connection("aaron")).paid);

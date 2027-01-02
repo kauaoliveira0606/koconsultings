@@ -1,5 +1,5 @@
 /**
- * Bronson's connection rate, straight from GHL (user, 2027-01-01: "tracked from ghl not
+ * The connection rate (Bronson and Aaron), straight from GHL (user, 2027-01-01: "tracked from ghl not
  * airtable"): of the leads who opted in on a day, how many had a call of a minute or more.
  * Low ticket buyers are their own group, by purchase day, and always paid (same day's
  * request). Pure math; ghl-connection.ts reads GHL.
@@ -39,8 +39,8 @@ const KEYS = ["total", "paid", "organic", "paidOptIns", "buyers"] as const;
 type Key = (typeof KEYS)[number];
 export type ConnectionDay = Record<Key, Count>;
 
-/** ecom-mba.com/ai leads carry "Meta Ads" on top of "Base44 Organic", so paid wins. */
-const PAID_TAGS = ["meta ads", "base44 paid"];
+/** ecom-mba.com/ai leads carry "Meta Ads" on top of "Base44 Organic", so paid wins. "remote quiz" is Aaron's quiz, always paid like /ai. */
+export const PAID_TAGS = ["meta ads", "base44 paid", "remote quiz"];
 
 export function connectionByDay(leads: GhlLead[]): Map<string, ConnectionDay> {
   const days = new Map<string, ConnectionDay>();

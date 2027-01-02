@@ -52,9 +52,11 @@ export type DailyOfferRow = {
   expenses: number;
   /** Set when the offer's sales team payout is known rather than estimated from cash (Bronson, Aval's revenue-share days). */
   salesTeamPayout?: { paid: number; organic: number };
+  /** The high ticket part of salesTeamPayout (Aaron, whose split differs by product). */
+  highTicketPayout?: { paid: number; organic: number };
   /** Processing + financing fees on that day's high ticket cash, by traffic source. Set by `withDealFees`. */
   fees?: { paid: number; organic: number };
-  /** Refunds + chargebacks by traffic source. Set by `withRefunds` (Bronson only). */
+  /** Refunds + chargebacks by traffic source. Set by `withRefunds` (Bronson and Aaron). */
   refunds?: { paid: number; organic: number };
 };
 
@@ -526,8 +528,8 @@ function sumMapValues(map: Map<string, number>): number {
  *  - Aaron: 70% of paid profit, 30% of organic profit.
  *  - Andy: 7.5% of organic profit; 7.5% of paid profit, or 15% of all of that
  *    month's paid profit once the month's paid cash passes $100K.
- * Paid profit = paid cash − ad spend − paid commissions − expenses − paid fees.
- * Organic profit = organic cash − organic commissions − organic fees.
+ * Paid profit = paid cash − ad spend − paid commissions − expenses − paid fees − paid refunds.
+ * Organic profit = organic cash − organic commissions − organic fees − organic refunds.
  * Losing paid month (same rule as Bronson): no paid share, the paid loss comes
  * off organic profit before the organic %. Paid rate and losing months are
  * decided on the whole calendar month (`allRows`), not just the picked range.
@@ -554,7 +556,7 @@ export const ANDY_DEAL: ProfitSplitDeal = {
 function splitPaidProfit(r: DailyOfferRow, deal: ProfitSplitDeal): number {
   const { paid } = sumSalesTeamPayout([r]);
   const bills = deal.expenseShare === undefined ? r.expenses : 0;
-  return paidCash(r) - r.adSpend - paid - bills - (r.fees?.paid ?? 0);
+  return paidCash(r) - r.adSpend - paid - bills - (r.fees?.paid ?? 0) - (r.refunds?.paid ?? 0);
 }
 
 /** The agency's flat share of that day's bills, for deals that split them separately. */
@@ -564,7 +566,7 @@ function splitExpenseCost(r: DailyOfferRow, deal: ProfitSplitDeal): number {
 
 function splitOrganicProfit(r: DailyOfferRow): number {
   const { organic } = sumSalesTeamPayout([r]);
-  return organicCash(r) - organic - (r.fees?.organic ?? 0);
+  return organicCash(r) - organic - (r.fees?.organic ?? 0) - (r.refunds?.organic ?? 0);
 }
 
 function monthTotals(allRows: DailyOfferRow[], deal: ProfitSplitDeal) {

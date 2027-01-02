@@ -3,9 +3,9 @@
  * the payable share, i.e. the cash the agency's split is taken on. Built from
  * exactly the rows the Agency page uses, so the two always agree.
  */
+import { getAaronRows } from "@/lib/aaron-rows";
 import { BRONSON_BASE_ID, getMarketingDailyMetrics } from "@/lib/airtable/tables";
 import { AVAL_BASE_ID, getAvalMarketingDailyMetrics } from "@/lib/airtable/tables-aval";
-import { AARON_BASE_ID, getAaronMarketingDailyMetrics } from "@/lib/airtable/tables-aaron";
 import {
   COMMISSIONS_OFFERS,
   getPaidCommissionsByDay,
@@ -34,7 +34,7 @@ import {
   type DailyOfferRow,
 } from "@/lib/agency";
 import { withRefunds } from "@/lib/refund-split";
-import { DEAL_FEE_RATES } from "@/lib/deal-fee-rates";
+import { DEAL_FEE_RATES, LOW_TICKET_PROCESSING_RATE } from "@/lib/deal-fee-rates";
 import { getFinancedHighTicketCashByDay } from "@/lib/deal-fees";
 import { isDateInRange, type ResolvedRange } from "@/lib/date-range";
 
@@ -45,31 +45,31 @@ export type PayoutsOffer = "bronson" | "aval" | "aaron";
  * Base44 (affiliate front end): 70% paid, 30% organic. High ticket: 50% paid, 30% organic.
  */
 const AARON_SHARE = { affiliatePaid: 0.7, affiliateOrganic: 0.3, highTicketPaid: 0.5, highTicketOrganic: 0.3 };
-/** Aaron's sales team: flat 10% on affiliate cash every day ($25 monthly / $27.50 yearly sale), 15% on high ticket. */
-const AARON_AFFILIATE_COMMISSION = 0.1;
-const AARON_HIGH_TICKET_COMMISSION = 0.15;
-
 /**
  * Net profit per leg, then each leg's rate. Ad spend is paid traffic only and
  * is split between the paid Base44 cash and the paid high ticket cash in
  * proportion to each one's paid cash that day (all on Base44 when neither
- * has cash). Fees are high ticket only.
+ * has cash). Low ticket is paid front end cash, so it goes with affiliate. Commissions and
+ * fees come off the product they belong to; refunds are spread like the ad spend.
  */
 function aaronAgencyShare(rows: DailyOfferRow[]): number {
   let total = 0;
   for (const r of rows) {
-    const paidTotal = r.ltCashPaid + r.htCashPaid;
-    const ltAdShare = paidTotal > 0 ? r.ltCashPaid / paidTotal : 1;
-    const ltPaidNet = r.ltCashPaid * (1 - AARON_AFFILIATE_COMMISSION) - r.adSpend * ltAdShare;
-    const htPaidNet =
-      r.htCashPaid * (1 - AARON_HIGH_TICKET_COMMISSION) - r.adSpend * (1 - ltAdShare) - (r.fees?.paid ?? 0);
-    const ltOrganicNet = r.ltCashOrganic * (1 - AARON_AFFILIATE_COMMISSION);
-    const htOrganicNet = r.htCashOrganic * (1 - AARON_HIGH_TICKET_COMMISSION) - (r.fees?.organic ?? 0);
-    total +=
-      AARON_SHARE.affiliatePaid * ltPaidNet +
-      AARON_SHARE.highTicketPaid * htPaidNet +
-      AARON_SHARE.affiliateOrganic * ltOrganicNet +
-      AARON_SHARE.highTicketOrganic * htOrganicNet;
+    for (const k of ["paid", "organic"] as const) {
+      const paid = k === "paid";
+      const lowTicket = paid ? (r.frontEndCash ?? 0) : 0;
+      const front = (paid ? r.ltCashPaid : r.ltCashOrganic) + lowTicket;
+      const highTicket = paid ? r.htCashPaid : r.htCashOrganic;
+      const frontShare = front + highTicket > 0 ? front / (front + highTicket) : 1;
+      const spread = (paid ? r.adSpend : 0) + (r.refunds?.[k] ?? 0);
+      const highTicketPayout = r.highTicketPayout?.[k] ?? 0;
+      const lowTicketFee = lowTicket * LOW_TICKET_PROCESSING_RATE;
+      const frontNet = front - ((r.salesTeamPayout?.[k] ?? 0) - highTicketPayout) - lowTicketFee - spread * frontShare;
+      const highTicketNet = highTicket - highTicketPayout - ((r.fees?.[k] ?? 0) - lowTicketFee) - spread * (1 - frontShare);
+      total +=
+        (paid ? AARON_SHARE.affiliatePaid : AARON_SHARE.affiliateOrganic) * frontNet +
+        (paid ? AARON_SHARE.highTicketPaid : AARON_SHARE.highTicketOrganic) * highTicketNet;
+    }
   }
   return total;
 }
@@ -142,24 +142,8 @@ async function avalRows(): Promise<DailyOfferRow[]> {
   );
 }
 
-/** Aaron: same shape as Aval (affiliate + high ticket), no profit split start date, no bills. */
-async function aaronRows(): Promise<DailyOfferRow[]> {
-  const [marketing, financed] = await Promise.all([
-    getAaronMarketingDailyMetrics(),
-    getFinancedHighTicketCashByDay(AARON_BASE_ID),
-  ]);
-  const rows = buildDailyOfferRows(marketing).map((r) => ({
-    ...r,
-    salesTeamPayout: {
-      paid: r.ltCashPaid * AARON_AFFILIATE_COMMISSION + r.htCashPaid * AARON_HIGH_TICKET_COMMISSION,
-      organic: r.ltCashOrganic * AARON_AFFILIATE_COMMISSION + r.htCashOrganic * AARON_HIGH_TICKET_COMMISSION,
-    },
-  }));
-  return withDealFees(rows, financed, DEAL_FEE_RATES.aaron);
-}
-
 export async function getPayouts(offer: PayoutsOffer, range: ResolvedRange): Promise<Payouts> {
-  const rows = (await (offer === "bronson" ? bronsonRows() : offer === "aaron" ? aaronRows() : avalRows())).filter((r) =>
+  const rows = (await (offer === "bronson" ? bronsonRows() : offer === "aaron" ? getAaronRows() : avalRows())).filter((r) =>
     isDateInRange(r.date, range)
   );
   const sumOf = (pick: (r: DailyOfferRow) => number) => rows.reduce((t, r) => t + pick(r), 0);

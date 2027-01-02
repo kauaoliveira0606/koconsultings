@@ -61,10 +61,18 @@ function AmountCard({ label, value, note }: { label: string; value: number | nul
 
 /**
  * Today's cash so far (Eastern day), summed live from Post Call Notes,
- * Affiliate PCN and Follow Up Payment (plus Cortana's low ticket for Bronson), re-polled every minute. Ignores the page's range filter.
- * `bySource` (Bronson) shows ad spend and the paid / organic split instead of one card per log.
+ * Affiliate PCN and Follow Up Payment (plus low ticket for Bronson and Aaron), re-polled every minute. Ignores the page's range filter.
+ * `bySource` (Bronson, Aaron) shows ad spend and the paid / organic split instead of one card per log.
  */
-export function LiveCashToday({ apiPath, bySource = false }: { apiPath: string; bySource?: boolean }) {
+export function LiveCashToday({
+  apiPath,
+  bySource = false,
+  adSpendNote = "Meta, from Cortana",
+}: {
+  apiPath: string;
+  bySource?: boolean;
+  adSpendNote?: string;
+}) {
   const { data, error } = useSWR<LiveCashResponse>(apiPath, fetcher, {
     refreshInterval: REFRESH_MS,
     refreshWhenHidden: false,
@@ -101,7 +109,7 @@ export function LiveCashToday({ apiPath, bySource = false }: { apiPath: string; 
       </div>
       {bySource ? (
         <>
-          <AmountCard label="Ad Spend Today" value={data?.adSpend} note="Meta, from Cortana" />
+          <AmountCard label="Ad Spend Today" value={data?.adSpend} note={adSpendNote} />
           <AmountCard label="Cash From Paid" value={data?.paid} note="Leads from ads" />
           <AmountCard label="Cash From Organic" value={data?.organic} note="All other leads" />
         </>

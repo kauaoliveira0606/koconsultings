@@ -16,7 +16,10 @@ import {
 } from "@/lib/airtable/tables-aaron";
 import { wasHighTicketPitched } from "@/lib/airtable/tables";
 import { isPaidSource, normalizeEmail } from "@/lib/airtable/lead-source-lookup";
-import { COMMISSIONS_OFFERS, getPortalCashByDay } from "@/lib/airtable/commissions";
+import { getAaronSelfCheckout } from "@/lib/aaron-rows";
+import { AFFILIATE_COMMISSION_RATE } from "@/lib/affiliate-payouts";
+import { highTicketCommissionRate, noSetterCash } from "@/lib/high-ticket-commission";
+import { COMMISSIONS_OFFERS, getCommissions, getPortalCashByDay } from "@/lib/airtable/commissions";
 import { closedDeals, peopleClosedOnEods, peopleCount } from "@/lib/closed-people";
 import { average, safeDivide, sum, sumByDate, vslTotals, formFirstByDay, webinarTotals, totalBuyers } from "@/lib/metrics";
 
@@ -24,9 +27,6 @@ export const revalidate = 60;
 
 /** First day paid bookings count toward Cost Per Booked/Live Call (Paid). */
 const COST_PER_CALL_TRACKED_FROM = "2026-10-28";
-
-/** Aaron's affiliate (Base44) commission: a flat 10% every day ($25 a monthly sale, $27.50 a yearly one). */
-const AFFILIATE_COMMISSION_RATE = 0.1;
 
 export async function GET(request: NextRequest) {
   const range = parseRangeFromRequest(request);
@@ -82,9 +82,11 @@ export async function GET(request: NextRequest) {
   // Webinar VIP purchases count as cash, split paid / organic like affiliate
   // cash. No sales commission comes off them; 2.5% processing does.
   const webinar = webinarTotals(inRangeMarketing);
+  // Low ticket: the $20 Playbook and its upsells, all paid traffic and self checkout.
+  const frontEndCash = sum(inRangeMarketing.map((r) => r.frontEndCash ?? null));
   const totalCashCollected =
-    cashLowTicket !== null || cashHighTicket !== null || webinar.vipCash !== null
-      ? (cashLowTicket ?? 0) + (cashHighTicket ?? 0) + (webinar.vipCash ?? 0)
+    cashLowTicket !== null || cashHighTicket !== null || webinar.vipCash !== null || frontEndCash !== null
+      ? (cashLowTicket ?? 0) + (cashHighTicket ?? 0) + (webinar.vipCash ?? 0) + (frontEndCash ?? 0)
       : null;
   // True cash: the logged total with affiliate cash swapped for what the portal
   // actually tracked, so unattributed affiliate sales don't count.
@@ -170,16 +172,23 @@ export async function GET(request: NextRequest) {
   // average price, and collections all at once for the high-ticket side.
   const collectedPerBookedCallHT = safeDivide(cashHighTicket, highTicketCallsBooked || null);
 
-  // Net Cash: Cash Collected − Ad Spend − affiliate/closer/setter
-  // commissions. Affiliate commission is a flat 10% every day;
-  // high-ticket is a flat 15%.
-  const lowTicketCommission = sum(
-    inRangeMarketing.map((r) => {
-      if (r.date === null || r.cashCollectedLowTicket === null) return null;
-      return r.cashCollectedLowTicket * AFFILIATE_COMMISSION_RATE;
-    })
-  );
-  const highTicketCommission = cashHighTicket !== null ? cashHighTicket * 0.15 : null;
+  const refundCount = sum(inRangeMarketing.map((r) => r.refundCount));
+  const refundDollars = sum(inRangeMarketing.map((r) => r.refundDollars));
+  const chargebackCount = sum(inRangeMarketing.map((r) => r.chargebackCount));
+  const chargebackDollars = sum(inRangeMarketing.map((r) => r.chargebackDollars));
+  const refundChargebackDollars =
+    refundDollars !== null || chargebackDollars !== null ? (refundDollars ?? 0) + (chargebackDollars ?? 0) : null;
+
+  // Net Cash: cash collected − ad spend − commissions − fees − refunds. Affiliate
+  // commission is 10% of what a rep closed (deals the buyer checked out alone pay none);
+  // high ticket is the closer's 10% plus the setter's 5% on deals that had one.
+  const selfDeals = (await getAaronSelfCheckout()).filter((d) => isDateInRange(d.date, range));
+  const selfCheckout = (list: typeof selfDeals) => list.reduce((n, d) => n + d.cash, 0);
+  const lowTicketCommission =
+    cashLowTicket !== null ? Math.max(0, cashLowTicket - selfCheckout(selfDeals)) * AFFILIATE_COMMISSION_RATE : null;
+  const { highTicketDeals } = await getCommissions(COMMISSIONS_OFFERS.aaron, range);
+  const highTicketRate = highTicketCommissionRate(highTicketDeals);
+  const highTicketCommission = cashHighTicket !== null ? cashHighTicket * highTicketRate : null;
   const totalCommissions = (lowTicketCommission ?? 0) + (highTicketCommission ?? 0);
   // Processing (2.5% of all high ticket cash) and financing (a further 15% of
   // financed deals) come off before anything counts as net.
@@ -188,30 +197,25 @@ export async function GET(request: NextRequest) {
     cashHighTicketPaid: cashHighTicketPaidForm,
     vipCash: webinar.vipCash,
     vipCashPaid: webinar.vipCashPaid,
+    lowTicketCash: frontEndCash,
     financedCash: await getFinancedHighTicketCash(PAYMENT_PLAN_OFFERS.aaron.baseId, range),
   }, DEAL_FEE_RATES.aaron);
   const netCash =
     totalCashCollected !== null
-      ? totalCashCollected - (adSpend ?? 0) - totalCommissions - fees.totalFees
+      ? totalCashCollected - (adSpend ?? 0) - totalCommissions - fees.totalFees - (refundChargebackDollars ?? 0)
       : null;
   // Front-End ROAS: paid cash (low ticket + high ticket + VIP) after its fees, per ad dollar.
   const paidCash =
-    cashLowTicketPaid !== null || cashHighTicketPaidForm !== null || webinar.vipCashPaid !== null
-      ? (cashLowTicketPaid ?? 0) + (cashHighTicketPaidForm ?? 0) + (webinar.vipCashPaid ?? 0)
+    cashLowTicketPaid !== null || cashHighTicketPaidForm !== null || webinar.vipCashPaid !== null || frontEndCash !== null
+      ? (cashLowTicketPaid ?? 0) + (cashHighTicketPaidForm ?? 0) + (webinar.vipCashPaid ?? 0) + (frontEndCash ?? 0)
       : null;
   const frontEndRoas =
     adsActive && paidCash !== null ? safeDivide(paidCash - fees.paidFees, adSpend) : null;
   // Net ROAS: the same, after the sales team's commissions on that paid cash too
-  // (flat 10% on affiliate, flat 15% on high ticket).
+  // (same rules).
   const paidCommissions =
-    (sum(
-      inRangeMarketing.map((r) =>
-        r.date === null || r.cashCollectedLowTicketPaid === null
-          ? null
-          : r.cashCollectedLowTicketPaid * AFFILIATE_COMMISSION_RATE
-      )
-    ) ?? 0) +
-    (cashHighTicketPaidForm ?? 0) * 0.15;
+    Math.max(0, (cashLowTicketPaid ?? 0) - selfCheckout(selfDeals.filter((d) => d.paid))) * AFFILIATE_COMMISSION_RATE +
+    (cashHighTicketPaidForm ?? 0) * highTicketRate;
   const netRoas =
     adsActive && paidCash !== null
       ? safeDivide(paidCash - fees.paidFees - paidCommissions, adSpend)
@@ -219,8 +223,6 @@ export async function GET(request: NextRequest) {
 
   // DQ rate: disqualified calls ÷ calls showed (same definition as the closer leaderboard).
   const disqualifiedCalls = sum(inRangeCloser.map((r) => r.disqualifiedCalls));
-  // PNL for the range: cash in, minus ad spend, commissions and deal fees (= Net Cash).
-  const pnlCosts = (adSpend ?? 0) + totalCommissions + fees.totalFees;
   // Net CPA (paid): ad spend + paid commissions + paid fees, per paid affiliate sale.
   const netCpaPaid =
     adsActive ? safeDivide((adSpend ?? 0) + paidCommissions + fees.paidFees, salesLowTicketPaid || null) : null;
@@ -272,16 +274,6 @@ export async function GET(request: NextRequest) {
   }
   const avgDaysToClose = average(closeLags);
 
-  // Refund / Chargeback — from the offer's "Refunds" table, overlaid on the
-  // marketing rows by getMarketingDailyMetrics.
-  const refundCount = sum(inRangeMarketing.map((r) => r.refundCount));
-  const refundDollars = sum(inRangeMarketing.map((r) => r.refundDollars));
-  const chargebackCount = sum(inRangeMarketing.map((r) => r.chargebackCount));
-  const chargebackDollars = sum(inRangeMarketing.map((r) => r.chargebackDollars));
-  const refundChargebackDollars =
-    refundDollars !== null || chargebackDollars !== null
-      ? (refundDollars ?? 0) + (chargebackDollars ?? 0)
-      : null;
   // Total cash collected minus refunds and chargebacks in the same range.
   const cashAfterRefunds =
     totalCashCollected !== null ? totalCashCollected - (refundChargebackDollars ?? 0) : null;
@@ -318,11 +310,12 @@ export async function GET(request: NextRequest) {
     processingFees: fees.processingFees,
     financingFees: fees.financingFees,
     financedCash: fees.financedCash,
+    frontEndCash,
     lowTicketCommission,
+    selfCheckoutCash: selfCheckout(selfDeals),
     highTicketCommission,
+    noSetterCash: noSetterCash(highTicketDeals),
     adsActive,
-    pnlCosts,
-    pnlMargin: safeDivide(netCash, totalCashCollected || null),
     netCpaPaid,
     disqualifiedCalls,
     dqRate: safeDivide(disqualifiedCalls, highTicketCallsShowed || null),

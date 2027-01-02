@@ -1,6 +1,7 @@
 /** Loads Bronson's front end numbers (see front-end-metrics.ts) and writes them to the Airtable Scorecard. */
 import { airtableListAll, airtableListFresh } from "@/lib/airtable/client";
 import { BRONSON_BASE_ID, BRONSON_TABLE_IDS, getBookings, getBronsonAffiliateDeals, getBronsonAffiliatePcn, getMarketingDailyMetrics, getPostCallNotes } from "@/lib/airtable/tables";
+import { AARON_BASE_ID, AARON_VISITORS_TABLE_ID } from "@/lib/airtable/tables-aaron";
 import { affiliateDay } from "@/lib/affiliate-payouts";
 import { getAdsDaily } from "@/lib/ads-cortana";
 import { highTicketBookings } from "@/lib/bronson-funnel";
@@ -71,8 +72,8 @@ export async function getAdNumbers(range: ResolvedRange): Promise<Record<string,
 }
 
 const API = `https://api.airtable.com/v0/${BRONSON_BASE_ID}`;
-async function write(table: string, method: "PATCH" | "POST", body: unknown) {
-  const res = await fetch(`${API}/${table}`, {
+async function write(table: string, method: "PATCH" | "POST", body: unknown, baseId = BRONSON_BASE_ID) {
+  const res = await fetch(`https://api.airtable.com/v0/${baseId}/${table}`, {
     method,
     headers: { Authorization: `Bearer ${process.env.AIRTABLE_PAT}`, "Content-Type": "application/json" },
     body: JSON.stringify(body),
@@ -123,12 +124,18 @@ export async function syncFrontEndToScorecard(now = new Date()) {
   return { days: days.length, created: plan.create.length, updated: plan.update.length, removed: plan.remove.length };
 }
 
-/** One more unique visitor on ecom-mba.com/ai today, or one more who opened the checkout. */
-export async function countVisitor(field: "Visitors" | "Checkouts" = "Visitors") {
+const COUNTERS = {
+  bronson: { baseId: BRONSON_BASE_ID, table: VISITORS_TABLE },
+  aaron: { baseId: AARON_BASE_ID, table: AARON_VISITORS_TABLE_ID },
+};
+
+/** One more unique visitor today on ecom-mba.com/ai or Aaron's remotesaleshq.io/remote, or one more who opened the checkout. */
+export async function countVisitor(offer: keyof typeof COUNTERS, field: "Visitors" | "Checkouts") {
+  const { baseId, table } = COUNTERS[offer];
   const date = easternDateString();
-  const [row] = await airtableListFresh<Record<string, unknown>>(BRONSON_BASE_ID, VISITORS_TABLE, { filterByFormula: `{Key} = "${date}"` });
-  await write(VISITORS_TABLE, "PATCH", {
+  const [row] = await airtableListFresh<Record<string, unknown>>(baseId, table, { filterByFormula: `{Key} = "${date}"` });
+  await write(table, "PATCH", {
     performUpsert: { fieldsToMergeOn: ["Key"] },
     records: [{ fields: { Key: date, Date: date, [field]: num(row?.fields[field]) + 1 } }],
-  });
+  }, baseId);
 }

@@ -2,7 +2,7 @@ import { airtableListAll, airtableListAllIncremental } from "./client";
 import { listClawbacks, type Clawback, type ClawbacksTable } from "./clawbacks";
 import { parseDateOnly, parseNumericText } from "./parse";
 import { isDateInRange, toEasternDateOnly, type ResolvedRange } from "@/lib/date-range";
-import { AFFILIATE_COMMISSION_RATE, isSelfCheckout, payout } from "@/lib/affiliate-payouts";
+import { AFFILIATE_COMMISSION_RATE, aaronPcnSoftware, isSelfCheckout, payout } from "@/lib/affiliate-payouts";
 import { hasNoSetter } from "@/lib/high-ticket-commission";
 import { PCN_CASH_FROM } from "@/lib/agency";
 import { brandMatcher } from "@/lib/attribution";
@@ -19,7 +19,7 @@ import { DEAL_FEE_RATES, type DealFeeRates } from "@/lib/deal-fee-rates";
  *                     Shared ID ("Affiliate Portal By Rep", synced daily by the
  *                     n8n Base44/Wix Attribution Collector; sub_id_2 = the rep).
  *  - Submitted cash = what the rep logged themselves in "Affiliate PCN".
- * Bronson pays on the PCN instead from `pcnPaysFrom` (user, 2027-01-01), at the
+ * Bronson and Aaron pay on the PCN instead from `pcnPaysFrom` (user, 2027-01-01), at the
  * set payouts, with self checkout deals left out.
  *
  * High ticket ("Post Call Note"): closer 10%, setter 5% of cash collected
@@ -59,6 +59,8 @@ export type CommissionsOffer = {
    * also split by traffic source, for offers on a paid-traffic profit share.
    */
   leadsTableId?: string;
+  /** The tool a PCN is for. Bronson's "Which software" when left out. */
+  pcnSoftware?: (fields: Record<string, unknown>, cash: number | null) => string;
   /** Tools the attribution rate counts. Every tool when left out. */
   attributionBrands?: string[];
   /** From this day affiliate commission is paid on the Affiliate PCN, not the portal. Starts on a pay period. */
@@ -107,6 +109,9 @@ export const COMMISSIONS_OFFERS = {
     feeRates: DEAL_FEE_RATES.aaron,
     sharedIdTrackingStart: "2026-11-21",
     leadsTableId: "tblerHUAulw1k5otC",
+    pcnSoftware: aaronPcnSoftware,
+    attributionBrands: ["base44"],
+    pcnPaysFrom: "2027-01-04", // first Monday to Sunday period of 2027
   },
 } satisfies Record<string, CommissionsOffer>;
 
@@ -454,9 +459,10 @@ async function computeCommissions(
     const date = rowEasternDate(f.Date, r.createdTime);
     if (!rep || !date || isSelfCheckout(rep)) continue;
     const logged = parseNumericText(f[offer.affiliatePcnCashField]);
+    const software = offer.pcnSoftware ? offer.pcnSoftware(f, logged) : text(f["Which software"]);
     const pcnPays = paysOnPcn(date);
     const cash = pcnPays
-      ? payout({ software: text(f["Which software"]), plan: text(f["Plan?"]), leadPhone: text(f["Phone Number"]), cpaCash: logged })
+      ? payout({ software, plan: text(f["Plan?"]), leadPhone: text(f["Phone Number"]), cpaCash: logged })
       : (logged ?? 0);
     const email = normalizeEmail(f["lead email"] ?? f["Lead Email"]);
     const source = paidSplit ? leadSource(email) : "organic";
@@ -470,7 +476,7 @@ async function computeCommissions(
     if (!isDateInRange(date, range)) continue;
     const row = lowTicket.get(rep);
     row.submittedSales += 1;
-    if (rated(text(f["Which software"]))) row.ratedLogged += 1;
+    if (rated(software)) row.ratedLogged += 1;
     row.submittedCash += cash;
     if (source === "paid") row.submittedPaidCash += cash;
     if (pcnPays) {

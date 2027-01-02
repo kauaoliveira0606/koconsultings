@@ -1,6 +1,7 @@
 import type { NextRequest } from "next/server";
 import { parseRangeFromRequest } from "@/lib/api-range";
 import { isDateInRange } from "@/lib/date-range";
+import { isBase44Close } from "@/lib/bronson-funnel";
 import { isMonthlyPlan, isYearlyPlan } from "@/lib/plan";
 import { getAaronAffiliatePcn } from "@/lib/airtable/tables-aaron";
 
@@ -9,7 +10,8 @@ export const revalidate = 60;
 export async function GET(request: NextRequest) {
   const range = parseRangeFromRequest(request);
   const pcn = await getAaronAffiliatePcn();
-  const inRange = pcn.filter((r) => isDateInRange(r.date, range));
+  // Monthly / yearly is a Base44 plan choice; GoHighLevel deals don't count toward the split.
+  const inRange = pcn.filter((r) => isBase44Close({ software: r.brand }) && isDateInRange(r.date, range));
 
   let monthly = 0;
   let yearly = 0;
