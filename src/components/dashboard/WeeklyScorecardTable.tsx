@@ -15,7 +15,7 @@ import type { CellStatus, ScorecardGroup, ScorecardRow, WeeklyScorecardPayload }
 
 const STATUS: Record<"green" | "yellow" | "red", { label: string; bg: string; text: string }> = {
   green: { label: "On track", bg: "#e3f1e6", text: "#22643a" },
-  yellow: { label: "Close", bg: "#fbefd0", text: "#855106" },
+  yellow: { label: "Watch", bg: "#fbefd0", text: "#855106" },
   red: { label: "Needs a plan", bg: "#f8e1dc", text: "#9c3222" },
 };
 
