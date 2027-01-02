@@ -279,6 +279,21 @@ export function AffiliateFunnelSections({ offer, range, metrics, goals }: Props)
   );
 }
 
+/** What the Base44 portal tracked against what the reps logged. */
+export function AffiliateAttribution({ offer, goals }: Pick<Props, "offer" | "goals">) {
+  return (
+    <DashboardSection title="Affiliate Attribution (Base 44)">
+      <AttributionSection
+        apiPath={`/api/${offer}/overview/attribution`}
+        byRepPath={offer === "bronson" ? "/api/bronson/overview/attribution/by-rep" : undefined}
+        brandLabel="Base 44"
+        theme="deepspace"
+        goal={goals?.attributionRate?.min}
+      />
+    </DashboardSection>
+  );
+}
+
 /** Funnel conversion, lead sources and portal attribution: the diagnostic half. */
 export function AffiliateHealthSections({ offer, range, metrics, goals }: Props) {
   const { data: leadSources } = useSectionData<LeadSourcesResponse>(
@@ -423,15 +438,7 @@ export function AffiliateHealthSections({ offer, range, metrics, goals }: Props)
         </div>
       </DashboardSection>
 
-      <DashboardSection title="Affiliate Attribution (Base 44)">
-        <AttributionSection
-          apiPath={`/api/${offer}/overview/attribution`}
-          byRepPath={offer === "bronson" ? "/api/bronson/overview/attribution/by-rep" : undefined}
-          brandLabel="Base 44"
-          theme="deepspace"
-          goal={goals?.attributionRate?.min}
-        />
-      </DashboardSection>
+      <AffiliateAttribution offer={offer} goals={goals} />
     </>
   );
 }
