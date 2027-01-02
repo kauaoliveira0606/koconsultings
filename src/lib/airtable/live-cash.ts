@@ -1,4 +1,5 @@
 import { airtableListAll } from "./client";
+import { normalizeEmail } from "./lead-source-lookup";
 import { parseDateOnly, parseNumericText } from "./parse";
 import { easternDateString, toEasternDateOnly } from "@/lib/date-range";
 
@@ -18,10 +19,14 @@ export type LiveCashSource = {
   cashFields: string[];
   /** Drop repeat rows sharing this field's value (Ecom PCN double-submits). */
   dedupeField?: string;
+  /** The lead's email, to tell paid cash from organic. */
+  emailField?: string;
 };
 
 export type LiveCashSourceTotal = {
   cash: number;
+  /** The part of `cash` from paid leads, when the caller says who is paid. */
+  paidCash?: number;
   entries: number;
   lastEntryAt: string | null;
 };
@@ -31,6 +36,10 @@ export type LiveCashResponse = {
   total: number;
   /** Bronson: the $20 front end and its bumps, from Cortana. Null when Cortana has no clear number. */
   lowTicket?: { cash: number | null; entries: number | null };
+  /** Bronson: `total` by where the lead came from, and Meta ad spend from Cortana (null when it can't be read). */
+  paid?: number;
+  organic?: number;
+  adSpend?: number | null;
   postCallNotes: LiveCashSourceTotal;
   affiliatePcn: LiveCashSourceTotal;
   followUpPayments: LiveCashSourceTotal;
@@ -55,10 +64,11 @@ async function sumSourceForDay(source: LiveCashSource, day: string): Promise<Liv
 }
 
 /** Same rules as the live card, over Eastern dates from..to inclusive. */
-export async function sumSourceForRange(source: LiveCashSource, from: string, to: string): Promise<LiveCashSourceTotal> {
+export async function sumSourceForRange(source: LiveCashSource, from: string, to: string, paidLeads?: Set<string>): Promise<LiveCashSourceTotal> {
   const records = await airtableListAll<Record<string, unknown>>(source.baseId, source.tableId);
   const seen = new Set<string>();
   let cash = 0;
+  let paidCash = 0;
   let entries = 0;
   let lastEntryAt: string | null = null;
 
@@ -79,11 +89,13 @@ export async function sumSourceForRange(source: LiveCashSource, from: string, to
     }
     if (!amount || amount <= 0) continue;
     cash += amount;
+    const email = source.emailField ? r.fields[source.emailField] : null;
+    if (paidLeads?.has(normalizeEmail(typeof email === "string" ? email : null) ?? "-")) paidCash += amount;
     entries += 1;
     if (!lastEntryAt || r.createdTime > lastEntryAt) lastEntryAt = r.createdTime;
   }
 
-  return { cash, entries, lastEntryAt };
+  return { cash, ...(paidLeads ? { paidCash } : {}), entries, lastEntryAt };
 }
 
 export async function getLiveCashToday(sources: {

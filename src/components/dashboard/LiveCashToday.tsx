@@ -30,7 +30,7 @@ function SourceCard({
 }: {
   label: string;
   entryNoun: string;
-  source: { cash: number | null; entries: number | null; lastEntryAt?: string | null } | undefined;
+  source: { cash: number | null; entries: number | null; lastEntryAt: string | null } | undefined;
 }) {
   return (
     <div className="rounded-lg border border-[var(--panel-border)] bg-[var(--panel-bg)] p-4 backdrop-blur-sm">
@@ -42,9 +42,19 @@ function SourceCard({
       </div>
       <div className="mt-1 text-xs text-[var(--text-muted)]">
         {source
-          ? `${source.entries ?? "—"} ${entryNoun}${source.entries === 1 ? "" : "s"} · ${source.lastEntryAt === undefined ? "from Cortana" : `last at ${easternTime(source.lastEntryAt)} ET`}`
+          ? `${source.entries ?? "—"} ${entryNoun}${source.entries === 1 ? "" : "s"} · last at ${easternTime(source.lastEntryAt)} ET`
           : "Loading…"}
       </div>
+    </div>
+  );
+}
+
+function AmountCard({ label, value, note }: { label: string; value: number | null | undefined; note: string }) {
+  return (
+    <div className="rounded-lg border border-[var(--panel-border)] bg-[var(--panel-bg)] p-4 backdrop-blur-sm">
+      <div className="text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">{label}</div>
+      <div className="mt-2 text-2xl font-bold text-[var(--text-strong)]">{formatStatValue(value, "currency")}</div>
+      <div className="mt-1 text-xs text-[var(--text-muted)]">{note}</div>
     </div>
   );
 }
@@ -52,15 +62,16 @@ function SourceCard({
 /**
  * Today's cash so far (Eastern day), summed live from Post Call Notes,
  * Affiliate PCN and Follow Up Payment (plus Cortana's low ticket for Bronson), re-polled every minute. Ignores the page's range filter.
+ * `bySource` (Bronson) shows ad spend and the paid / organic split instead of one card per log.
  */
-export function LiveCashToday({ apiPath }: { apiPath: string }) {
+export function LiveCashToday({ apiPath, bySource = false }: { apiPath: string; bySource?: boolean }) {
   const { data, error } = useSWR<LiveCashResponse>(apiPath, fetcher, {
     refreshInterval: REFRESH_MS,
     refreshWhenHidden: false,
   });
 
   return (
-    <div className={`grid grid-cols-1 gap-4 sm:grid-cols-2 ${data?.lowTicket ? "lg:grid-cols-3 xl:grid-cols-5" : "lg:grid-cols-4"}`}>
+    <div className={"grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4"}>
       <div className="rounded-lg border border-[var(--panel-border)] bg-[var(--panel-bg)] p-5 backdrop-blur-sm">
         <div className="flex items-center justify-between gap-2">
           <div className="text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">
@@ -88,10 +99,19 @@ export function LiveCashToday({ apiPath }: { apiPath: string }) {
               : "Loading…"}
         </div>
       </div>
-      {data?.lowTicket ? <SourceCard label="Low Ticket (AI Store)" entryNoun="sale" source={data.lowTicket} /> : null}
-      <SourceCard label="Post Call Notes (High Ticket)" entryNoun="close" source={data?.postCallNotes} />
-      <SourceCard label="Affiliate PCN (Software)" entryNoun="sale" source={data?.affiliatePcn} />
-      <SourceCard label="Follow Up Payments" entryNoun="payment" source={data?.followUpPayments} />
+      {bySource ? (
+        <>
+          <AmountCard label="Ad Spend Today" value={data?.adSpend} note="Meta, from Cortana" />
+          <AmountCard label="Cash From Paid" value={data?.paid} note="Leads from ads" />
+          <AmountCard label="Cash From Organic" value={data?.organic} note="All other leads" />
+        </>
+      ) : (
+        <>
+          <SourceCard label="Post Call Notes (High Ticket)" entryNoun="close" source={data?.postCallNotes} />
+          <SourceCard label="Affiliate PCN (Software)" entryNoun="sale" source={data?.affiliatePcn} />
+          <SourceCard label="Follow Up Payments" entryNoun="payment" source={data?.followUpPayments} />
+        </>
+      )}
     </div>
   );
 }

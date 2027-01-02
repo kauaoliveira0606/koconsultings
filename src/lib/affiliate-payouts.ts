@@ -94,13 +94,17 @@ const AUTOMATIC = ["GoHighLevel", "Base44", "Wix Domain", "Shopify", "Constant C
 /** Still on the Daily form; the PCN only fills them when it has a deal. */
 const TYPED = ["LLC", "Business Banking"];
 
+/** Whether a deal's buyer is in `paid` (emails and 10-digit phones of paid leads). */
+export const isPaidDeal = (d: Pick<PcnDeal, "leadEmail" | "leadPhone">, paid: Set<string>) =>
+  paid.has(normalizeEmail(d.leadEmail) ?? "-") || paid.has(digitsOf(d.leadPhone).slice(-10) || "-");
+
 /**
  * One day's affiliate columns. `paid` is every email and 10-digit phone known to be a paid
  * lead; anyone else is organic, the same rule the leads follow.
  */
 export function affiliateDay(pcn: PcnDeal[], date: string, paid: Set<string>): { live: Record<string, number>; typed: Record<string, number | null> } {
   const deals = pcn.filter((d) => d.date === date);
-  const isPaid = (d: PcnDeal) => paid.has(normalizeEmail(d.leadEmail) ?? "-") || paid.has(digitsOf(d.leadPhone).slice(-10) || "-");
+  const isPaid = (d: PcnDeal) => isPaidDeal(d, paid);
   const cash = (list: PcnDeal[]) => Math.round(list.reduce((n, d) => n + payout(d), 0) * 100) / 100;
   const live: Record<string, number> = {};
   for (const [side, list] of [["Paid", deals.filter(isPaid)], ["Organic", deals.filter((d) => !isPaid(d))]] as const) {

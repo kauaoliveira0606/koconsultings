@@ -151,7 +151,7 @@ export default function OverviewPage() {
         <RangeFilterBar value={range} onChange={setRange} />
       </div>
       <DashboardSection title="Live Cash Today">
-        <LiveCashToday apiPath="/api/bronson/overview/live-cash" />
+        <LiveCashToday apiPath="/api/bronson/overview/live-cash" bySource />
       </DashboardSection>
 
       {/* TIER 1 — KEYSTONE METRICS as hero cards: the numbers that answer "scale or pull the brake" */}
