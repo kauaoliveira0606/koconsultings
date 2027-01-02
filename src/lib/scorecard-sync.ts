@@ -1,5 +1,5 @@
 /**
- * Bronson's Airtable Scorecard without waiting for the Daily form (user, 2027-01-01):
+ * Bronson's and Aaron's Airtable Scorecards without waiting for the Daily form (user, 2027-01-01):
  * every finished day gets a row with the front end numbers and Cortana's ad numbers.
  * Pure planning only; front-end.ts reads and writes.
  */
@@ -15,15 +15,15 @@ const ratio = (a: number, b: number) => (b > 0 ? a / b : null);
  * (user, 2027-01-01: campaign level for the total); every source but Meta Ads is organic.
  * Frequency is Cortana's per campaign, each counted by its impressions, which is how
  * Cortana's own Meta Ads total comes out.
+ * `leadsOptional` leaves the leads out when Cortana has none at all that day, so a day it
+ * didn't track can't wipe typed ones.
  */
-export function cortanaFields({ sources, campaigns }: CortanaDay): Record<string, number | null> {
+export function cortanaFields({ sources, campaigns }: CortanaDay, leadsOptional = false): Record<string, number | null> {
   if (!sources.length && !campaigns.length) return {};
   const sum = (rows: CortanaSource[], f: (r: CortanaSource) => number) => rows.reduce((n, r) => n + f(r), 0);
   const paid = sum(campaigns, (r) => r.leads);
-  const leads = {
-    "Leads (Paid)": paid,
-    "Leads (Organic)": sum(sources.filter((s) => s.source.trim().toLowerCase() !== "meta ads"), (r) => r.leads),
-  };
+  const organic = sum(sources.filter((s) => s.source.trim().toLowerCase() !== "meta ads"), (r) => r.leads);
+  const leads: Record<string, number> = leadsOptional && !paid && !organic ? {} : { "Leads (Paid)": paid, "Leads (Organic)": organic };
   const spend = sum(campaigns, (r) => r.spend);
   if (spend <= 0) return leads;
   const impressions = sum(campaigns, (r) => r.impressions);
@@ -43,6 +43,26 @@ export function cortanaFields({ sources, campaigns }: CortanaDay): Record<string
     "Hold Rate": ratio(sum(campaigns, (r) => r.thruplays), views3s),
   };
 }
+
+/** Aaron's names for Bronson's columns. His plain columns are organic. */
+const AARON_COLUMNS: Record<string, string> = {
+  "Affiliate – Sales (Paid)": "Sales - Low Ticket (Paid)",
+  "Affiliate – Sales (Organic)": "Sales - Low Ticket",
+  "Affiliate – People Sold (Paid)": "People sold (Paid)",
+  "Affiliate – People Sold (Organic)": "People sold (Organic)",
+  "Affiliate – Cash Collected (Paid)": "Cash collected - Low ticket (Paid)",
+  "Affiliate – Cash Collected (Organic)": "Cash Collected - Low ticket",
+  "High ticket cash collected (Paid)": "high Ticket Cash (Paid)",
+  "High ticket revenue (Paid)": "High Ticket Revenue (Paid)",
+  "High Ticket Deals Closed (Paid)": "High Ticket Closed (Paid)",
+  "Cash collected (High Ticket)": "High Ticket Cash Collected",
+  "Revenue (High Ticket)": "High TIcket Revenue",
+};
+/** Tools he doesn't sell have no column. */
+const NOT_AARONS = /^(Wix Domain|Shopify|Constant Contact) – /;
+
+export const aaronColumns = <T extends number | null>(fields: Record<string, T>): Record<string, T> =>
+  Object.fromEntries(Object.entries(fields).filter(([k]) => !NOT_AARONS.test(k)).map(([k, v]) => [AARON_COLUMNS[k] ?? k, v]));
 
 export type SheetRow = { id: string; fields: Record<string, unknown> };
 export type DayValues = {

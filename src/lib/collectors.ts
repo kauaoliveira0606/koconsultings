@@ -14,7 +14,6 @@ import { BRONSON_BASE44_FROM } from "@/lib/bronson-funnel";
 const TZ = "America/New_York";
 const BRONSON_BASE = "appiMw8gpaLv2WITA";
 const AARON_BASE = "appuxfqSlDCFgNzn0";
-const CORTANA_BUSINESS = "d71db67b-c468-4d33-a5d0-22677e8ed1bc";
 const ADS_DAILY_TABLE = "tblL8SDCb0PKcxdL7";
 const ADS_HOURLY_TABLE = "tblDzlpmtwjR3v9kL";
 const ADS_RANGE_TABLE = "tblj3zPyKzSTxwSnV";
@@ -61,10 +60,20 @@ async function airtableUpsert(base: string, table: string, records: Record<strin
 const clean = (f: Record<string, unknown>) => Object.fromEntries(Object.entries(f).filter(([, v]) => v !== null && v !== undefined));
 
 // ---------- Cortana ----------
-async function cortana(startDate: string, endDate: string, groupBy: string, gapMs: number): Promise<any[]> {
-  const key = process.env.CORTANA_API_KEY;
-  if (!key) throw new Error("Missing CORTANA_API_KEY");
-  const url = `https://app.usecortana.ai/api/v1/businesses/${CORTANA_BUSINESS}/attribution?` + new URLSearchParams({ startDate, endDate, groupBy });
+/** Two Cortana accounts, each with its own key: Bronson's can't open Aaron's business. */
+export type CortanaOffer = "bronson" | "aaron";
+const CORTANA = {
+  bronson: { business: "d71db67b-c468-4d33-a5d0-22677e8ed1bc", env: "CORTANA_API_KEY" },
+  aaron: { business: "1faf129e-bfea-44a8-a862-d4f9a5e271c9", env: "CORTANA_AARON_API_KEY" },
+};
+const CORTANA_BUSINESS = CORTANA.bronson.business;
+export const cortanaConnected = (offer: CortanaOffer) => !!process.env[CORTANA[offer].env];
+
+async function cortana(startDate: string, endDate: string, groupBy: string, gapMs: number, offer: CortanaOffer = "bronson"): Promise<any[]> {
+  const { business, env } = CORTANA[offer];
+  const key = process.env[env];
+  if (!key) throw new Error(`Missing ${env}`);
+  const url = `https://app.usecortana.ai/api/v1/businesses/${business}/attribution?` + new URLSearchParams({ startDate, endDate, groupBy });
   let last = "";
   for (let attempt = 0; attempt < 3; attempt++) {
     const res = await fetch(url, { headers: { Authorization: `Bearer ${key}`, "User-Agent": BROWSER_UA, Accept: "application/json" }, cache: "no-store" });
@@ -107,9 +116,9 @@ export type CortanaDay = { sources: CortanaSource[]; /** Every Meta campaign tha
  * start to end: one that runs into the next date makes Cortana answer with both days
  * (checked against the team's typed leads, Dec 26 to 29 2026).
  */
-export async function cortanaDay(date: string): Promise<CortanaDay> {
+export async function cortanaDay(date: string, offer: CortanaOffer = "bronson"): Promise<CortanaDay> {
   const n = (v: unknown) => Number(v) || 0;
-  const read = (groupBy: string) => cortana(...dates(date), groupBy, 0);
+  const read = (groupBy: string) => cortana(...dates(date), groupBy, 0, offer);
   const row = (r: any): CortanaSource => ({
     source: String(r.dimension ?? ""),
     leads: n(r.leads),

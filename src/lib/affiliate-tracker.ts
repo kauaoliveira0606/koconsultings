@@ -182,7 +182,7 @@ async function loadAffcon(): Promise<{ events: TrackerEvent[]; extraAccounts: { 
 }
 
 // ---------- Launch Partners (webhook -> Airtable) ----------
-async function loadLaunchPartners(): Promise<TrackerEvent[]> {
+export async function loadLaunchPartners(): Promise<TrackerEvent[]> {
   const records = await airtableListAll<Record<string, unknown>>(BRONSON_BASE_ID, LAUNCH_PARTNERS_TABLE, {}, 120);
   return records
     .map((r) => r.fields)

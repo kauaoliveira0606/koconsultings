@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { withAaronCommission } from "./aaron-commission";
+import { commissionableByDay, withAaronCommission } from "./aaron-commission";
 import { aaronPcnSoftware, payout } from "./affiliate-payouts";
 import { AARON_DEAL, buildDailyOfferRows, splitAgencyProfit, sumSalesTeamPayout } from "./agency";
 import { frontEndStats, type FrontEndData } from "./front-end-metrics";
 import { orderCashByDay, ordersByDay, playbookBuyers } from "./low-ticket-orders";
+import { assignPartnerSales } from "./partner-sales";
 import { withRefunds } from "./refund-split";
+import { aaronColumns, cortanaFields } from "./scorecard-sync";
 
 const day = (date: string, o = {}) => ({
   date, cashCollectedLowTicket: null, cashCollectedLowTicketPaid: 1000, cashCollectedLowTicketOrganic: 500, cashCollectedHighTicket: null,
@@ -19,9 +21,31 @@ describe("Aaron's numbers", () => {
     expect(aaronPcnSoftware({ "Which affiliate?": "LLC (NWRA)" }, 130)).toBe("LLC (NWRA)");
     expect(payout({ software: "Base44", plan: "Yearly", cpaCash: 1 })).toBe(275);
   });
-  it("pays 10% every day, nothing on self checkout, and the real high ticket rate", () => {
-    const rows = withAaronCommission(buildDailyOfferRows([day("2026-12-26")]), new Map([["2026-12-26", { paid: 200, organic: 0 }]]), () => 0.1); // a Saturday
-    expect(sumSalesTeamPayout(rows)).toEqual({ paid: 280, organic: 50 });
+  it("pays 10% of attributed cash only, on any day, and the real high ticket rate", () => {
+    // $1,500 logged ($1,000 of it paid), $900 attributed: $90, two thirds of it on paid traffic.
+    const rows = withAaronCommission(buildDailyOfferRows([day("2026-12-26")]), new Map([["2026-12-26", 600], ["2026-12-27", 300]]), () => 0.1);
+    const payout = sumSalesTeamPayout(rows);
+    expect(payout.paid).toBeCloseTo(60 + 200);
+    expect(payout.organic).toBeCloseTo(30);
+  });
+  it("earns on a sale with no rep only before the reps' links worked", () => {
+    const sale = (date: string, rep: string | null, brand = "base44") => ({ date, rep, brand, cash: 225 });
+    expect([...commissionableByDay([sale("2026-12-08", null), sale("2026-12-20", null), sale("2026-12-20", "Ewan"), sale("2026-12-08", null, "gohighlevel")])]).toEqual([["2026-12-08", 225], ["2026-12-20", 225]]);
+  });
+  it("gives each GoHighLevel sale to the rep who logged it (Dec 28 to Jan 1)", () => {
+    const sale = (date: string) => ({ date, brand: "gohighlevel", cash: 130 });
+    const deal = (date: string, brand = "gohighlevel") => ({ date, brand, rep: "Ewan" });
+    const out = assignPartnerSales(
+      ["2026-12-28", "2026-12-28", "2026-12-29", "2026-12-29", "2026-12-29", "2026-12-30", "2027-01-01"].map(sale),
+      [deal("2026-12-28"), deal("2026-12-29"), deal("2026-12-29"), deal("2026-12-30"), deal("2027-01-01"), deal("2026-12-30", "base44")],
+    );
+    expect(out.filter((s) => s.rep === "Ewan").length).toBe(5);
+    expect(out.filter((s) => s.rep === null).length).toBe(2);
+  });
+  it("writes to his own Scorecard columns, and a day Cortana has no leads for keeps the typed ones", () => {
+    expect(aaronColumns({ "Affiliate – Cash Collected (Organic)": 130, "GoHighLevel – Signups": 1, "Shopify – Signups": 0 })).toEqual({ "Cash Collected - Low ticket": 130, "GoHighLevel – Signups": 1 });
+    const source = { source: "Direct", leads: 0, spend: 0, impressions: 0, linkClicks: 0, lpViews: 0, video3s: 0, thruplays: 0, frequency: null, orders: 1, orderCash: 20 };
+    expect(cortanaFields({ sources: [source], campaigns: [] }, true)).toEqual({});
   });
   it("takes refunds off the agency's 70 / 30", () => {
     const marketing = [day("2026-12-05")];

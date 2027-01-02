@@ -6,6 +6,8 @@ import { AFFILIATE_COMMISSION_RATE, aaronPcnSoftware, isSelfCheckout, payout } f
 import { hasNoSetter } from "@/lib/high-ticket-commission";
 import { PCN_CASH_FROM } from "@/lib/agency";
 import { brandMatcher } from "@/lib/attribution";
+import { loadLaunchPartners, normalizeBrand } from "@/lib/affiliate-tracker";
+import { assignPartnerSales, type PartnerSale } from "@/lib/partner-sales";
 import { DEAL_FEE_RATES, type DealFeeRates } from "@/lib/deal-fee-rates";
 
 /**
@@ -19,8 +21,9 @@ import { DEAL_FEE_RATES, type DealFeeRates } from "@/lib/deal-fee-rates";
  *                     Shared ID ("Affiliate Portal By Rep", synced daily by the
  *                     n8n Base44/Wix Attribution Collector; sub_id_2 = the rep).
  *  - Submitted cash = what the rep logged themselves in "Affiliate PCN".
- * Bronson and Aaron pay on the PCN instead from `pcnPaysFrom` (user, 2027-01-01), at the
- * set payouts, with self checkout deals left out.
+ * Bronson pays on the PCN instead from `pcnPaysFrom` (user, 2027-01-01), at the set
+ * payouts, with self checkout deals left out. Aaron always pays on attributed cash (user,
+ * 2027-01-01); his GoHighLevel sales come from the partner site (`partnerSales`).
  *
  * High ticket ("Post Call Note"): closer 10%, setter 5% of cash collected
  * after fees: the offer's processing rate on every deal (2.5%), plus
@@ -63,6 +66,8 @@ export type CommissionsOffer = {
   pcnSoftware?: (fields: Record<string, unknown>, cash: number | null) => string;
   /** Tools the attribution rate counts. Every tool when left out. */
   attributionBrands?: string[];
+  /** Sales from a partner site the portal table doesn't have. Each goes to the rep who logged it. */
+  partnerSales?: () => Promise<PartnerSale[]>;
   /** From this day affiliate commission is paid on the Affiliate PCN, not the portal. Starts on a pay period. */
   pcnPaysFrom?: string;
 };
@@ -111,7 +116,10 @@ export const COMMISSIONS_OFFERS = {
     leadsTableId: "tblerHUAulw1k5otC",
     pcnSoftware: aaronPcnSoftware,
     attributionBrands: ["base44"],
-    pcnPaysFrom: "2027-01-04", // first Monday to Sunday period of 2027
+    partnerSales: async () =>
+      (await loadLaunchPartners())
+        .filter((e) => e.account === "setterhq" && e.type === "purchase" && !e.reversed)
+        .map((e) => ({ date: e.date, brand: e.brand, cash: e.cash })),
   },
 } satisfies Record<string, CommissionsOffer>;
 
@@ -354,17 +362,39 @@ export async function getCommissionsByDay(
  * the money that actually gets paid, as opposed to what reps log.
  */
 export async function getPortalCashByDay(offer: CommissionsOffer): Promise<Map<string, number>> {
-  const records = await airtableListAll<Record<string, unknown>>(
-    offer.baseId,
-    offer.affiliatePortalByRepTableId
-  );
   const byDay = new Map<string, number>();
-  for (const r of records) {
-    const date = parseDateOnly(r.fields.Date);
-    if (!date) continue;
-    byDay.set(date, (byDay.get(date) ?? 0) + (parseNumericText(r.fields.Commission) ?? 0));
-  }
+  for (const s of await getAttributedSales(offer)) byDay.set(s.date, (byDay.get(s.date) ?? 0) + s.cash);
   return byDay;
+}
+
+/** Every attributed sale that still stands, with its rep (null when the partner site and the PCN name nobody). */
+export async function getAttributedSales(offer: CommissionsOffer): Promise<{ date: string; rep: string | null; brand: string; cash: number }[]> {
+  const [records, pcn] = await Promise.all([
+    airtableListAll<Record<string, unknown>>(offer.baseId, offer.affiliatePortalByRepTableId),
+    offer.partnerSales ? airtableListAll<Record<string, unknown>>(offer.baseId, offer.affiliatePcnTableId) : [],
+  ]);
+  return [...records, ...(await partnerRecords(offer, pcn))].flatMap(({ fields: f }) => {
+    const date = parseDateOnly(f.Date);
+    if (!date) return [];
+    const rep = text(f["Shared ID"]);
+    return [{ date, rep: rep && rep.toLowerCase() !== UNASSIGNED_SHARED_ID.toLowerCase() ? rep : null, brand: normalizeBrand(text(f.Brand)), cash: parseNumericText(f.Commission) ?? 0 }];
+  });
+}
+
+type PcnRecord = { fields: Record<string, unknown>; createdTime: string };
+/** The partner site's sales in the portal table's shape, so they are counted and paid the same way. */
+async function partnerRecords(offer: CommissionsOffer, pcn: PcnRecord[]): Promise<{ fields: Record<string, unknown> }[]> {
+  if (!offer.partnerSales) return [];
+  const deals = pcn.flatMap(({ fields: f, createdTime }) => {
+    const rep = text(f[offer.affiliatePcnRepField]);
+    const date = rowEasternDate(f.Date, createdTime);
+    if (!rep || !date || isSelfCheckout(rep)) return [];
+    const software = offer.pcnSoftware?.(f, parseNumericText(f[offer.affiliatePcnCashField])) ?? text(f["Which software"]);
+    return [{ date, rep, brand: normalizeBrand(software) }];
+  });
+  return assignPartnerSales(await offer.partnerSales(), deals).map((s) => ({
+    fields: { Date: s.date, Brand: s.brand, "Shared ID": s.rep ?? UNASSIGNED_SHARED_ID, Purchases: 1, Commission: s.cash },
+  }));
 }
 
 async function computeCommissions(
@@ -376,7 +406,7 @@ async function computeCommissions(
   const aliases: Record<string, string> = offer.sharedIdAliases ?? {};
   const list = (tableId: string) => airtableListAll<Record<string, unknown>>(baseId, tableId);
   const [
-    portalRecords,
+    portalTable,
     affiliatePcnRecords,
     postCallNoteRecords,
     followUpRecords,
@@ -393,6 +423,8 @@ async function computeCommissions(
       : Promise.resolve([]),
     withClawbacks ? listClawbacks(clawbacksTable(offer)) : Promise.resolve([]),
   ]);
+
+  const portalRecords = [...portalTable, ...(await partnerRecords(offer, affiliatePcnRecords))];
 
   // ---- Paid vs Organic, by the lead's email in the Leads table ----------
   const paidSplit = Boolean(offer.leadsTableId);

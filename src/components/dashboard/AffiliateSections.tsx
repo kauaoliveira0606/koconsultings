@@ -82,7 +82,7 @@ export function AffiliateFunnelSections({ offer, range, metrics, goals }: Props)
                   label: "Opt-Ins (Paid)",
                   value: metrics?.optInsPaid,
                   format: "number",
-                  subtext: offer === "bronson" ? "Meta Ads leads in Cortana since Dec 31; Leads table before." : "From the daily form.",
+                  subtext: offer === "bronson" ? "Meta Ads leads in Cortana since Dec 31; Leads table before." : "From Cortana, or the daily form on days it has none.",
                   status: kpiStatus(metrics?.optInsPaid, goals?.optInsPaid, "higher"),
                   goal: kpiLabel(goals?.optInsPaid, "higher", "number"),
                 },
@@ -90,7 +90,7 @@ export function AffiliateFunnelSections({ offer, range, metrics, goals }: Props)
                   label: "Opt-Ins (Organic)",
                   value: metrics?.optInsOrganic,
                   format: "number",
-                  subtext: offer === "bronson" ? "Every other source in Cortana since Dec 31; Leads table before." : "From the daily form.",
+                  subtext: offer === "bronson" ? "Every other source in Cortana since Dec 31; Leads table before." : "From Cortana, or the daily form on days it has none.",
                   status: kpiStatus(metrics?.optInsOrganic, goals?.optInsOrganic, "higher"),
                   goal: kpiLabel(goals?.optInsOrganic, "higher", "number"),
                 },
@@ -112,7 +112,7 @@ export function AffiliateFunnelSections({ offer, range, metrics, goals }: Props)
                   label: "Cost Per Lead (Paid)",
                   value: metrics?.costPerLeadPaid,
                   format: "currency",
-                  subtext: offer === "bronson" ? "Ad spend ÷ paid leads, all campaigns in Cortana." : "From the daily form; if blank, ad spend ÷ paid opt-ins.",
+                  subtext: offer === "bronson" ? "Ad spend ÷ paid leads, all campaigns in Cortana." : "Cortana or the daily form; if blank, ad spend ÷ paid opt-ins.",
                   status: kpiStatus(metrics?.costPerLeadPaid, goals?.costPerLeadMeta?.max, "lower", goals?.costPerLeadMeta?.redAbove ?? null),
                   goal: kpiLabel(goals?.costPerLeadMeta?.max, "lower", "currency"),
                 },
@@ -134,8 +134,8 @@ export function AffiliateFunnelSections({ offer, range, metrics, goals }: Props)
             {
               title: "Base44",
               metrics: [
-                { label: "Signups", value: metrics?.base44Signups, format: "number", subtext: offer === "bronson" ? "Affiliate PCN, filled at 4 AM since Dec 31; daily form before." : "Daily form, logged per tool since Dec 24." },
-                { label: "Cash Collected", value: metrics?.base44Cash, format: "currency", subtext: offer === "bronson" ? "Affiliate PCN, filled at 4 AM since Dec 31; daily form before." : "Daily form, logged per tool since Dec 24." },
+                { label: "Signups", value: metrics?.base44Signups, format: "number", subtext: offer === "bronson" ? "Affiliate PCN, filled at 4 AM since Dec 31; daily form before." : "Affiliate PCN since Dec 31; daily form before." },
+                { label: "Cash Collected", value: metrics?.base44Cash, format: "currency", subtext: offer === "bronson" ? "Affiliate PCN, filled at 4 AM since Dec 31; daily form before." : "Affiliate PCN since Dec 31; daily form before." },
                 // Base44 is the only tool whose monthly / yearly split is tracked (user, 2027-01-01).
                 {
                   label: "Yearly Split",

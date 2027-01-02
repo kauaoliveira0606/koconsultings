@@ -36,6 +36,8 @@ export const {
 } = createAirtableTables(AARON_BASE_ID, AARON_TABLE_IDS, {
   plainColumnsAreOrganic: true,
   leadsColumnsAreOptIns: true,
+  // Loaded on call: aaron-scorecard.ts reads this file's own tables.
+  liveColumns: async () => (await import("@/lib/aaron-scorecard")).aaronLiveColumns(),
   frontEndCash: async () => orderCashByDay(await getAaronOrders()),
 });
 
@@ -225,7 +227,9 @@ export type AaronFollowUpPaymentRow = {
   closerName: string | null;
   leadFirstName: string | null;
   leadLastName: string | null;
+  leadEmail: string | null;
   cashCollected: number | null;
+  createdTime: string;
 };
 
 export async function getAaronFollowUpPayments(): Promise<AaronFollowUpPaymentRow[]> {
@@ -243,7 +247,9 @@ export async function getAaronFollowUpPayments(): Promise<AaronFollowUpPaymentRo
       closerName: (f["Closer Name"] as string) ?? null,
       leadFirstName: (f["Lead First Name"] as string) ?? null,
       leadLastName: (f["Lead Last Name"] as string) ?? null,
+      leadEmail: (f["Lead Email"] as string) ?? null,
       cashCollected: parseNumericText(f["Cash Collected"]),
+      createdTime: r.createdTime,
     };
   });
 }

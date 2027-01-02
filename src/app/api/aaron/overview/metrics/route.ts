@@ -16,8 +16,7 @@ import {
 } from "@/lib/airtable/tables-aaron";
 import { wasHighTicketPitched } from "@/lib/airtable/tables";
 import { isPaidSource, normalizeEmail } from "@/lib/airtable/lead-source-lookup";
-import { getAaronSelfCheckout } from "@/lib/aaron-rows";
-import { AFFILIATE_COMMISSION_RATE } from "@/lib/affiliate-payouts";
+import { getAaronAffiliateCommission } from "@/lib/aaron-rows";
 import { highTicketCommissionRate, noSetterCash } from "@/lib/high-ticket-commission";
 import { COMMISSIONS_OFFERS, getCommissions, getPortalCashByDay } from "@/lib/airtable/commissions";
 import { closedDeals, peopleClosedOnEods, peopleCount } from "@/lib/closed-people";
@@ -180,12 +179,10 @@ export async function GET(request: NextRequest) {
     refundDollars !== null || chargebackDollars !== null ? (refundDollars ?? 0) + (chargebackDollars ?? 0) : null;
 
   // Net Cash: cash collected − ad spend − commissions − fees − refunds. Affiliate
-  // commission is 10% of what a rep closed (deals the buyer checked out alone pay none);
+  // commission is always 10% of attributed cash (user, 2027-01-01);
   // high ticket is the closer's 10% plus the setter's 5% on deals that had one.
-  const selfDeals = (await getAaronSelfCheckout()).filter((d) => isDateInRange(d.date, range));
-  const selfCheckout = (list: typeof selfDeals) => list.reduce((n, d) => n + d.cash, 0);
-  const lowTicketCommission =
-    cashLowTicket !== null ? Math.max(0, cashLowTicket - selfCheckout(selfDeals)) * AFFILIATE_COMMISSION_RATE : null;
+  const affiliateCommission = await getAaronAffiliateCommission(range);
+  const lowTicketCommission = cashLowTicket !== null || affiliateCommission.total ? affiliateCommission.total : null;
   const { highTicketDeals } = await getCommissions(COMMISSIONS_OFFERS.aaron, range);
   const highTicketRate = highTicketCommissionRate(highTicketDeals);
   const highTicketCommission = cashHighTicket !== null ? cashHighTicket * highTicketRate : null;
@@ -214,7 +211,7 @@ export async function GET(request: NextRequest) {
   // Net ROAS: the same, after the sales team's commissions on that paid cash too
   // (same rules).
   const paidCommissions =
-    Math.max(0, (cashLowTicketPaid ?? 0) - selfCheckout(selfDeals.filter((d) => d.paid))) * AFFILIATE_COMMISSION_RATE +
+    affiliateCommission.paid +
     (cashHighTicketPaidForm ?? 0) * highTicketRate;
   const netRoas =
     adsActive && paidCash !== null
@@ -312,7 +309,6 @@ export async function GET(request: NextRequest) {
     financedCash: fees.financedCash,
     frontEndCash,
     lowTicketCommission,
-    selfCheckoutCash: selfCheckout(selfDeals),
     highTicketCommission,
     noSetterCash: noSetterCash(highTicketDeals),
     adsActive,

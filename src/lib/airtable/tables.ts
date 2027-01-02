@@ -268,6 +268,8 @@ export type MarketingFormOptions = {
   leadsColumnsAreOptInsFrom?: string;
   /** Aaron: low ticket cash per day, all paid traffic. */
   frontEndCash?: () => Promise<Map<string, number>>;
+  /** Aaron: Scorecard columns read live from their source, laid over what the sheet has. */
+  liveColumns?: () => Promise<Map<string, Record<string, number>>>;
   /** Bronson: templates and Bronson AI sold on Whop count as cash on their day. */
   includeWhopCash?: boolean;
 };
@@ -365,7 +367,7 @@ export function createAirtableTables(
    * old refund columns only count on days that table has no row for.
    */
   async function getMarketingDailyMetrics(): Promise<MarketingDailyMetricRow[]> {
-    const [rawFormRecords, vslByDate, htVslByDate, refundsByDate, whopByDate, affiliateByDate, highTicketByDate, cortanaByDate, frontEndByDate] = await Promise.all([
+    const [rawFormRecords, vslByDate, htVslByDate, refundsByDate, whopByDate, affiliateByDate, highTicketByDate, cortanaByDate, frontEndByDate, liveByDate] = await Promise.all([
       airtableListAll<Record<string, unknown>>(baseId, tableIds.marketingDailyMetrics),
       getVslDailyStats(tableIds.vslDailyStats),
       getVslDailyStats(tableIds.htVslDailyStats),
@@ -376,11 +378,12 @@ export function createAirtableTables(
       // Ad spend live from Cortana, so today has it before the 4 AM fill.
       formOptions.includeWhopCash ? getCortanaDays() : new Map<string, { spend: number }>(),
       formOptions.frontEndCash?.() ?? new Map<string, number>(),
+      formOptions.liveColumns?.() ?? new Map<string, Record<string, number>>(),
     ]);
     const formRecords = mergeSameDateRecords(rawFormRecords);
     const formDates = new Set(formRecords.map((r) => parseDateOnly(r.fields.Date)));
     const extraDates = new Set(
-      [...vslByDate.keys(), ...htVslByDate.keys(), ...refundsByDate.keys(), ...whopByDate.keys(), ...affiliateByDate.keys(), ...highTicketByDate.keys(), ...cortanaByDate.keys(), ...frontEndByDate.keys()].filter(
+      [...vslByDate.keys(), ...htVslByDate.keys(), ...refundsByDate.keys(), ...whopByDate.keys(), ...affiliateByDate.keys(), ...highTicketByDate.keys(), ...cortanaByDate.keys(), ...frontEndByDate.keys(), ...liveByDate.keys()].filter(
         (date) => !formDates.has(date)
       )
     );
@@ -392,7 +395,7 @@ export function createAirtableTables(
       })),
     ].map((r) => {
       const date = parseDateOnly(r.fields.Date) ?? "";
-      return { ...r, fields: { ...r.fields, ...affiliateByDate.get(date), ...highTicketByDate.get(date) } };
+      return { ...r, fields: { ...r.fields, ...affiliateByDate.get(date), ...highTicketByDate.get(date), ...liveByDate.get(date) } };
     });
 
     // The high ticket VSL has no form column: its numbers go on the first row

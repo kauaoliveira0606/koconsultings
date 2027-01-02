@@ -27,15 +27,15 @@ const METRICS: {
   { key: "Hold Rate", label: "Hold Rate", format: "percent", sub: "ThruPlays ÷ 3-second views.", goal: "holdRate" },
 ];
 
-/** Aaron's come off the daily form, so only the ones worked out differently are worded differently. */
+/** Aaron's are Cortana's, or the daily form's on days it has none. */
 const AARON_SUBS: Record<string, string> = {
-  "Leads (Paid)": "From the daily form.",
-  "Leads (Organic)": "From the daily form.",
+  "Leads (Paid)": "From Cortana, or the daily form on days it has none.",
+  "Leads (Organic)": "From Cortana, or the daily form on days it has none.",
   "Cost per Lead (Meta)": "Ad spend ÷ paid leads.",
   Frequency: "Daily average.",
 };
 
-/** Ad and lead numbers: Bronson's from Cortana, totalled across every campaign; Aaron's from the daily form. */
+/** Ad and lead numbers: Bronson's from Cortana, totalled across every campaign; Aaron's too once his is connected, the daily form until then. */
 export function AdNumbersSection({ offer = "bronson", range, period, goals }: { offer?: "bronson" | "aaron"; range: RangeState; period: string | null; goals: GoalsConfig | undefined }) {
   const { data, error } = useSectionData<Record<string, number | null>>(`/api/${offer}/overview/ads`, range);
   return (

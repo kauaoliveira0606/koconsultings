@@ -1,7 +1,8 @@
-/** Loads Bronson's front end numbers (see front-end-metrics.ts) and writes them to the Airtable Scorecard. */
+/** Loads Bronson's front end numbers (see front-end-metrics.ts) and writes both offers' Airtable Scorecards. */
 import { airtableListAll, airtableListFresh } from "@/lib/airtable/client";
 import { BRONSON_BASE_ID, BRONSON_TABLE_IDS, getBookings, getBronsonAffiliateDeals, getBronsonAffiliatePcn, getBronsonHighTicketDays, getMarketingDailyMetrics, getPostCallNotes } from "@/lib/airtable/tables";
-import { AARON_BASE_ID, AARON_VISITORS_TABLE_ID } from "@/lib/airtable/tables-aaron";
+import { AARON_BASE_ID, AARON_TABLE_IDS, AARON_VISITORS_TABLE_ID } from "@/lib/airtable/tables-aaron";
+import { aaronScorecardDays } from "@/lib/aaron-scorecard";
 import { affiliateDay } from "@/lib/affiliate-payouts";
 import { getAdsDaily } from "@/lib/ads-cortana";
 import { highTicketBookings } from "@/lib/bronson-funnel";
@@ -9,7 +10,7 @@ import { cortanaData, readCortana, type CortanaData } from "@/lib/cortana-data";
 import { easternDateString, isDateInRange, type ResolvedRange } from "@/lib/date-range";
 import { FRONT_END_FROM, FRONT_END_METRICS, closesFrom, frontEndStats, type FrontEndData } from "@/lib/front-end-metrics";
 import { CLOSED_OUTCOMES } from "@/lib/sales-cycle";
-import { cortanaFields, planSync, type DayValues } from "@/lib/scorecard-sync";
+import { cortanaFields, planSync, type DayValues, type SheetRow } from "@/lib/scorecard-sync";
 
 const VISITORS_TABLE = "tblSFOcWvnhQMeTq9";
 
@@ -71,7 +72,6 @@ export async function getAdNumbers(range: ResolvedRange): Promise<Record<string,
   });
 }
 
-const API = `https://api.airtable.com/v0/${BRONSON_BASE_ID}`;
 async function write(table: string, method: "PATCH" | "POST", body: unknown, baseId = BRONSON_BASE_ID) {
   const res = await fetch(`https://api.airtable.com/v0/${baseId}/${table}`, {
     method,
@@ -82,8 +82,8 @@ async function write(table: string, method: "PATCH" | "POST", body: unknown, bas
   if (!res.ok) throw new Error(`Airtable ${table} ${method} failed (${res.status}) ${(await res.text()).slice(0, 200)}`);
 }
 
-async function remove(table: string, id: string) {
-  const res = await fetch(`${API}/${table}/${id}`, { method: "DELETE", headers: { Authorization: `Bearer ${process.env.AIRTABLE_PAT}` }, cache: "no-store" });
+async function remove(table: string, id: string, baseId: string) {
+  const res = await fetch(`https://api.airtable.com/v0/${baseId}/${table}/${id}`, { method: "DELETE", headers: { Authorization: `Bearer ${process.env.AIRTABLE_PAT}` }, cache: "no-store" });
   if (!res.ok) throw new Error(`Airtable ${table} DELETE failed (${res.status})`);
 }
 
@@ -117,10 +117,24 @@ export async function syncFrontEndToScorecard(now = new Date()) {
       ads: { ...affiliate.typed, ...highTicket.get(date), ...(date < today ? cortanaFields(day) : {}) },
     };
   });
+  return fillScorecard(BRONSON_BASE_ID, table, rows, days);
+}
+
+/** The same for Aaron, from his own sources (aaron-scorecard.ts). */
+export async function syncAaronScorecard() {
+  const table = AARON_TABLE_IDS.marketingDailyMetrics;
+  const [days, rows] = await Promise.all([
+    aaronScorecardDays(),
+    airtableListFresh<Record<string, unknown>>(AARON_BASE_ID, table, { filterByFormula: `NOT(IS_BEFORE({Date}, "${FRONT_END_FROM}"))` }),
+  ]);
+  return fillScorecard(AARON_BASE_ID, table, rows, days);
+}
+
+async function fillScorecard(baseId: string, table: string, rows: SheetRow[], days: DayValues[]) {
   const plan = planSync(rows, days);
-  for (let i = 0; i < plan.create.length; i += 10) await write(table, "POST", { records: plan.create.slice(i, i + 10) });
-  for (let i = 0; i < plan.update.length; i += 10) await write(table, "PATCH", { records: plan.update.slice(i, i + 10) });
-  for (const id of plan.remove) await remove(table, id);
+  for (let i = 0; i < plan.create.length; i += 10) await write(table, "POST", { records: plan.create.slice(i, i + 10) }, baseId);
+  for (let i = 0; i < plan.update.length; i += 10) await write(table, "PATCH", { records: plan.update.slice(i, i + 10) }, baseId);
+  for (const id of plan.remove) await remove(table, id, baseId);
   return { days: days.length, created: plan.create.length, updated: plan.update.length, removed: plan.remove.length };
 }
 

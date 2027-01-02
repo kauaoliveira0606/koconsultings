@@ -36,7 +36,6 @@ type MetricsResponse = {
   financedCash: number | null;
   lowTicketCommission: number | null;
   /** Affiliate cash with no rep on the PCN: no commission on it. */
-  selfCheckoutCash: number;
   highTicketCommission: number | null;
   /** High ticket cash on deals nobody set: closer's 10% only. */
   noSetterCash: number;
@@ -131,7 +130,7 @@ export default function OverviewPage() {
         <RangeFilterBar value={range} onChange={setRange} />
       </div>
       <DashboardSection title="Live Cash Today">
-        <LiveCashToday apiPath="/api/aaron/overview/live-cash" bySource adSpendNote="Meta, once the daily form is in" />
+        <LiveCashToday apiPath="/api/aaron/overview/live-cash" bySource adSpendNote="Meta, from Cortana or the daily form" />
       </DashboardSection>
 
       {/* TIER 1 — KEYSTONE METRICS as hero cards: the numbers that answer "scale or pull the brake" */}
@@ -151,7 +150,7 @@ export default function OverviewPage() {
             value={metrics?.trueCashCollected}
             format="currency"
             period={period}
-            sub="Base44 cash counted only if the portal tracked it"
+            sub="Affiliate cash counted only if the partner site tracked it"
           />
           <HeroStat
             label="Net Cash"
@@ -175,7 +174,7 @@ export default function OverviewPage() {
             value={metrics?.adSpend}
             format="currency"
             period={period}
-            sub="Meta, from the daily form"
+            sub="Meta, from Cortana or the daily form"
           />
           <HeroStat
             size="md"
@@ -210,7 +209,7 @@ export default function OverviewPage() {
         </div>
         <div className="mt-3 flex flex-wrap gap-4 text-xs text-[var(--text-muted)]">
           <span>
-            Affiliate commission (10%, {formatStatValue(metrics?.selfCheckoutCash, "currency")} self checkout left out):{" "}
+            Affiliate commission (10% of attributed cash):{" "}
             <span className="font-semibold text-[var(--text)]">
               {formatStatValue(metrics?.lowTicketCommission, "currency")}
             </span>
