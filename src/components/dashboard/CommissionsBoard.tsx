@@ -246,7 +246,7 @@ function payoutStatus(period: PayPeriod | undefined, portalSyncedAt: string | nu
     return {
       tone: "yellow",
       title: `Affiliate commission pays from ${formatDay(readyOn)}`,
-      detail: `It waits 21 days after the period ends, so sales that churn come off first. High ticket doesn't wait. ${synced}`,
+      detail: `That's when Base44 pays for this period. Sales that churn before then come off. High ticket doesn't wait. ${synced}`,
     };
   }
   const syncedDay = toEasternDateOnly(portalSyncedAt);

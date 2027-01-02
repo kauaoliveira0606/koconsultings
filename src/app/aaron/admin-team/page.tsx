@@ -30,7 +30,7 @@ export default function AdminTeamPage() {
       </DashboardSection>
 
       <div className="mt-10 border-t border-[var(--panel-border)] pt-8">
-      {/* Aaron pays weekly, Monday to Sunday, affiliate commission 21 days after each week ends. */}
+      {/* Aaron pays weekly, Monday to Sunday, affiliate commission on the day Base44 pays the week. */}
       <CommissionsBoard
         apiPath="/api/aaron/commissions"
         payPeriods={{ cadence: "weekly", firstMonth: "2026-09", holdDays: 21 }}

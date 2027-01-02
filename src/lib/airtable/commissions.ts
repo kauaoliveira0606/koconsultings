@@ -101,7 +101,7 @@ export const COMMISSIONS_OFFERS = {
         10 * 60,
         2 * 24 * 60 * 60,
       ),
-    partnerSalesFrom: "2026-12-16",
+    partnerSalesFrom: "2026-12-14",
     loggedCash: bronsonLoggedCash,
     attributionBrands: ["base44"],
   },
