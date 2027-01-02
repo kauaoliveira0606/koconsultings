@@ -9,7 +9,6 @@ export type DealFeeRates = {
 export const DEAL_FEE_RATES = {
   // 2.5% processing, 17.5% in total on a financed deal. Same for both offers.
   bronson: { processing: 0.025, financing: 0.15 },
-  aval: { processing: 0.025, financing: 0.15 },
   aaron: { processing: 0.025, financing: 0.15 },
 } satisfies Record<string, DealFeeRates>;
 

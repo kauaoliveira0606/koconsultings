@@ -41,8 +41,8 @@ function Pill({ className, children }: { className: string; children: React.Reac
 }
 
 /** Which offer's engine a section shows: its API routes, tab and host name. */
-export type MasterclassDashboard = "bronson" | "aval";
-const HOST: Record<MasterclassDashboard, string> = { bronson: "Bronson", aval: "Benicio" };
+export type MasterclassDashboard = "bronson";
+const HOST: Record<MasterclassDashboard, string> = { bronson: "Bronson" };
 
 function Thread({ offer, contactId }: { offer: MasterclassDashboard; contactId: string }) {
   const { data } = useSWR<{ messages: { id: string; direction: "in" | "out"; body: string; at: string; touch: number | null }[] }>(

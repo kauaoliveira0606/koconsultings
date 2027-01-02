@@ -23,7 +23,7 @@ export type TableIds = {
   // never wait on the team's Marketing Daily Metrics form.
   vslDailyStats?: string;
   // "High Ticket VSL Daily Stats": same shape, for the high ticket VSL
-  // (Aval's /apply page). Written by the same n8n collector.
+  // (Aaron's /apply page). Written by the same n8n collector.
   htVslDailyStats?: string;
   // "Refunds": the offer's own refund / chargeback table, one row per day.
   // Replaces the refund columns on the Marketing Daily Metrics form.
@@ -127,7 +127,7 @@ export type MarketingDailyMetricRow = {
   cpm: number | null;
   costPerLinkClick: number | null;
   linkClickThroughRate: number | null;
-  // Live webinar fields, added to Aval's form 2026-10-16.
+  // Live webinar fields, added to Aaron's form 2026-10-16.
   webinarShowRate: number | null;
   liveAttendees: number | null;
   liveAttendeesAtPitch: number | null;
@@ -224,7 +224,7 @@ function addNullable(a: number | null, b: number | null): number | null {
 }
 
 /**
- * A lead's Eastern-time opt-in day. Aval stores "Created At" as a UTC
+ * A lead's Eastern-time opt-in day. Aaron stores "Created At" as a UTC
  * timestamp; Bronson stores a plain date that is the UTC day (so an 8pm+ ET
  * opt-in reads as tomorrow); Ecom Simulation's plain date is already Eastern.
  * When the plain date is exactly the UTC day Airtable created the record,
@@ -251,7 +251,7 @@ type VslDay = {
 
 export type MarketingFormOptions = {
   /**
-   * Aval / Ecom Simulation forms have no "(Organic)" columns: a plain column
+   * Aaron / Ecom Simulation forms have no "(Organic)" columns: a plain column
    * (no "Paid" in its name) IS the organic figure and the "(Paid)" column is
    * logged on top, so Total = Paid + Organic. Applies to low-ticket sales and
    * cash, and to high-ticket cash when the base has no explicit (Organic)
@@ -476,7 +476,7 @@ export function createAirtableTables(
     );
     // Each offer's base worded/cased this column differently: Bronson
     // "Affiliate – Sales (Paid)" ("Low ticket sales (paid)" until 2027-01-01,
-    // when low ticket came to mean the $20 front end), Aval "Sales - Low Ticket (Paid)", Ecom
+    // when low ticket came to mean the $20 front end), Aaron "Sales - Low Ticket (Paid)", Ecom
     // Simulation "Low Ticket Sales (Paid)" — check all three so this
     // generic parser covers every offer's actual column.
     const salesLTPaid = parseNumericText(
@@ -491,7 +491,7 @@ export function createAirtableTables(
       : parseNumericText(f["Affiliate – Sales (Organic)"] ?? f["Low ticket sales (Organic)"] ?? f["Low ticket sales (organic)"]);
     const cashLTPlain = parseNumericText(f["Cash Collected - Low ticket"]);
     const cashLTRaw = plainIsOrganic ? null : cashLTPlain;
-    // Same story: Bronson "Affiliate – Cash Collected (Paid)", Aval "Cash
+    // Same story: Bronson "Affiliate – Cash Collected (Paid)", Aaron "Cash
     // collected - Low ticket (Paid)", Ecom Simulation "Cash Low ticket
     // (Paid)".
     const cashLTPaid = parseNumericText(
@@ -503,14 +503,14 @@ export function createAirtableTables(
     const cashLTOrganicExplicit = plainIsOrganic
       ? cashLTPlain
       : parseNumericText(f["Affiliate – Cash Collected (Organic)"] ?? f["Low ticket cash collected (Organic)"]);
-    // Bronson "Cash collected (High Ticket)", Aval "High Ticket Cash
+    // Bronson "Cash collected (High Ticket)", Aaron "High Ticket Cash
     // Collected", Ecom Simulation "High ticket cash collected".
     const cashHTRaw = parseNumericText(
       f["Cash collected (High Ticket)"] ??
         f["High Ticket Cash Collected"] ??
         f["High ticket cash collected"]
     );
-    // Aval's field is spelled/named differently ("high Ticket Cash
+    // Aaron's field is spelled/named differently ("high Ticket Cash
     // (Paid)") than Bronson/Ecom Simulation's ("High ticket cash
     // collected (Paid)") — check both so this generic parser covers
     // every offer's actual column.
@@ -522,7 +522,7 @@ export function createAirtableTables(
       ? cashHTOrganicTyped ?? cashHTRaw
       : cashHTOrganicTyped;
     // Bronson stopped filling in the combined Total column starting
-    // 2026-09 and only types the Paid/Organic split; Aval/Ecom Simulation
+    // 2026-09 and only types the Paid/Organic split; Aaron/Ecom Simulation
     // type the Total and only occasionally split out Paid. So neither
     // side is authoritative on its own — cash must never fall out of the
     // Paid + Organic rows just because one column was left blank:
@@ -629,10 +629,10 @@ export function createAirtableTables(
       closeRateLowTicket: parseNumericText(f["Close rate - Low ticket"]),
       funnelConversionRate: parseNumericText(f["Funnel Conversion rate (Lt Sales/opt ins)"]),
       cashCollectedHighTicket: cashHT,
-      // Bronson "Revenue (High Ticket)", Aval "High TIcket Revenue" (sic —
+      // Bronson "Revenue (High Ticket)", Aaron "High TIcket Revenue" (sic —
       // that's the actual Airtable field name, typo and all), Ecom
       // Simulation "High ticket revenue".
-      // Plain revenue column is organic; Aval also logs "High Ticket Revenue
+      // Plain revenue column is organic; Aaron also logs "High Ticket Revenue
       // (Paid)" on top of it, so the total is the two added together.
       revenueHighTicket: addNullable(
         parseNumericText(
@@ -640,7 +640,7 @@ export function createAirtableTables(
         ),
         parseNumericText(f["High Ticket Revenue (Paid)"] ?? f["High ticket revenue (Paid)"])
       ),
-      // Bronson / Aval / Ecom Simulation each named these differently.
+      // Bronson / Aaron / Ecom Simulation each named these differently.
       callsBooked: parseNumericText(
         f["Calls booked (On calendar)"] ??
           f["High Ticket Calls On The Calendar"] ??
@@ -651,7 +651,7 @@ export function createAirtableTables(
       ),
       // No form has an "(Organic)" closes column: the plain column is the
       // organic closes and "(Paid)" is logged on top, so total = both added.
-      // Bronson calls the paid one "High Ticket Deals Closed (Paid)", Aval
+      // Bronson calls the paid one "High Ticket Deals Closed (Paid)", Aaron
       // "High Ticket Closed (Paid)", Ecom Simulation "High ticket closes (Paid)".
       highTicketDealsClosed: addNullable(htClosedOrganic, htClosedPaid),
       highTicketDealsClosedPaid: htClosedPaid,
@@ -662,7 +662,7 @@ export function createAirtableTables(
       chargebackDollars: parseNumericText(f["Chargebacks dollars"]),
       webinarOptInsPaid: switchedToOptIns ? null : parseNumericText(f["Leads (Paid)"]),
       webinarOptInsOrganic: switchedToOptIns ? null : parseNumericText(f["Leads (Organic)"]),
-      // Bronson "Opt In Rate (Webinar)", Aval "Opt In Rate".
+      // Bronson "Opt In Rate (Webinar)", Aaron "Opt In Rate".
       webinarOptInRate: switchedToOptIns
         ? null
         : parseNumericText(f["Opt In Rate (Webinar)"] ?? f["Opt In Rate"]),

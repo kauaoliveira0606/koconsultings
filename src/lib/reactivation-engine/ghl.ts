@@ -45,39 +45,7 @@ export const BRONSON_MASTERCLASS_SHOWED_STAGES = [
 /** Bought the $27 upgrade. */
 export const MASTERCLASS_VIP_STAGE = "e7de3f9c-93bd-4be7-a194-4e091450173a";
 
-/** Aval's masterclass lives in the GHL "Webinar Pipeline"; the team moves people on after each session. */
-export const AVAL_WEBINAR_PIPELINE = "DpGAY4D85Qs0Q45cyXGn";
-export const AVAL_MASTERCLASS_REGISTRANTS_STAGE = "8d81e5c6-f537-42aa-91d5-09ec6ea2815e";
-export const AVAL_MASTERCLASS_NO_SHOW_STAGE = "7be6deac-5345-4f15-addc-0b0f4db802a2";
-export const AVAL_MASTERCLASS_SHOWED_STAGES = [
-  "f378fba3-c690-4f5e-a913-e773d14cc087", // Masterclass attendees
-  "22894379-3daf-4026-ae8a-2d23d1e90f38", // Masterclass stayed until pitch
-];
-
 export const GHL_OFFERS: Record<ReactivationOffer, GhlOffer> = {
-  aval: {
-    envPrefix: "GHL_AVAL",
-    pipeline: "1YUUtFeSnGtc3u94exjP", // Base44
-    // User, 2026-10-28: the only Base44 stages the engine may not text.
-    blockedStages: new Set([
-      "1831ed07-0869-4316-9ede-050df354194c", // Base44 Purchase
-      "eb1b63a2-90ad-4de3-a85b-b97132c57b05", // Base44 -> Booked
-      "202b456f-fc28-4101-9374-45d0a511919b", // High Ticket Applicant
-      "54616683-f220-4ed6-9eef-1380230c8868", // Closed High Ticket
-      "a007b9d8-c3b9-485d-a48d-29db6559a937", // Booked call
-      // Registered for the upcoming masterclass: the show-rate engine has them (same as Bronson).
-      AVAL_MASTERCLASS_REGISTRANTS_STAGE,
-    ]),
-    blockedPipelines: new Set(),
-    deferStages: new Set([AVAL_MASTERCLASS_REGISTRANTS_STAGE]),
-    // Added 2026-10-28 right after "Base44 Opt in", named "Reactivation Attempt".
-    textedStage: "f6897d1a-12aa-4d78-a350-6e7b8299afab",
-    // Added 2026-10-28 right after "Reactivation Attempt": the lead gave us a call time.
-    readyStage: "75477154-b0bc-4166-83d2-1a1df8738288",
-    failedStage: null,
-    bookedWebhookEnv: "DISCORD_AVAL_REACTIVATION_WEBHOOK",
-    bookedContext: null,
-  },
   // Aaron (Remote Sales HQ): the Base44 pipeline's old free kit opt-ins. No stage moves (tags + note only).
   aaron: {
     envPrefix: "GHL_AARON",
@@ -144,22 +112,6 @@ export const GHL_OFFERS: Record<ReactivationOffer, GhlOffer> = {
     bookedContext: null,
     setterWebhookEnv: "DISCORD_BRONSON_SETTER_WEBHOOK", // #sales-chat
     setterRole: "1504565214249746643", // Setter
-    roezanProvider: "67b650b3b164ecabc4a8c8bf",
-  },
-  avalMasterclass: {
-    envPrefix: "GHL_AVAL",
-    pipeline: AVAL_WEBINAR_PIPELINE,
-    blockedStages: new Set(),
-    blockedPipelines: new Set(),
-    deferStages: new Set(),
-    textedStage: null,
-    readyStage: null,
-    failedStage: null,
-    bookedWebhookEnv: "",
-    bookedContext: null,
-    // User, 2026-11-06: Aval setters' channel; no role to tag yet.
-    setterWebhookEnv: "DISCORD_AVAL_SETTER_WEBHOOK",
-    // Aval's own Roezan account (same GHL app id as Bronson's, separate account per location).
     roezanProvider: "67b650b3b164ecabc4a8c8bf",
   },
 };

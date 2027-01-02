@@ -56,7 +56,7 @@ export const PAYMENT_PLAN_OFFERS = {
       repField: "Full Name",
       cashField: "CPA (Payout / Cash Collected)",
     },
-    // Per the client (2026-10-07): same process as Aval, from the same Sep 30, 2026
+    // Per the client (2026-10-07): access rules from a Sep 30, 2026
     // cutoff (earlier buyers are lifetime). The $6.8K, $5K and $3K packages run 6
     // months, the $1.5K runs 3. There is no upsell offer yet, so it has no rule.
     access: {
@@ -69,25 +69,7 @@ export const PAYMENT_PLAN_OFFERS = {
       ],
     } as AccessRules | null,
   },
-  aval: {
-    baseId: "appgEcTIxQjmtRKbP",
-    updatesTableId: "tblqY5GaHBYTm1vVt",
-    upsellStatusTableId: "tbl3Z2nWIR0iGRrEw",
-    affiliatePcn: { tableId: "tblFZy89IvQ6Dcsl0", repField: "Your Name", cashField: "CPA?" },
-    // Per the client: from Sep 30, 2026 the $5K and $3K packages run 6 months and the
-    // $1K runs 3. Everyone sold on Sep 29 or earlier has lifetime access.
-    access: {
-      from: "2026-09-30",
-      packages: [
-        { match: /^flagship/i, months: 6 },
-        { match: /^mid/i, months: 6 },
-        { match: /^downsell/i, months: 3 },
-        // The Mastermind is lifetime access.
-        { match: /^mastermind/i, months: null },
-      ],
-    } as AccessRules | null,
-  },
-  // Aaron's base is a copy of Aval's: same tables. No package access rules yet.
+  // Aaron's base came from a shared template: same tables. No package access rules yet.
   aaron: {
     baseId: "appuxfqSlDCFgNzn0",
     updatesTableId: "tblqY5GaHBYTm1vVt",

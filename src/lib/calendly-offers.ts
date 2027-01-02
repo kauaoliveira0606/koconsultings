@@ -6,8 +6,8 @@ import { getTokenOrganization } from "@/lib/calendly";
  */
 
 // Bronson's Calendly org. A token made from a Bronson team login (like
-// Kaua's) opens this org, never Aval's, so Aval refuses it rather than show
-// Bronson's calendar under Aval.
+// Kaua's) opens this org, so other offers refuse it rather than show
+// Bronson's calendar as theirs.
 const BRONSON_CALENDLY_ORG =
   "https://api.calendly.com/organizations/b0e34712-1d17-48df-8f67-99f75b40cd01";
 
@@ -15,7 +15,6 @@ const OFFERS = {
   // The Gameplan calls (plus the older strategy/discovery/demo types).
   // Onboarding, Follow Up Payment, Mock Calls and internal meetings are left out.
   bronson: { patEnv: "CALENDLY_BRONSON_PAT", salesCall: /gameplan|strategy session|discovery call|demo call/i },
-  aval: { patEnv: "CALENDLY_AVAL_PAT", salesCall: /gameplan|strategy|discovery|demo|sales|consult|call with/i },
   // "Next Level - SalesHQ" (self-booked, triage) and "SalesHQ Game Plan" (setter-booked).
   aaron: { patEnv: "CALENDLY_AARON_PAT", salesCall: /next level|game ?plan|saleshq|setterhq|remotesaleshq/i },
 } as const;

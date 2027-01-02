@@ -33,8 +33,7 @@ import { CONVERSATION_RULES, exactQuote, explicitOptOut, finalize, humanTextAfte
 import { register, schedules, type WjSchedule } from "./zoom";
 
 /**
- * The no-show engine, one per offer (kits: ~/Desktop/reactivation-bronson-noshow,
- * ~/Desktop/reactivation-aval-noshow). Texts masterclass no-shows as the host, no guilt: the night of the class
+ * The no-show engine, one per offer (kit: ~/Desktop/reactivation-bronson-noshow). Texts masterclass no-shows as the host, no guilt: the night of the class
  * (about 9:30 to 10:30pm ET), the next afternoon, and two days after, then
  * stops. When they say yes it saves their seat by registering them in
  * Zoom itself; if the next date isn't set up yet the request waits and
@@ -251,7 +250,7 @@ export async function runNoShowTouches(offer: MasterclassOffer, deadline: number
   if ((await liveSince(offer, "noshow_on")) === null) return;
   const rows = await getReactivationRows(offer, "leads");
   const all = await schedules(offer);
-  const booked = await bookedCall(offer);
+  const booked = await bookedCall();
   for (const r of noShows(rows).values()) {
     if (Date.now() > deadline) return;
     if (booked(r)) continue;
@@ -296,7 +295,7 @@ export async function runNoShowReplies(offer: MasterclassOffer, report: RunRepor
   const since = await liveSince(offer, "noshow_on");
   const rows = await getReactivationRows(offer, "leads");
   const byContact = noShows(rows);
-  const booked = await bookedCall(offer);
+  const booked = await bookedCall();
   const roezanOn = await roezanRepliesOn(offer);
   if (!byContact.size) return;
   let all: WjSchedule[] | null = null;

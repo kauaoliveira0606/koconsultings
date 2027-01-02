@@ -1,15 +1,15 @@
 /**
- * Sales Cycle on the Overview tab (Bronson + Aval, user 2026-10-22): for every
+ * Sales Cycle on the Overview tab (user 2026-10-22): for every
  * lead who closed, the days from when they first opted in to when they closed.
  *
  * A close is the lead's FIRST close of each kind, so payment plan installments
  * and repeat notes don't count again:
  * - High Ticket: a Post Call Note with Call Outcome = Closed (PIF), Payment
  *   Plan or Deposit.
- * - Affiliate (Aval only; Bronson no longer runs affiliate): an Affiliate
+ * - Affiliate (Aaron only; Bronson no longer runs affiliate): an Affiliate
  *   Post Call Note with cash logged.
  * A lead who bought affiliate first and high ticket later has one row each,
- * and on Aval also counts toward the affiliate to high ticket cycle: days from
+ * and on Aaron also counts toward the affiliate to high ticket cycle: days from
  * their first affiliate sale to their first high ticket close.
  *
  * First opt-in is the earliest of the lead's GHL contact creation (every
@@ -23,7 +23,6 @@ import type { NextRequest } from "next/server";
 import { airtableListAll } from "@/lib/airtable/client";
 import { parseDateOnly, parseNumericText } from "@/lib/airtable/parse";
 import { getLeads, type LeadRow } from "@/lib/airtable/tables";
-import { getAvalLeads } from "@/lib/airtable/tables-aval";
 import { getAaronLeads } from "@/lib/airtable/tables-aaron";
 import { normalizeEmail } from "@/lib/airtable/lead-source-lookup";
 import { parseRangeFromRequest } from "@/lib/api-range";
@@ -37,7 +36,7 @@ export const CLOSED_OUTCOMES = ["Closed (PIF)", "Payment Plan", "Deposit"];
 const GHL_API = "https://services.leadconnectorhq.com";
 
 type SalesCycleOffer = {
-  key: "bronson" | "aval" | "aaron";
+  key: "bronson" | "aaron";
   baseId: string;
   getLeads: () => Promise<LeadRow[]>;
   ghlPatEnv: string;
@@ -45,7 +44,7 @@ type SalesCycleOffer = {
   affiliatePcn: { tableId: string; emailField: string; nameField: string; repField: string; cashField: string } | null;
 };
 
-export const SALES_CYCLE_OFFERS: Record<"bronson" | "aval" | "aaron", SalesCycleOffer> = {
+export const SALES_CYCLE_OFFERS: Record<"bronson" | "aaron", SalesCycleOffer> = {
   bronson: {
     key: "bronson",
     baseId: "appiMw8gpaLv2WITA",
@@ -54,21 +53,7 @@ export const SALES_CYCLE_OFFERS: Record<"bronson" | "aval" | "aaron", SalesCycle
     ghlLocationEnv: "GHL_BRONSON_LOCATION_ID",
     affiliatePcn: null,
   },
-  aval: {
-    key: "aval",
-    baseId: "appgEcTIxQjmtRKbP",
-    getLeads: getAvalLeads,
-    ghlPatEnv: "GHL_AVAL_PIT",
-    ghlLocationEnv: "GHL_AVAL_LOCATION_ID",
-    affiliatePcn: {
-      tableId: "tblFZy89IvQ6Dcsl0",
-      emailField: "Lead Email",
-      nameField: "Lead Name",
-      repField: "Your Name",
-      cashField: "CPA?",
-    },
-  },
-  // Aaron's base is a copy of Aval's, so the table ids and field names match.
+  // Aaron's base came from a shared template, so the table ids and field names match.
   aaron: {
     key: "aaron",
     baseId: "appuxfqSlDCFgNzn0",
@@ -103,7 +88,7 @@ export type SalesCycleRow = {
   days: number | null;
 };
 
-/** A lead who bought affiliate first and later closed high ticket (Aval). */
+/** A lead who bought affiliate first and later closed high ticket (Aaron). */
 export type AscensionRow = {
   email: string;
   name: string | null;

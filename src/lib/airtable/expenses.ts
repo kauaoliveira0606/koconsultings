@@ -6,8 +6,7 @@ const AIRTABLE_API_BASE = "https://api.airtable.com/v0";
 /**
  * "Expenses" table in the Bronson base: monthly tool/software
  * bills typed straight into the /agency page (Tool + Cost + Month, where
- * Month is the 1st of that month). Aval has none — it's a straight
- * revenue share with only ad spend coming off.
+ * Month is the 1st of that month).
  *
  * Bronson's bills are entered once the month closes (the software list
  * changes month to month), so an open month has no rows and nothing comes

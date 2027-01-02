@@ -414,7 +414,7 @@ export async function GET(request: NextRequest) {
     ...vsl,
     // The form's own typed rate when the team filled it in; otherwise worked
     // out from what the form does have: low ticket sales ÷ opt-ins, per source.
-    // (Aval's form has no paid conversion column at all, so paid is always computed there.)
+    // (Aaron's form has no paid conversion column at all, so paid is always computed there.)
     funnelConversionRatePaid:
       average(inRangeMarketing.map((r) => r.funnelConversionRatePaid)) ??
       safeDivide(salesLowTicketPaid, optInsPaid),

@@ -45,7 +45,7 @@ const GROUP_TITLE =
 /**
  * Admin Team "Payouts" for one pay period: cash collected by kind, what
  * comes off it, and the payable share (the cash the split is taken on).
- * Payouts go out per pay period (Aval weekly Monday to Sunday, Bronson the
+ * Payouts go out per pay period (Aaron weekly Monday to Sunday, Bronson the
  * 1st-15th and 16th-end), so this has its own period picker instead of the
  * page's date range.
  */

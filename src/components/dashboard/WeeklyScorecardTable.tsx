@@ -12,8 +12,7 @@ import type { ScorecardGroup, ScorecardRow, WeeklyScorecardPayload } from "@/lib
 
 /**
  * Bronson and Aaron's weekly scorecard (user, 2027-01-02: cleaner, easier to read).
- * Day numbers stay plain; only the week is judged against the target. Aval keeps
- * the older WeeklyScorecardGrid.
+ * Day numbers stay plain; only the week is judged against the target.
  */
 
 /** One soft color per section, in order. */

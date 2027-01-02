@@ -39,7 +39,7 @@ function Pill({ className, children }: { className: string; children: React.Reac
   return <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${className}`}>{children}</span>;
 }
 
-const HOST: Record<MasterclassDashboard, string> = { bronson: "Bronson", aval: "Benicio" };
+const HOST: Record<MasterclassDashboard, string> = { bronson: "Bronson" };
 
 function Thread({ offer, contactId }: { offer: MasterclassDashboard; contactId: string }) {
   const { data } = useSWR<{ messages: { id: string; direction: "in" | "out"; body: string; at: string; touch: number | null }[] }>(

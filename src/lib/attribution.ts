@@ -14,10 +14,10 @@
  * with yet. Everything stops at yesterday (Eastern).
  *
  * Two per-offer dates:
- *  - periodsFrom: which period buckets to list (Bronson Aug 2026; Aval Sep 2026).
+ *  - periodsFrom: which period buckets to list (Bronson Aug 2026).
  *  - dataFloor:   earliest close/purchase date that counts. The oldest bucket is
  *    stretched back to it, so closes the team back-dates a day or two into the
- *    previous month/week (e.g. Aval's first four closes, dated Aug 31 but logged
+ *    previous month/week (e.g. closes dated Aug 31 but logged
  *    Sep 1) still land in the first real period instead of a throwaway bucket.
  */
 
@@ -143,7 +143,7 @@ export function buildAttributionPeriods(
     }
   }
 
-  // Fold a short back-dated tail into the first listed bucket — e.g. Aval's
+  // Fold a short back-dated tail into the first listed bucket — e.g. an offer's
   // first four closes are dated Aug 31 but belong to September. Only stretch
   // when the gap is small (≤ 10 days); never absorb a whole prior period.
   if (periods.length > 0 && dataFloor < periods[0].start) {

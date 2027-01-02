@@ -55,7 +55,7 @@ const split = (label: string, format: StatFormat, pick: (f: SourceFunnel) => num
   ...extra,
 });
 
-function frontEnd(offer: "bronson" | "aval", goals: GoalsConfig | undefined, concurrent: boolean): Group[] {
+function frontEnd(offer: "bronson", goals: GoalsConfig | undefined, concurrent: boolean): Group[] {
   const pitchMin = Math.round(PITCH_AT_SECONDS[offer] / 60);
   const pitchReminder = PITCH_TIME_CONFIRMED[offer] ? "" : " Pitch time not confirmed yet.";
   return [
@@ -460,11 +460,11 @@ function RegistrationDayView({ webinars, withApplications }: { webinars: Webinar
 }
 
 /**
- * Webinars tab (Bronson + Aval), one webinar at a time (user, 2026-10-19):
+ * Webinars tab (Bronson), one webinar at a time (user, 2026-10-19):
  * Front End runs from the ads to the booked call, ending on cost per booked
  * call; Back End is everything after the call is on the calendar.
  */
-export function WebinarsTab({ offer }: { offer: "bronson" | "aval" }) {
+export function WebinarsTab({ offer }: { offer: "bronson" }) {
   const { data, error } = useSWR<{ webinars: WebinarReport[]; daily?: WebinarDay[] }>(`/api/${offer}/webinars/report`, fetcher);
   const { data: goals } = useSWR<GoalsConfig>(`/api/${offer}/goals`, fetcher);
   const webinars = data?.webinars ?? [];

@@ -89,7 +89,7 @@ export async function GET(request: NextRequest) {
     DEAL_FEE_RATES.bronson
   ), bronsonMarketing);
   // Aaron: 70% paid / 30% organic profit, logged cash (same as the metrics route).
-  // Andy has no data connected yet; Aval is no longer a client.
+  // Andy has no data connected yet.
   // Bills ($1K baseline for months with none entered) split 50/50, outside the 70/30.
   const aaronBills = expensesByMonth(
     withBaselineExpenses(effectiveExpenses(EXPENSE_TABLES.aaron, aaronExpenses), AGENCY_DATA_START.slice(0, 7))
@@ -100,7 +100,7 @@ export async function GET(request: NextRequest) {
   const aaronAgencyByDay = splitAgencyProfitByDay(aaronRows, AARON_DEAL);
   const bronsonCashByDay = cashByDay(bronsonRows);
   const aaronCashByDay = cashByDay(aaronRows);
-  // Sales manager's 5% cut, Bronson only (no cut on Aval), same
+  // Sales manager's 5% cut, Bronson only, same
   // rule as the top-level stat cards and By Client table, applied per day.
   const bronsonManagerCutByDay = bronsonSalesManagerCutByDay(bronsonRows);
 

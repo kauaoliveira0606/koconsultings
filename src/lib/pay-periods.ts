@@ -4,7 +4,7 @@ import { addDaysToDateString, easternDateString } from "./date-range";
  * Sales-team pay periods.
  *  - "semimonthly" (Bronson): 1st-15th and 16th-end. Bronson's August 2026 was
  *    paid as Aug 1-21 and Aug 22-31 before that started.
- *  - "weekly" (Aval, Aaron, and Bronson since Dec 14 2026): Monday to Sunday.
+ *  - "weekly" (Aaron, and Bronson since Dec 14 2026): Monday to Sunday.
  * Bronson's and Aaron's affiliate commission is paid when Base44 pays that week (user,
  * 2027-01-02): the Monday 21 days after the week started, e.g. Dec 14-20 on Jan 4. A sale
  * that churns before then is never paid on.

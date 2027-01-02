@@ -25,9 +25,9 @@ describe("pay periods", () => {
   });
 
   it("keeps offers without a hold as they were", () => {
-    const aval = { cadence: "weekly" as const, firstMonth: "2026-09" };
-    expect(openingPeriod(list(aval, "2026-12-29"), "2026-12-29")?.start).toBe("2026-12-21");
-    expect(openingPeriod(list(aval, "2027-01-02"), "2027-01-02")?.start).toBe("2026-12-28");
-    expect(list(aval, "2027-01-02")[0].readyOn).toBeUndefined();
+    const weekly = { cadence: "weekly" as const, firstMonth: "2026-09" };
+    expect(openingPeriod(list(weekly, "2026-12-29"), "2026-12-29")?.start).toBe("2026-12-21");
+    expect(openingPeriod(list(weekly, "2027-01-02"), "2027-01-02")?.start).toBe("2026-12-28");
+    expect(list(weekly, "2027-01-02")[0].readyOn).toBeUndefined();
   });
 });

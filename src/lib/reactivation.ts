@@ -1,4 +1,3 @@
-import type { AvalAffiliatePcnRow, AvalPostCallNoteRow } from "@/lib/airtable/tables-aval";
 import type { ReactivationAiCall, ReactivationLead, ReactivationMessage } from "@/lib/airtable/reactivation";
 import {
   addDaysToDateString,
@@ -124,7 +123,11 @@ function matchToTexts(
 }
 
 /** What close matching needs from an offer's Affiliate PCN row. Bronson's form has no phone. */
-export type AffiliateCloseRow = Pick<AvalAffiliatePcnRow, "date" | "leadEmail" | "cpaCash" | "createdTime"> & {
+export type AffiliateCloseRow = {
+  date: string | null;
+  leadEmail: string | null;
+  cpaCash: number | null;
+  createdTime: string;
   leadPhone?: string | null;
 };
 
@@ -143,50 +146,6 @@ export function matchCloses(
     const hit = hits[i];
     return hit ? [{ ...hit, date: row.date!, cash: row.cpaCash && row.cpaCash > 0 ? row.cpaCash : null }] : [];
   });
-}
-
-const HT_CLOSED = /closed|deposit|payment plan/i;
-
-export type ReactivationOverview = {
-  leadsTexted: number;
-  callsTaken: number;
-  affiliateCloses: number;
-  highTicketCloses: number;
-  cashCollected: number;
-};
-
-/**
- * High-level reactivation results for /aval/overview: texted leads followed
- * through every Post Call Note (Affiliate and High Ticket) dated in the range.
- */
-export function buildReactivationOverview(
-  leads: ReactivationLead[],
-  messages: ReactivationMessage[],
-  affiliatePcn: AvalAffiliatePcnRow[],
-  htPcn: AvalPostCallNoteRow[],
-  range: ResolvedRange
-): ReactivationOverview {
-  const aff = matchCloses(leads, messages, affiliatePcn).filter((c) => isDateInRange(c.date, range));
-  const htHits = matchToTexts(
-    leads,
-    messages,
-    htPcn.map((r) => ({ date: r.date, email: r.leadEmail, phone: null, createdTime: r.createdTime }))
-  );
-  const ht = htPcn.filter((r, i) => htHits[i] && isDateInRange(r.date, range));
-  const htClosed = ht.filter((r) => HT_CLOSED.test(r.callOutcome ?? ""));
-  const texted = new Set(
-    messages
-      .filter((m) => m.direction === "out" && m.status === "sent" && isDateInRange(toEasternDateOnly(m.sentAt), range))
-      .map((m) => m.contactId)
-  );
-  return {
-    leadsTexted: texted.size,
-    callsTaken: aff.length + ht.length,
-    affiliateCloses: aff.length,
-    highTicketCloses: htClosed.length,
-    cashCollected:
-      aff.reduce((sum, c) => sum + (c.cash ?? 0), 0) + htClosed.reduce((sum, r) => sum + (r.cashCollected ?? 0), 0),
-  };
 }
 
 function daysBetween(start: string, end: string): string[] {

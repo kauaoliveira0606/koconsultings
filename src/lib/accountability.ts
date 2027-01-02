@@ -24,13 +24,7 @@ export const OFFERS: Record<
     setterEodTableId: "tblezCVnizBHKPL4Q",
     setterEodNameField: "Your name",
   },
-  aval: {
-    baseId: "appgEcTIxQjmtRKbP",
-    rosterTableId: "tbl8GjGQVd81Xz5Ic",
-    setterEodTableId: "tblMsNIo5ZbNECcSv",
-    setterEodNameField: "Your Name",
-  },
-  // Aaron's base is a copy of Aval's: same table ids.
+  // Aaron's base came from a shared template: same table ids.
   aaron: {
     baseId: "appuxfqSlDCFgNzn0",
     rosterTableId: "tbl8GjGQVd81Xz5Ic",

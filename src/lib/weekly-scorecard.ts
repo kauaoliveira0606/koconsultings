@@ -684,7 +684,7 @@ function buildSpecs(
           week: (days) => days.reduce((n, c) => n + (dOrganicLeads(c) ?? 0), 0),
         },
         {
-          // Same count as Opt-Ins (Organic), named for Aval's Lead Flow.
+          // Same count as Opt-Ins (Organic), named for the Lead Flow section.
           key: "base44OptInsOrganic",
           label: "Base44 Opt-Ins (Organic)",
           format: "number",
@@ -804,8 +804,7 @@ function buildSpecs(
           format: "percent",
           goal: goals.closeRateLowTicket?.min ?? null,
           goalDirection: "higher",
-          // Individual people closed ÷ pickups (user, 2026-12-28). Aval still
-          // uses "software closed", averaged across the days.
+          // Individual people closed ÷ pickups (user, 2026-12-28).
           day: (c) => eodCloseRate([c]),
           week: (days) =>
             days.some((c) => c.deals) ? eodCloseRate(days) : average(days.map((c) => eodCloseRate([c]))),
@@ -1646,172 +1645,6 @@ const SCORECARD_LAYOUT: ScorecardLayout = [
   },
 ];
 
-/**
- * Aval's scorecard: all affiliate rows, paid and organic, are back (user,
- * 2026-10-22: paid opt-ins, paid connection rate, CPA – Affiliate, funnel conversion). The
- * live webinar form fields join the Webinar section and the VSL rows track
- * the high ticket VSL on /apply.
- * Sections are one per funnel (user, 2026-10-16): General, Affiliate,
- * Webinar, VSL (High Ticket).
- */
-export const AVAL_SCORECARD_LAYOUT: ScorecardLayout = [
-  {
-    emoji: "💰",
-    title: "General",
-    keys: [
-      "totalCashCollected",
-      "totalCashPaid",
-      "totalCashOrganic",
-      "adSpendMeta",
-      "roasTotal",
-      "costPerLeadMeta",
-    ],
-  },
-  {
-    emoji: "🤝",
-    title: "Affiliate",
-    keys: [
-      "optInsPaid",
-      "base44OptInsOrganic",
-      "vslViews",
-      "vslPlayRate",
-      "vslEngagementRate",
-      "optInRate",
-      "dials",
-      "pickups",
-      "pickupRate",
-      "connectionRate",
-      "connectionRatePaid",
-      "connectionRateOrganic",
-      "softwarePitched",
-      "pitchRate",
-      "salesLowTicket",
-      "salesLtPaid",
-      "salesLtOrganic",
-      "closeRateLowTicket",
-      "closeRateLtPaid",
-      "closeRateLtOrganic",
-      "aovLowTicket",
-      "aovLtPaid",
-      "aovLtOrganic",
-      "leadToCloseRate",
-      "leadToCloseRatePaid",
-      "leadToCloseRateOrganic",
-      "funnelConvPaid",
-      "funnelConvOrganic",
-      "cashCollectedLowTicket",
-      "cashLtPaid",
-      "cashLtOrganic",
-      "cashPerOptInPaid",
-      "cpaLowTicket",
-      "yearlyShare",
-      "attributionRate",
-      "htBookingRateFromLt",
-    ],
-  },
-  {
-    emoji: "🎥",
-    title: "Webinar",
-    keys: [
-      "webinarOptInsPaid",
-      "webinarOptInsOrganic",
-      "webinarOptInRate",
-      "webinarShowRate",
-      "webinarShowRatePaid",
-      "webinarShowRateOrganic",
-      "liveAttendees",
-      "liveAttendeesAtPitch",
-      "retentionRateUntilPitch",
-      "webinarBookingRate",
-      "bookingRatePaid",
-      "bookingRateOrganic",
-      "vipPurchases",
-      "vipCash",
-      "vipTakeRatePaid",
-      "vipTakeRateOrganic",
-      "hookRate",
-      "holdRate",
-      "linkClickThroughRate",
-      "costPerLinkClick",
-      "cpm",
-      "adFrequency",
-    ],
-    labels: {
-      webinarShowRatePaid: "↳ Webinar Show Rate (Paid)",
-      webinarShowRateOrganic: "↳ Webinar Show Rate (Organic)",
-      bookingRatePaid: "↳ Webinar Booking Rate (Paid)",
-      bookingRateOrganic: "↳ Webinar Booking Rate (Organic)",
-    },
-  },
-  {
-    emoji: "🎯",
-    title: "VSL (High Ticket)",
-    keys: [
-      "landingPageConnectRate",
-      "htVslViews",
-      "htVslPlayRate",
-      "htVslEngagementRate",
-      "htCallsBooked",
-      "callsPaidBooked",
-      "bookedConnRatePaid",
-      "callsOrganicBooked",
-      "bookedConnRateOrganic",
-      "htCallsShowed",
-      "htShowRate",
-      "htDealsClosed",
-      "htClosedPaid",
-      "htClosedOrganic",
-      "htCloseRate",
-      "aovHighTicket",
-      "revenueHighTicket",
-      "cashCollectedHighTicket",
-      "cashHtPaid",
-      "cashHtOrganic",
-      "cacHighTicketPaid",
-      "costPerCallHT",
-      "collectedPerBookedCallHT",
-      "collectedPerBookedCallHTPaid",
-      "collectedPerBookedCallHTOrganic",
-    ],
-    // Booking-source rows only see masterclass Calendly bookings, a fraction of
-    // HT calls; held back until next month (user, 2026-10-28).
-    showFrom: {
-      callsPaidBooked: "2026-11-01",
-      bookedConnRatePaid: "2026-11-01",
-      callsOrganicBooked: "2026-11-01",
-      bookedConnRateOrganic: "2026-11-01",
-      collectedPerBookedCallHTPaid: "2026-11-01",
-      collectedPerBookedCallHTOrganic: "2026-11-01",
-    },
-    labels: {
-      callsPaidBooked: "↳ Calls Booked (Paid, Masterclass Calendly)",
-      bookedConnRatePaid: "↳ Booked Call Connection Rate (Paid)",
-      callsOrganicBooked: "↳ Calls Booked (Organic, Masterclass Calendly)",
-      bookedConnRateOrganic: "↳ Booked Call Connection Rate (Organic)",
-    },
-  },
-];
-
-/** Aval's pacing rows: paid and organic affiliate opt-ins, CPA – Affiliate. */
-export const AVAL_PACING_ROWS = {
-  totals: [
-    "totalCashCollected",
-    "cashCollectedLowTicket",
-    "cashLtPaid",
-    "cashLtOrganic",
-    "cashCollectedHighTicket",
-    "cashHtPaid",
-    "cashHtOrganic",
-    "adSpendMeta",
-    "optInsPaid",
-    "base44OptInsOrganic",
-    "salesLowTicket",
-    "htCallsBooked",
-    "htDealsClosed",
-  ],
-  rates: ["roasTotal", "costPerLeadMeta", "cpaLowTicket"],
-};
-
 const USA_LABELS = {
   yearlyShare: "Yearly Split % (Base44)",
   connectionRate: "Connection Rate (USA, 1+ min call)",
@@ -1823,7 +1656,7 @@ const USA_LABELS = {
 /**
  * Aaron's scorecard (Remote Sales HQ): no webinar. Free course opt-in -> Base44
  * affiliate (monthly / yearly) -> high ticket VSL and call. Same rows as
- * Aval minus the Webinar section; the ad rows get their own section.
+ * Bronson's minus the Webinar section; the ad rows get their own section.
  */
 export const AARON_SCORECARD_LAYOUT: ScorecardLayout = [
   {
@@ -1927,7 +1760,7 @@ export const AARON_SCORECARD_LAYOUT: ScorecardLayout = [
   },
 ];
 
-/** Aaron's pacing rows: same as Aval's. */
+/** Aaron's pacing rows. */
 export const AARON_PACING_ROWS = {
   totals: [
     "totalCashCollected",

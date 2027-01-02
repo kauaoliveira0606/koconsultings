@@ -5,8 +5,6 @@ import { addDaysToDateString, easternDateString } from "./date-range";
 /** The sales team's working hours, US Eastern. The speed-to-lead clock only runs inside them. */
 export const WORK_START_HOUR_ET = 9;
 export const WORK_END_HOUR_ET = 22;
-/** Aval's team still runs until 11pm. */
-export const AVAL_WORK_END_HOUR_ET = 23;
 
 /** Minutes ET is ahead of UTC at a given instant (negative: -240 in EDT, -300 in EST). */
 const ET_PARTS = new Intl.DateTimeFormat("en-US", {
@@ -35,16 +33,16 @@ function etWallToMs(ymd: string, hour: number): number {
 
 /**
  * Minutes between two instants that fall inside working hours
- * (9am–10pm ET unless told otherwise, every day). A 2am opt-in called at 9:03am is 3 minutes;
+ * (9am–10pm ET, every day). A 2am opt-in called at 9:03am is 3 minutes;
  * a 9:58pm opt-in called at 9:03am next day is 5.
  */
-export function workingMinutesBetween(startMs: number, endMs: number, endHour = WORK_END_HOUR_ET): number {
+export function workingMinutesBetween(startMs: number, endMs: number): number {
   if (!(endMs > startMs)) return 0;
   let total = 0;
   const lastDay = easternDateString(new Date(endMs));
   for (let day = easternDateString(new Date(startMs)); day <= lastDay; day = addDaysToDateString(day, 1)) {
     const open = etWallToMs(day, WORK_START_HOUR_ET);
-    const close = etWallToMs(day, endHour);
+    const close = etWallToMs(day, WORK_END_HOUR_ET);
     const s = Math.max(startMs, open);
     const e = Math.min(endMs, close);
     if (e > s) total += e - s;
@@ -53,10 +51,10 @@ export function workingMinutesBetween(startMs: number, endMs: number, endHour = 
 }
 
 /** Re-time every called lead on working hours only (Airtable stores raw clock minutes). */
-export function applyWorkingHours(rows: SpeedToLeadRow[], endHour = WORK_END_HOUR_ET): SpeedToLeadRow[] {
+export function applyWorkingHours(rows: SpeedToLeadRow[]): SpeedToLeadRow[] {
   return rows.map((r) => {
     if (!r.firstCallAt || !r.createdAt) return r;
-    const minutes = workingMinutesBetween(Date.parse(r.createdAt), Date.parse(r.firstCallAt), endHour);
+    const minutes = workingMinutesBetween(Date.parse(r.createdAt), Date.parse(r.firstCallAt));
     return { ...r, minutesToCall: Math.round(minutes * 10) / 10 };
   });
 }

@@ -24,8 +24,7 @@ export async function runReactivationCron(offer: ReactivationOffer, request: Req
   const steps = [
     () => runReplies(offer, report),
     () => checkOptOuts(offer, report),
-    // New leads every run for both offers (user, 2026-10-28: Aval "we can handle
-    // a lot more than 20", Bronson "just get everybody").
+    // New leads every run for both offers (user, 2026-10-28: "just get everybody").
     () => runSends(offer, true, started + 240_000, report),
     // Bronson (user, 2026-12-17): emails from day 10 after opt-in, in whatever time the texts left.
     ...(emailsOn(offer) ? [() => runEmails(offer, started + 280_000, report)] : []),

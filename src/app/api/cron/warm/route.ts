@@ -35,14 +35,6 @@ const OFFER_PATHS = [
   "webinars/report",
 ];
 const ONLY = {
-  aval: [
-    "overview/attribution",
-    "overview/attribution/by-rep?start={month}-01&end={today}",
-    "overview/connection-rate?preset=this_month",
-    "overview/lead-sources?preset=this_month",
-    "overview/plan-split?preset=this_month",
-    "overview/reactivation-results?preset=this_month",
-  ],
   bronson: ["overview/pnl?preset=this_month", "overview/front-end?preset=this_month", "overview/ads?preset=this_month", "overview/connection-rate?preset=this_month"],
 };
 const AGENCY_PATHS = [
@@ -69,7 +61,6 @@ export async function GET(request: Request) {
   const month = today.slice(0, 7);
   // Interleaved so both offers' bases share the load from the start.
   const paths = [
-    // Aval is no longer a client (2026-11-10): not warmed, so no Airtable reads for it.
     ...OFFER_PATHS.map((p) => `/api/bronson/${p}`),
     ...ONLY.bronson.map((p) => `/api/bronson/${p}`),
     // Aaron's GHL calls are the one slow read; everything else of his loads in a second or two.

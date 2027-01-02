@@ -11,7 +11,7 @@ import { assignPartnerSales, type PartnerSale } from "@/lib/partner-sales";
 import { DEAL_FEE_RATES, type DealFeeRates } from "@/lib/deal-fee-rates";
 
 /**
- * Sales-team commissions (Bronson and Aval share the rules), split by ticket size.
+ * Sales-team commissions (every offer shares the rules), split by ticket size.
  *
  * Low ticket (Base44 / Wix software, setter is full cycle): 10% flat, every
  * day of the week, no fees. Worked out both ways, by what the rep logged in
@@ -105,21 +105,7 @@ export const COMMISSIONS_OFFERS = {
     loggedCash: bronsonLoggedCash,
     attributionBrands: ["base44"],
   },
-  aval: {
-    baseId: "appgEcTIxQjmtRKbP",
-    affiliatePortalByRepTableId: "tbl4W4Yr4noU0wAUa",
-    affiliatePcnTableId: "tblFZy89IvQ6Dcsl0",
-    affiliatePcnRepField: "Your Name",
-    affiliatePcnCashField: "CPA?",
-    clawbacksTableId: "tblHmOXHGSsXeWqrI",
-    feeRates: DEAL_FEE_RATES.aval,
-    sharedIdTrackingStart: "2026-09-11",
-    // "Keizer" is how Khizer's link is spelled on the portal; K and R can only
-    // be Khizer and Rashardo. M / J / S are ambiguous (Moe/Melissa/Mohamad,
-    // Jarek/James, Seb/Sahil) so they stay as their own cards until confirmed.
-    sharedIdAliases: { keizer: "Khizer", k: "Khizer", r: "Rashardo", moecopy: "Moe" },
-  },
-  // Aaron's base is a copy of Aval's: same table ids and field names.
+  // Aaron's base came from a shared template: same table ids and field names.
   aaron: {
     baseId: "appuxfqSlDCFgNzn0",
     affiliatePortalByRepTableId: "tbl4W4Yr4noU0wAUa",

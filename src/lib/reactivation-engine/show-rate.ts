@@ -12,9 +12,6 @@ import {
   replyLine,
   ROEZAN_SMS,
   type Line,
-  AVAL_MASTERCLASS_NO_SHOW_STAGE,
-  AVAL_MASTERCLASS_REGISTRANTS_STAGE,
-  AVAL_MASTERCLASS_SHOWED_STAGES,
   BRONSON_MASTERCLASS_NO_SHOW_STAGE,
   BRONSON_MASTERCLASS_OPT_IN_STAGE,
   BRONSON_MASTERCLASS_SHOWED_STAGES,
@@ -27,24 +24,21 @@ import {
   smsBlocked,
   type GhlContact,
 } from "./ghl";
-import { AVAL_VOICE_SOP, BRONSON_VOICE_SOP, VOICES } from "./voice";
+import { BRONSON_VOICE_SOP, VOICES } from "./voice";
 import { schedules } from "./zoom";
 import { airtableListFresh } from "@/lib/airtable/client";
-import { getBookingsMade } from "@/lib/calendly";
-import { calendlyFor } from "@/lib/calendly-offers";
 import { staleWhileRevalidate } from "@/lib/swr-cache";
-import { AVAL_LESSONS, BRONSON_LESSONS } from "./lessons";
+import { BRONSON_LESSONS } from "./lessons";
 import { CONVERSATION_RULES, correctionDelayMs, exactQuote, explicitOptOut, finalize, headsUpGiven, humanTextAfter, partDelayMs, sessionTimes, toParts } from "./guards";
 import { BRONSON_DECK } from "./bronson-deck";
 
 /**
- * The show-rate engine, one per offer (kits: ~/Desktop/reactivation-bronson-masterclass,
- * ~/Desktop/reactivation-aval-masterclass). Texts as the host to masterclass registrants: answers every reply to the
+ * The show-rate engine, one per offer (kit: ~/Desktop/reactivation-bronson-masterclass). Texts as the host to masterclass registrants: answers every reply to the
  * WebinarJam sequence (the 4pm event-day check-in was removed by the user on 2026-11-06). Saves their feedback (goal, what they want covered,
  * preferred time) for each offer's Show Rate tab. Never touches GHL stages.
  */
 
-export type MasterclassOffer = "bronsonMasterclass" | "avalMasterclass";
+export type MasterclassOffer = "bronsonMasterclass";
 
 type Masterclass = {
   /** Who the texts come from, first person. */
@@ -110,41 +104,6 @@ export const MASTERCLASS: Record<MasterclassOffer, Masterclass> = {
     sopName: "bronson-voice-sop.md",
     sop: BRONSON_VOICE_SOP,
   },
-  // User, 2026-10-29: same engines as Bronson, texting as Benicio himself.
-  avalMasterclass: {
-    host: "Benicio (Aval Trades)",
-    signupPage: "https://www.mindovermarket.com/masterclass",
-    approvedLinks: [
-      "https://event.webinarjam.com/qwk59l/go/live/k50k29izins2s1",
-      "https://www.mindovermarket.com/masterclass",
-      "https://www.youtube.com/@AvalTrading",
-      "https://www.instagram.com/avaltrades/",
-      // User, 2026-11-06: the intake form registrants fill out before the masterclass.
-      "https://mind-over-market.typeform.com/to/vDBXuzzK",
-      "https://www.mindovermarket.com/masterclass-prep",
-    ],
-    // The $27 stage is left out: buyers stay there after the session, so it can't mean "upcoming".
-    stages: {
-      registered: new Set([AVAL_MASTERCLASS_REGISTRANTS_STAGE]),
-      noShowStage: AVAL_MASTERCLASS_NO_SHOW_STAGE,
-      showedStages: new Set(AVAL_MASTERCLASS_SHOWED_STAGES),
-    },
-    paidTag: "paid",
-    organicTag: "organic",
-    // Every other Sunday at 7pm ET; WebinarJam has the real dates.
-    usualWeekday: 0,
-    cadenceDays: 14,
-    questionnaire: "https://mind-over-market.typeform.com/to/vDBXuzzK",
-    questionnaireName: "intake form",
-    // User, 2026-11-06: the page goes up at this URL; send it either way.
-    prepDoc: "https://www.mindovermarket.com/masterclass-prep",
-    // Read live from GHL instead (teamLine): the location's users and the lead's assigned setter.
-    setterNames: [],
-    // No examples in Benicio's own words yet: react plainly, no borrowed stories.
-    goalExamples: "",
-    sopName: "benicio-voice-sop.md",
-    sop: AVAL_VOICE_SOP,
-  },
 };
 const DAY = 86_400_000;
 /** STOP keywords at the start. "Wrong number" and other stop phrases anywhere: guards.ts explicitOptOut (user, 2026-11-10). */
@@ -180,7 +139,7 @@ export function questionnaireRule(offer: MasterclassOffer): string {
 }
 
 /**
- * For offers with no fixed setter list (Aval): the team names from GHL and the lead's assigned setter,
+ * For offers with no fixed setter list: the team names from GHL and the lead's assigned setter,
  * so a reply meant for one of them goes to a setter instead of the bot. Cached for an hour.
  */
 export async function teamLine(offer: MasterclassOffer, c: GhlContact): Promise<string> {
@@ -326,31 +285,14 @@ const BRONSON_BOOKINGS = "tblLZwboT5tfhq3H5"; // Calendly gameplan bookings (n8n
  * User, 2026-11-03: anyone who booked a sales call in the last 30 days belongs to the
  * setters and closers, so the masterclass engines never text them ("just let them be").
  * Canceled bookings count too: rebooking them is the setters' job. Contact IDs and emails,
- * since a booking can land on a duplicate contact. Aval (2026-11-06): its Calendly sales-call bookings, by email.
+ * since a booking can land on a duplicate contact.
  */
-export async function bookedCall(offer: MasterclassOffer): Promise<(r: Row) => boolean> {
-  if (offer === "avalMasterclass") {
-    const emails = new Set(await avalBookedEmails());
-    return (r) => emails.has(s(r.fields.Email).trim().toLowerCase());
-  }
+export async function bookedCall(): Promise<(r: Row) => boolean> {
   const since = Date.now() - 30 * DAY;
   const rows = (await airtableListFresh(BRONSON_BASE, BRONSON_BOOKINGS)).filter((b) => Date.parse(s(b.fields["Booked At"])) >= since);
   const ids = new Set(rows.map((b) => s(b.fields["Contact ID"])).filter(Boolean));
   const emails = new Set(rows.map((b) => s(b.fields.Email).trim().toLowerCase()).filter(Boolean));
   return (r) => ids.has(s(r.fields["GHL Contact ID"])) || emails.has(s(r.fields.Email).trim().toLowerCase());
-}
-
-/** Emails with an Aval Calendly sales call booked in the last 30 days (canceled too), re-read every 10 minutes. */
-function avalBookedEmails(): Promise<string[]> {
-  return staleWhileRevalidate(
-    "aval-booked-call-emails:v1",
-    async () => {
-      const made = await getBookingsMade({ ...(await calendlyFor("aval")), from: easternDay(Date.now() - 30 * DAY), to: easternDay(Date.now()) });
-      return [...new Set(made.flatMap((b) => (b.inviteeEmail ? [b.inviteeEmail.trim().toLowerCase()] : [])))];
-    },
-    600,
-    24 * 60 * 60
-  );
 }
 
 // ---------- Prompts ----------
@@ -426,7 +368,7 @@ ${TEXT_SHAPE}`;
 
 /** Bronson's masterclass deck facts plus the simulated-lead test loop's lessons (lessons.ts), for the reply prompts. */
 export function lessonsBlock(offer: MasterclassOffer): string {
-  const l = offer === "avalMasterclass" ? AVAL_LESSONS : BRONSON_LESSONS;
+  const l = BRONSON_LESSONS;
   // Bronson's deck facts (bronson-deck.ts) go first, so the lessons still win where they conflict.
   const deck = offer === "bronsonMasterclass" ? `${BRONSON_DECK}\n\n` : "";
   return `${deck}<lessons-from-testing>\nThese override anything above where they conflict.\n${l}\n</lessons-from-testing>\n\n`;
@@ -501,7 +443,7 @@ const registrantName = (o: { contact?: { name?: string } }, fallback: string) =>
 type Synced = { o: GhlOpportunity; kind: "registered" | "noShow" | "showed" };
 
 /**
- * The opportunities the sync needs, stage by stage (Aval's Webinar Pipeline holds
+ * The opportunities the sync needs, stage by stage (a pipeline can hold
  * thousands of old deals, and reading all of it every 5 minutes hits GHL's rate limit).
  */
 async function* syncedOpportunities(offer: MasterclassOffer): AsyncGenerator<Synced> {
@@ -588,7 +530,7 @@ export async function runShowRateReplies(offer: MasterclassOffer, session: Sessi
   // Two days, so replies that came in during a 24-hour SMS limit pause still get answered.
   const cutoff = Date.now() - 2 * DAY;
 
-  const booked = await bookedCall(offer);
+  const booked = await bookedCall();
   const roezanOn = await roezanRepliesOn(offer);
 
   // Catch-up (run by hand): every lead, not just the 100 newest threads, whatever came last in the thread.
@@ -843,7 +785,7 @@ export async function runCallbacks(offer: MasterclassOffer, session: Session, de
   if ((await liveSince(offer)) === null) return;
   const rows = await getReactivationRows(offer, "leads");
   const out = new Set(["Opted out", "Can't make it"]);
-  const booked = await bookedCall(offer);
+  const booked = await bookedCall();
   const due = rows.filter((r) => s(r.fields.Session) === session.date && !out.has(s(r.fields.Status)) && !booked(r) && !r.fields["24h Sent At"]);
   for (const r of due) {
     if (Date.now() > deadline) return;

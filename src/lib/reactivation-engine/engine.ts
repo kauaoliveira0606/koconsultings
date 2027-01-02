@@ -34,7 +34,7 @@ import { VOICES } from "./voice";
  * The reactivation engine (BUILD.md phase 3 of each offer's kit). Texts cold
  * leads from the offer's GHL pipeline, answers their replies, marks bookings.
  * Every Claude call is logged with its cost, and the offer's Reactivation tab
- * reads the same tables. Aval and Bronson each have their own voice, tables,
+ * reads the same tables. Aaron and Bronson each have their own voice, tables,
  * pipeline and settings.
  */
 
@@ -202,7 +202,7 @@ const COUNTRY_TZ: [string, string][] = [
 ];
 
 /**
- * Anything but a US or Canadian number (user, 2026-11-01: Bronson and Aval text nobody else).
+ * Anything but a US or Canadian number (user, 2026-11-01: Bronson texts nobody else).
  * +1 also covers the Caribbean, so those area codes are out; US territories stay in.
  */
 const OUTSIDE_US_CANADA = /^(?!\+1(?!242|246|264|268|284|345|441|473|649|658|664|721|758|767|784|809|829|849|868|869|876)\d{10}$)/;
@@ -211,16 +211,7 @@ const SEND_RULES: Record<
   ReactivationOffer,
   { blockedCountries: RegExp; usEastern: boolean; usHours: [number, number]; hours: [number, number]; autoOff: boolean; capsFollowUps?: boolean }
 > = {
-  // US (+1) numbers 9am to 10pm Eastern.
-  aval: {
-    blockedCountries: OUTSIDE_US_CANADA,
-    usEastern: true,
-    usHours: [9, 22],
-    hours: [9, 21],
-    // User, 2026-10-28: never shut Aval off by itself either.
-    autoOff: false,
-  },
-  // Aaron: US/Canada only, 9am to 9pm Eastern (same rule as Aval). Keeps its own cost cap: see daily_cap.
+  // Aaron: US/Canada only, 9am to 9pm Eastern. Keeps its own cost cap: see daily_cap.
   aaron: {
     blockedCountries: OUTSIDE_US_CANADA,
     usEastern: true,
@@ -241,13 +232,6 @@ const SEND_RULES: Record<
   },
   // Show-rate engine: only replies to registrants (show-rate.ts); the 4pm check-in was removed 2026-11-06.
   bronsonMasterclass: {
-    blockedCountries: OUTSIDE_US_CANADA,
-    usEastern: false,
-    usHours: [9, 21],
-    hours: [9, 21],
-    autoOff: false,
-  },
-  avalMasterclass: {
     blockedCountries: OUTSIDE_US_CANADA,
     usEastern: false,
     usHours: [9, 21],
@@ -330,7 +314,7 @@ async function skipReason(offer: ReactivationOffer, c: GhlContact, ignoreHours =
 const textedInLastDay = (msgs: GhlMessage[]) =>
   msgs.some((m) => (m.messageType === "TYPE_SMS" || m.messageType === ROEZAN_SMS) && Date.now() - Date.parse(m.dateAdded) < DAY);
 
-// "DND" and "unknown time zone" too (2026-10-29): rechecking them every 5 minutes used up Aval's daily GHL API limit.
+// "DND" and "unknown time zone" too (2026-10-29): rechecking them every 5 minutes used up an offer's daily GHL API limit.
 const PERMANENT_SKIPS = new Set(["no valid phone", "blocked country", "blocked stage", "already bought", "said STOP", "dead number", "DND", "unknown time zone"]);
 
 /**
@@ -378,7 +362,7 @@ async function logSent(offer: ReactivationOffer, lead: Row | null, c: GhlContact
 }
 
 /** The offers that text from the same GHL account share its limit, so one pause covers them all. */
-const SMS_ACCOUNT: Record<ReactivationOffer, ReactivationOffer> = { aval: "aval", aaron: "aaron", avalMasterclass: "aval", bronson: "bronson", bronsonMasterclass: "bronson" };
+const SMS_ACCOUNT: Record<ReactivationOffer, ReactivationOffer> = { aaron: "aaron", bronson: "bronson", bronsonMasterclass: "bronson" };
 const pausedThisRun: Partial<Record<ReactivationOffer, number>> = {};
 
 /** When sending resumes if this offer's GHL account is paused on its daily SMS limit, else null. */
@@ -743,7 +727,7 @@ async function turnOff(offer: ReactivationOffer, reason: string) {
 /**
  * BUILD.md safety switch: opt-outs over 3% of today's texts turn the engine OFF,
  * judged once the day has 100+ texts (user, 2026-10-28: one STOP in the first
- * 28 texts shut Aval down).
+ * 28 texts shut an offer down).
  */
 export async function checkOptOuts(offer: ReactivationOffer, report: RunReport): Promise<void> {
   if (!SEND_RULES[offer].autoOff) return;

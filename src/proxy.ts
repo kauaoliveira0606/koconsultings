@@ -2,7 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { SALES_HOME, SERVICE_TOKEN, ADMIN_COOKIE, roleFromCookies, salesCanSee } from "@/lib/admin-gate";
 
 /**
- * Login gate for the whole dashboard (Bronson, Aval, Agency).
+ * Login gate for the whole dashboard (Bronson, Aaron, Agency).
  * Admin sees everything; Sales Team only the Sales tabs + Cash Calendar.
  */
 
@@ -40,11 +40,9 @@ export async function proxy(request: NextRequest) {
 export const config = {
   matcher: [
     "/bronson/:path*",
-    "/aval/:path*",
     "/aaron/:path*",
     "/agency/:path*",
     "/api/bronson/:path*",
-    "/api/aval/:path*",
     "/api/aaron/:path*",
     "/api/agency/:path*",
   ],

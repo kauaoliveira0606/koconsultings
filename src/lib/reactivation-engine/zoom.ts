@@ -3,7 +3,7 @@ import { zoomRegister, zoomSessions } from "@/lib/zoom";
 
 /**
  * The masterclass sessions (Bronson's recurring Zoom webinar) and registering someone in one of them, so the
- * no-show engine can save their seat for the next one. Aval is off the platform (offboarded 2026-11-10).
+ * no-show engine can save their seat for the next one.
  */
 
 export type WjSchedule = { id: string; startsAt: number };

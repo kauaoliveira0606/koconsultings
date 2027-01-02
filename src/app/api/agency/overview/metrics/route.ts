@@ -126,7 +126,6 @@ export async function GET(request: NextRequest) {
   // over $100K paid cash. His data was deleted in Oct 2026 and isn't connected
   // yet, so his rows are empty and his card shows $0 until it is.
   const andyAllRows: DailyOfferRow[] = [];
-  // Aval is no longer a client and is left out of the Agency rollup entirely.
 
   // Bills the agency owner paid on his own card, booked on the 1st like every
   // expense. Bronson sends these back in full, on top of the profit split.

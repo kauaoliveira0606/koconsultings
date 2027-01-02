@@ -5,7 +5,6 @@
  */
 import { getAaronRows } from "@/lib/aaron-rows";
 import { BRONSON_BASE_ID, getMarketingDailyMetrics } from "@/lib/airtable/tables";
-import { AVAL_BASE_ID, getAvalMarketingDailyMetrics } from "@/lib/airtable/tables-aval";
 import {
   COMMISSIONS_OFFERS,
   getPaidCommissionsByDay,
@@ -28,7 +27,6 @@ import {
   sumRefunds,
   sumSalesTeamPayout,
   withAttributedLowTicket,
-  withAvalProfitSplit,
   withBronsonActualCommissions,
   withDealFees,
   type DailyOfferRow,
@@ -38,7 +36,7 @@ import { DEAL_FEE_RATES, LOW_TICKET_PROCESSING_RATE } from "@/lib/deal-fee-rates
 import { getFinancedHighTicketCashByDay } from "@/lib/deal-fees";
 import { isDateInRange, type ResolvedRange } from "@/lib/date-range";
 
-export type PayoutsOffer = "bronson" | "aval" | "aaron";
+export type PayoutsOffer = "bronson" | "aaron";
 
 /**
  * Aaron's deal (user, 2026-11-21): our share of NET PROFIT by product and traffic source.
@@ -74,14 +72,11 @@ function aaronAgencyShare(rows: DailyOfferRow[]): number {
   return total;
 }
 
-/** Share shown on Aval's Payouts "Our Share" card only. Nothing else uses it. */
-const AVAL_PAYOUTS_SHARE = 0.35;
-
 export type Payouts = {
   offer: PayoutsOffer;
   cashAffiliate: number;
   cashVip: number;
-  /** Bronson AI subscriptions. Always 0 on Aval. */
+  /** Bronson AI subscriptions. Bronson only. */
   cashAi: number;
   /** Low ticket front end and its bumps. Bronson only. */
   cashFrontEnd: number;
@@ -130,20 +125,8 @@ async function bronsonRows(): Promise<DailyOfferRow[]> {
   ), marketing);
 }
 
-async function avalRows(): Promise<DailyOfferRow[]> {
-  const [marketing, financed] = await Promise.all([
-    getAvalMarketingDailyMetrics(),
-    getFinancedHighTicketCashByDay(AVAL_BASE_ID),
-  ]);
-  return withDealFees(
-    withAvalProfitSplit(buildDailyOfferRows(marketing)),
-    financed,
-    DEAL_FEE_RATES.aval
-  );
-}
-
 export async function getPayouts(offer: PayoutsOffer, range: ResolvedRange): Promise<Payouts> {
-  const rows = (await (offer === "bronson" ? bronsonRows() : offer === "aaron" ? getAaronRows() : avalRows())).filter((r) =>
+  const rows = (await (offer === "bronson" ? bronsonRows() : getAaronRows())).filter((r) =>
     isDateInRange(r.date, range)
   );
   const sumOf = (pick: (r: DailyOfferRow) => number) => rows.reduce((t, r) => t + pick(r), 0);
@@ -159,8 +142,7 @@ export async function getPayouts(offer: PayoutsOffer, range: ResolvedRange): Pro
   const refunds = sumRefunds(rows);
   const expenses = sumExpenses(rows);
   // Bronson: ad spend, paid commissions and bills all come off the paid side;
-  // organic only loses its fees; refunds come off the side they were split to. Aval: everything comes off one pot (no bills),
-  // split here by where the cash and commissions came from.
+  // organic only loses its fees; refunds come off the side they were split to.
   const payablePaid =
     sumOf(paidCash) - adSpend - payout.paid - fees.paid - refunds.paid - (offer === "bronson" ? expenses : 0);
   const payableOrganic = sumOf(organicCash) - payout.organic - fees.organic - refunds.organic;
@@ -181,13 +163,6 @@ export async function getPayouts(offer: PayoutsOffer, range: ResolvedRange): Pro
     payablePaid,
     payableOrganic,
     payableShare: payablePaid + payableOrganic,
-    // Aval's card shows the offer's whole 35% share, by the owner's choice
-    // (this section is shared with the team). The Agency page keeps its own figure.
-    agencyShare:
-      offer === "bronson"
-        ? bronsonAgencyProfit(rows)
-        : offer === "aaron"
-          ? aaronAgencyShare(rows)
-          : AVAL_PAYOUTS_SHARE * (payablePaid + payableOrganic),
+    agencyShare: offer === "bronson" ? bronsonAgencyProfit(rows) : aaronAgencyShare(rows),
   };
 }

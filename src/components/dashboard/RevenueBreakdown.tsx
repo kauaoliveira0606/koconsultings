@@ -9,7 +9,7 @@ export type RevenueBreakdownProps = {
   lowTicketPaid: Cash;
   highTicketOrganic: Cash;
   highTicketPaid: Cash;
-  /** Webinar VIP purchases. Aval only; the column hides when left out. */
+  /** Webinar VIP purchases. The column hides when left out. */
   vipOrganic?: Cash;
   vipPaid?: Cash;
   /** Cash from an offer that no longer runs: no column, but still in Combined when the range has any. */

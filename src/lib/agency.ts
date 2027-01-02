@@ -10,9 +10,6 @@ import { sumByDate } from "./metrics";
 /** Data before this date is out of scope for the agency rollup entirely, per the client. */
 export const AGENCY_DATA_START = "2026-09-01";
 
-/** Aval moved from a revenue share to a profit split on this day: sales team commissions come off before the 11.5%. */
-export const AVAL_PROFIT_SPLIT_FROM = "2026-10-01";
-
 /** Processing and financing fees on high ticket cash come off profit from this day (agreed 2026-10-07). */
 export const DEAL_FEES_FROM = "2026-10-01";
 
@@ -50,7 +47,7 @@ export type DailyOfferRow = {
   adSpend: number;
   /** Monthly tool expenses, booked in full on the 1st of their month. Bronson only. */
   expenses: number;
-  /** Set when the offer's sales team payout is known rather than estimated from cash (Bronson, Aval's revenue-share days). */
+  /** Set when the offer's sales team payout is known rather than estimated from cash (Bronson). */
   salesTeamPayout?: { paid: number; organic: number };
   /** The high ticket part of salesTeamPayout (Aaron, whose split differs by product). */
   highTicketPayout?: { paid: number; organic: number };
@@ -83,7 +80,7 @@ type MarketingRowLike = {
  * no EOD Closer / Affiliate EOD blending, per the client. Different
  * offers' teams fill this form in differently: Bronson types an explicit
  * Paid figure AND an explicit Organic figure and never touches the Total
- * field; Aval/Ecom Simulation type the Total and only occasionally split
+ * field; Aaron/Ecom Simulation type the Total and only occasionally split
  * out Paid. Deriving Organic as (Total − Paid) — as this used to do —
  * silently zeroed out Bronson's real organic cash every single day,
  * since its Total was always blank.
@@ -468,37 +465,10 @@ export function bronsonAgencyProfit(rows: DailyOfferRow[]): number {
 }
 
 /**
- * Aval was a straight revenue share before `AVAL_PROFIT_SPLIT_FROM`: nothing
- * came off for the sales team, so those days carry a zero payout. From that
- * day the payout is the usual cash-based commission (10%/20% weekday/weekend
- * on Low Ticket, 5% setter + 10% closer on High Ticket), paid and organic.
- */
-export function withAvalProfitSplit(rows: DailyOfferRow[]): DailyOfferRow[] {
-  return rows.map((r) =>
-    r.date >= AVAL_PROFIT_SPLIT_FROM ? r : { ...r, salesTeamPayout: { paid: 0, organic: 0 } }
-  );
-}
-
-/** Aval: 11.5% of (cash minus ad spend, sales team and high ticket fees) — no expenses — per day. Rows must come through `withAvalProfitSplit`. */
-export function avalAgencyProfitByDay(rows: DailyOfferRow[]): Map<string, number> {
-  const map = new Map<string, number>();
-  for (const r of rows) {
-    const { paid, organic } = sumSalesTeamPayout([r]);
-    const fees = (r.fees?.paid ?? 0) + (r.fees?.organic ?? 0);
-    map.set(r.date, 0.115 * (cash(r) - r.adSpend - paid - organic - fees));
-  }
-  return map;
-}
-
-export function avalAgencyProfit(rows: DailyOfferRow[]): number {
-  return sumMapValues(avalAgencyProfitByDay(rows));
-}
-
-/**
  * Sales manager's 5% cut on Bronson, paid out of the agency owner's own
  * split, per day: 5% of top-line organic cash plus 5% of paid profit (after
  * ad spend, sales team and expenses, which all come off paid). No cut on
- * Aval, and none on anything dated after `SALES_MANAGER_LAST_DAY`.
+ * other offers, and none on anything dated after `SALES_MANAGER_LAST_DAY`.
  */
 export function bronsonSalesManagerCutByDay(rows: DailyOfferRow[]): Map<string, number> {
   const map = new Map<string, number>();

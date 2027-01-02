@@ -171,7 +171,7 @@ html {
  * `violet` theme (Ecom Simulation): a dark purple-and-black background,
  * same structure as `deepspace` above (radial glows over a dark linear
  * gradient) but shifted to a purple palette instead of blue, so this offer
- * reads as visually distinct from Bronson/Aval at a glance.
+ * reads as visually distinct from the other offers at a glance.
  */
 [data-theme="violet"] {
   --app-bg:
@@ -210,7 +210,7 @@ html {
  * pages hardcode light Tailwind utilities (bg-white, text-black/50,
  * bg-black, …) rather than using the theme variables directly, so remap
  * them here instead of hand-converting every file. Scoped to
- * [data-theme="violet"] so Bronson/Aval are untouched.
+ * [data-theme="violet"] so the other offers are untouched.
  */
 [data-theme="violet"] .bg-white {
   background-color: var(--panel-bg) !important;
@@ -406,7 +406,7 @@ html {
  * cream background with white cards and dark text. Shared components were
  * written for the dark themes and hardcode light text (text-white,
  * text-sky-300, …), so those get remapped to dark readable shades here.
- * Scoped to [data-theme="cream"] so Aval and Agency stay dark.
+ * Scoped to [data-theme="cream"] so Agency stays dark.
  */
 [data-theme="cream"] {
   /* Scorecard grid lines: a touch stronger than panel borders so rows and columns read easily. */
@@ -653,7 +653,7 @@ body {
 /*
  * KO Growth theme for the /agency pages (user 2026-12-16): the hiring page's
  * black + red look. Layered on deepspace (so its class remaps still apply) and
- * scoped to .ko-growth, so Bronson / Aval / Aaron are untouched. Text stays
+ * scoped to .ko-growth, so Bronson / Aaron are untouched. Text stays
  * pure white: no gray text anywhere.
  */
 [data-theme="deepspace"].ko-growth {
