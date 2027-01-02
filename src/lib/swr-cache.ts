@@ -85,3 +85,8 @@ export async function staleWhileRevalidate<T>(
   }
   return entry.value;
 }
+
+/** Re-reads a key right now, for a value that was just changed from the dashboard. */
+export async function reloadNow<T>(key: string, read: () => Promise<T>): Promise<void> {
+  memory.set(key, await load(key, read));
+}

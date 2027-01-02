@@ -309,7 +309,7 @@ function RepCard({
                 math={
                   `${lowTicket.realSales} sales · ${money(lowTicket.realCash)} attributed x ${pct(rates.lowTicket)}` +
                   ` · attribution rate ${formatStatValue(lowTicket.attributionRate, "percent")}` +
-                  ` (${lowTicket.trackedSales} tracked / ${lowTicket.submittedSales} logged)`
+                  ` (${lowTicket.ratedTracked} tracked / ${lowTicket.ratedLogged} logged)`
                 }
                 amount={pcnPays ? lowTicket.realCash * rates.lowTicket : lowTicket.commission}
                 notPaid={pcnPays}
@@ -478,7 +478,7 @@ function Departments({ data }: { data: CommissionsResponse }) {
           cells: [
             `${money(r.submittedCash)} · ${r.submittedSales}`,
             money(r.submittedCommission),
-            `${formatStatValue(r.attributionRate, "percent")} (${r.trackedSales}/${r.submittedSales})`,
+            `${formatStatValue(r.attributionRate, "percent")} (${r.ratedTracked}/${r.ratedLogged})`,
             `${money(r.realCash)} · ${r.realSales}`,
             money(r.commission),
           ],

@@ -18,13 +18,15 @@
  *  - Reversals are counted on their own, never inside purchases or cash.
  *  - Conversion = purchases ÷ signups (Affiliate Lab sales left out: it reports no signups).
  *  - Attribution = portal purchases ÷ closes in the team's Affiliate PCN log,
- *    never counting today (the portal is 1 to 8 hours behind).
+ *    never counting today (the portal is 1 to 8 hours behind). Shopify deals count
+ *    4 days after they were logged, once the free trial has turned into a sale.
  */
 
 import { airtableListAll } from "./airtable/client";
 import { BRONSON_BASE_ID, getBronsonAffiliatePcn } from "./airtable/tables";
 import { getAaronAffiliatePcn } from "./airtable/tables-aaron";
-import { attributionThrough } from "./attribution";
+import { attributionThrough, attributionWaitDays } from "./attribution";
+import { addDaysToDateString } from "./date-range";
 
 const AFFCON_API = "https://api.affiliateconsulting.com";
 /** Public publishable key from the portal's own site bundle (not a secret). */
@@ -342,7 +344,7 @@ function emptyMetrics(): Metrics {
   };
 }
 
-function computeMetrics(events: TrackerEvent[], closes: Close[], hasPcn: boolean, start: string | null, end: string | null): Metrics {
+function computeMetrics(events: TrackerEvent[]): Metrics {
   const m = emptyMetrics();
   let withSignup = 0; // Affiliate Lab reports sales only, so its sales stay out of signup → purchase
   for (const e of events) {
@@ -367,20 +369,26 @@ function computeMetrics(events: TrackerEvent[], closes: Close[], hasPcn: boolean
   }
   m.conversion = m.signups ? withSignup / m.signups : null;
 
-  // Attribution: never today; both sides cut at yesterday.
+  return m;
+}
+
+/** Attribution: never today; both sides cut at yesterday, minus the tool's free trial days. */
+function computeAttribution(events: TrackerEvent[], closes: Close[], hasPcn: boolean, start: string | null, end: string | null): Metrics["attribution"] {
   const through = attributionThrough();
   const attEnd = end && end < through ? end : through;
-  const inAtt = (d: string) => (!start || d >= start) && d <= attEnd;
-  const portalPurchases = events.filter((e) => e.type === "purchase" && !e.reversed && inAtt(e.date)).length;
-  const closeCount = closes.filter((c) => inAtt(c.date)).length;
-  m.attribution = {
+  // A sale is matched to the day its deal was logged; a deal counts once its wait is over.
+  const inAtt = (logged: string, brand: string) =>
+    (!start || logged >= start) && (!end || logged <= end) && addDaysToDateString(logged, attributionWaitDays(brand)) <= through;
+  const loggedOn = (e: TrackerEvent) => addDaysToDateString(e.date, -attributionWaitDays(e.brand));
+  const portalPurchases = events.filter((e) => e.type === "purchase" && !e.reversed && inAtt(loggedOn(e), e.brand)).length;
+  const closeCount = closes.filter((c) => inAtt(c.date, c.brand)).length;
+  return {
     portalPurchases,
     closes: closeCount,
     rate: hasPcn && closeCount ? portalPurchases / closeCount : null,
     hasPcn,
     through: attEnd,
   };
-  return m;
 }
 
 export type TrackerResponse = {
@@ -410,17 +418,13 @@ export function buildTracker(data: Loaded, opts: { start: string | null; end: st
   // Attribution only compares accounts that have a close log, so "All accounts" isn't diluted by ones without.
   const closesFor = (acct: string, br: string) =>
     data.closes.filter((c) => (acct === "all" || c.account === acct) && (br === "all" || c.brand === br));
-  const attEvents = (evts: TrackerEvent[]) => evts.filter((e) => pcnAccounts.has(e.account));
+  // Not cut to the range first: a Shopify sale can land days after the range its deal was logged in.
+  const salesFor = (acct: string, br: string) =>
+    data.events.filter((e) => pcnAccounts.has(e.account) && (acct === "all" || e.account === acct) && (br === "all" || e.brand === br));
 
   const metricsFor = (evts: TrackerEvent[], acct: string, br: string): Metrics => {
     const hasPcn = acct === "all" ? pcnAccounts.size > 0 : pcnAccounts.has(acct);
-    const base = computeMetrics(evts, closesFor(acct, br), hasPcn, start, end);
-    if (acct === "all") {
-      // Recompute the numerator over PCN accounts only.
-      const att = computeMetrics(attEvents(evts), closesFor("all", br), hasPcn, start, end).attribution;
-      base.attribution = att;
-    }
-    return base;
+    return { ...computeMetrics(evts), attribution: computeAttribution(salesFor(acct, br), closesFor(acct, br), hasPcn, start, end) };
   };
 
   const totals = metricsFor(scoped, account, brand);

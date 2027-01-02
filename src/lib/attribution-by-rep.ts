@@ -58,11 +58,11 @@ export function attributionByRepGet(offer: keyof typeof COMMISSIONS_OFFERS) {
     const commissions = await getCommissions(config, { start: countedFrom, end: countedTo });
     const isUnassigned = (rep: string) => rep.toLowerCase() === UNASSIGNED_SHARED_ID.toLowerCase();
     const reps = commissions.lowTicket
-      .filter((r) => !isUnassigned(r.rep) && (r.trackedSales > 0 || r.submittedSales > 0))
+      .filter((r) => !isUnassigned(r.rep) && (r.ratedTracked > 0 || r.ratedLogged > 0))
       .map((r) => ({
         rep: r.rep,
-        tracked: r.trackedSales,
-        logged: r.submittedSales,
+        tracked: r.ratedTracked,
+        logged: r.ratedLogged,
         rate: r.attributionRate,
       }))
       .sort((a, b) => b.logged - a.logged || b.tracked - a.tracked || a.rep.localeCompare(b.rep));

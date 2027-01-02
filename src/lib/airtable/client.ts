@@ -1,4 +1,4 @@
-import { staleWhileRevalidate } from "@/lib/swr-cache";
+import { reloadNow, staleWhileRevalidate } from "@/lib/swr-cache";
 
 const AIRTABLE_API_BASE = "https://api.airtable.com/v0";
 
@@ -188,6 +188,13 @@ export async function airtableListAll<TFields = Record<string, unknown>>(
     MAX_STALE_SECONDS
   );
   return records as AirtableRecord<TFields>[];
+}
+
+/** Refreshes airtableListAll's copy of a small table right after a row in it was saved. */
+export function airtableReload(baseId: string, tableId: string): Promise<void> {
+  return reloadNow(cacheKey("all", baseId, tableId, {}), () =>
+    limitPerBase(baseId, () => walkAllPagesWithRetry(baseId, tableId, {}, 0))
+  );
 }
 
 /**

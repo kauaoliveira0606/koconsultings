@@ -267,8 +267,6 @@ export default function OverviewPage() {
         />
       </DashboardSection>
 
-      <AdNumbersSection range={range} period={period} goals={goals} />
-
       <OfferGroup title="Low Ticket">
         {/* FRONT END: the $20 AI Store Unlock on ecom-mba.com/ai and its order bumps. */}
         <FrontEndSection range={range} period={period} />
@@ -461,6 +459,10 @@ export default function OverviewPage() {
         </DashboardSection>
       </OfferGroup>
 
+      <OfferGroup title="Ads">
+        <AdNumbersSection range={range} period={period} goals={goals} />
+      </OfferGroup>
+
       <OfferGroup title="Everything Else">
         <DashboardSection title="Sales Cycle">
           <SalesCycleSection apiPath="/api/bronson/overview/sales-cycle" range={range} period={period} />
@@ -500,7 +502,7 @@ export default function OverviewPage() {
             {metrics && !metrics.refundCount && !metrics.chargebackCount && !metrics.refundChargebackDollars
               ? "No refunds or chargebacks logged in this range. "
               : ""}
-            From the Refunds table in Airtable.
+            Logged daily on the Scorecard tab.
           </p>
         </DashboardSection>
 

@@ -5,6 +5,7 @@ import { isDateInRange, toEasternDateOnly, type ResolvedRange } from "@/lib/date
 import { AFFILIATE_COMMISSION_RATE, isSelfCheckout, payout } from "@/lib/affiliate-payouts";
 import { hasNoSetter } from "@/lib/high-ticket-commission";
 import { PCN_CASH_FROM } from "@/lib/agency";
+import { brandMatcher } from "@/lib/attribution";
 import { DEAL_FEE_RATES, type DealFeeRates } from "@/lib/deal-fee-rates";
 
 /**
@@ -58,6 +59,8 @@ export type CommissionsOffer = {
    * also split by traffic source, for offers on a paid-traffic profit share.
    */
   leadsTableId?: string;
+  /** Tools the attribution rate counts. Every tool when left out. */
+  attributionBrands?: string[];
   /** From this day affiliate commission is paid on the Affiliate PCN, not the portal. Starts on a pay period. */
   pcnPaysFrom?: string;
 };
@@ -77,6 +80,7 @@ export const COMMISSIONS_OFFERS = {
     sharedIdTrackingStart: "2026-09-08",
     leadsTableId: "tbl4E1VNyL7ZbTi5C",
     pcnPaysFrom: PCN_CASH_FROM,
+    attributionBrands: ["base44"],
   },
   aval: {
     baseId: "appgEcTIxQjmtRKbP",
@@ -132,7 +136,10 @@ export type LowTicketRepRow = {
   gap: number;
   /** Every portal sale under the Shared ID, reversed included. */
   trackedSales: number;
-  /** trackedSales / submittedSales — same definition as the Overview attribution rate. */
+  /** The sales behind attributionRate: only the offer's `attributionBrands`. */
+  ratedTracked: number;
+  ratedLogged: number;
+  /** ratedTracked / ratedLogged — same definition as the Overview attribution rate. */
   attributionRate: number | null;
   /** Paid on real (attributed) cash, or on submitted cash from `pcnPaysFrom`. */
   commission: number;
@@ -425,6 +432,8 @@ async function computeCommissions(
     submittedCash: 0,
     gap: 0,
     trackedSales: 0,
+    ratedTracked: 0,
+    ratedLogged: 0,
     attributionRate: null,
     commission: 0,
     submittedCommission: 0,
@@ -433,6 +442,7 @@ async function computeCommissions(
     submittedUnmatchedSales: 0,
   }));
 
+  const rated = offer.attributionBrands ? brandMatcher(offer.attributionBrands) : () => true;
   const paysOnPcn = (date: string) => !!offer.pcnPaysFrom && date >= offer.pcnPaysFrom;
 
   // Submitted side first: it also gives each rep's paid share per pay period,
@@ -460,6 +470,7 @@ async function computeCommissions(
     if (!isDateInRange(date, range)) continue;
     const row = lowTicket.get(rep);
     row.submittedSales += 1;
+    if (rated(text(f["Which software"]))) row.ratedLogged += 1;
     row.submittedCash += cash;
     if (source === "paid") row.submittedPaidCash += cash;
     if (pcnPays) {
@@ -509,6 +520,7 @@ async function computeCommissions(
     row.realCash += cash;
     row.reversedSales += parseNumericText(f["Reversed Purchases"]) ?? 0;
     row.reversedCash += parseNumericText(f["Reversed Commission"]) ?? 0;
+    if (rated(text(f.Brand))) row.ratedTracked += sales + (parseNumericText(f["Reversed Purchases"]) ?? 0);
     if (paysOnPcn(date)) continue;
     row.commission += cash * LOW_TICKET_RATE;
     addAll(date, cash * LOW_TICKET_RATE);
@@ -523,7 +535,7 @@ async function computeCommissions(
   for (const row of lowTicketRows) {
     row.gap = row.realCash - row.submittedCash;
     row.trackedSales = row.realSales + row.reversedSales;
-    row.attributionRate = row.submittedSales > 0 ? row.trackedSales / row.submittedSales : null;
+    row.attributionRate = row.ratedLogged > 0 ? row.ratedTracked / row.ratedLogged : null;
     row.submittedCommission = row.submittedCash * LOW_TICKET_RATE;
   }
   lowTicketRows.sort((a, b) => b.realCash - a.realCash || b.submittedCash - a.submittedCash);
@@ -699,8 +711,8 @@ async function computeCommissions(
   }
   byRep.sort((a, b) => b.total - a.total);
 
-  const lowTicketTrackedSales = lowTicketRows.reduce((s, r) => s + r.trackedSales, 0);
-  const lowTicketSubmittedSales = lowTicketRows.reduce((s, r) => s + r.submittedSales, 0);
+  const lowTicketTrackedSales = lowTicketRows.reduce((s, r) => s + r.ratedTracked, 0);
+  const lowTicketSubmittedSales = lowTicketRows.reduce((s, r) => s + r.ratedLogged, 0);
   const lowTicketCommission = lowTicketRows.reduce((s, r) => s + r.commission, 0);
   const highTicketCommission = highTicketRows.reduce((s, r) => s + r.commission, 0);
   const clawbackTotal = clawbacks.reduce((s, c) => s + c.amount, 0);

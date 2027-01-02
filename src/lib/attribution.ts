@@ -28,6 +28,14 @@ export const ATTRIBUTION_START_DATE = "2026-08-01";
 /** Last day attribution counts: yesterday, Eastern. Today is still filling in on the portal. */
 export const attributionThrough = (now: Date = new Date()): string =>
   addDaysToDateString(easternDateString(now), -1);
+/**
+ * Days between a deal being logged and its sale showing on the partner's portal.
+ * Shopify starts as a free trial, so its sale lands 4 days later (Dec 26 and 27
+ * signups became sales on Dec 30 and 31). Every other tool shows up the same day.
+ */
+const ATTRIBUTION_WAIT_DAYS: Record<string, number> = { shopify: 4 };
+export const attributionWaitDays = (brand: string): number => ATTRIBUTION_WAIT_DAYS[brand] ?? 0;
+
 /** The date the portal switched Base44/Wix from monthly to weekly payouts. */
 const PORTAL_WENT_WEEKLY = "2026-09-01";
 
@@ -44,6 +52,8 @@ export type AttributionBucket = AttributionPeriod & {
   portalPurchases: number | null;
   pcnCloses: number | null;
   rate: number | null;
+  /** Deals logged in the period that are still inside the free trial, so not counted yet. */
+  waiting: number;
 };
 
 type DatedBrandRow = { date: string | null; brand?: string | null; software?: string | null };
@@ -162,20 +172,26 @@ export function computeAttributionBuckets(
   pcnRows: DatedBrandRow[],
   brands: string[],
   dataFloor: string = ATTRIBUTION_START_DATE,
-  through: string = attributionThrough()
+  through: string = attributionThrough(),
+  /** Free trial days: a portal sale is matched to the day its deal was logged, this many days earlier. */
+  waitDays = 0
 ): AttributionBucket[] {
+  const dealsThrough = addDaysToDateString(through, -waitDays);
   const matches = brandMatcher(brands);
   const portal = portalRows.filter((r) => matches(r.brand));
   const pcn = pcnRows.filter((r) => matches(r.brand ?? r.software));
 
   return periods.map((p) => {
     const portalPurchases = portal
-      .filter((r) => inClosedRange(r.date, p.start, p.end, dataFloor, through))
+      .filter((r) => inClosedRange(r.date && addDaysToDateString(r.date, -waitDays), p.start, p.end, dataFloor, dealsThrough))
       .reduce((sum, r) => sum + (r.purchases ?? 0), 0);
     const pcnCloses = pcn.filter((r) =>
-      inClosedRange(r.date, p.start, p.end, dataFloor, through)
+      inClosedRange(r.date, p.start, p.end, dataFloor, dealsThrough)
     ).length;
+    const waiting = waitDays
+      ? pcn.filter((r) => r.date && r.date > dealsThrough && r.date >= p.start && r.date <= p.end).length
+      : 0;
     const rate = pcnCloses > 0 ? portalPurchases / pcnCloses : null;
-    return { ...p, portalPurchases, pcnCloses, rate };
+    return { ...p, portalPurchases, pcnCloses, rate, waiting };
   });
 }

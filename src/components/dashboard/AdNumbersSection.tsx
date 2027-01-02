@@ -3,7 +3,6 @@
 import { HeroStat } from "@/components/dashboard/HeroStat";
 import { kpiLabel, kpiStatus } from "@/components/dashboard/kpi-goal";
 import type { RangeState } from "@/components/dashboard/RangeFilterBar";
-import { DashboardSection } from "@/components/dashboard/StatCardGrid";
 import type { StatFormat } from "@/lib/format";
 import type { GoalsConfig } from "@/lib/goals";
 import { useSectionData } from "@/lib/use-section-data";
@@ -32,7 +31,7 @@ const METRICS: {
 export function AdNumbersSection({ range, period, goals }: { range: RangeState; period: string | null; goals: GoalsConfig | undefined }) {
   const { data, error } = useSectionData<Record<string, number | null>>("/api/bronson/overview/ads", range);
   return (
-    <DashboardSection title="Ads">
+    <>
       {error && !data ? (
         <p className="text-sm text-amber-300">Cortana didn&apos;t answer. Refresh in a minute.</p>
       ) : (
@@ -57,6 +56,6 @@ export function AdNumbersSection({ range, period, goals }: { range: RangeState; 
           })}
         </div>
       )}
-    </DashboardSection>
+    </>
   );
 }

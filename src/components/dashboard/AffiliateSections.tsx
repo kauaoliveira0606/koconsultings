@@ -279,18 +279,41 @@ export function AffiliateFunnelSections({ offer, range, metrics, goals }: Props)
   );
 }
 
-/** What the Base44 portal tracked against what the reps logged. */
+/** What each partner site tracked against what the reps logged. One rate per tool, never mixed. */
 export function AffiliateAttribution({ offer, goals }: Pick<Props, "offer" | "goals">) {
+  const apiPath = `/api/${offer}/overview/attribution`;
   return (
-    <DashboardSection title="Affiliate Attribution (Base 44)">
-      <AttributionSection
-        apiPath={`/api/${offer}/overview/attribution`}
-        byRepPath={offer === "bronson" ? "/api/bronson/overview/attribution/by-rep" : undefined}
-        brandLabel="Base 44"
-        theme="deepspace"
-        goal={goals?.attributionRate?.min}
-      />
-    </DashboardSection>
+    <>
+      <DashboardSection title="Affiliate Attribution (Base 44)">
+        <AttributionSection
+          apiPath={apiPath}
+          byRepPath={offer === "bronson" ? `${apiPath}/by-rep` : undefined}
+          brandLabel="Base 44"
+          theme="deepspace"
+          goal={goals?.attributionRate?.min}
+        />
+      </DashboardSection>
+      {offer === "bronson" ? (
+        <>
+          <DashboardSection title="Affiliate Attribution (Shopify)">
+            <AttributionSection
+              apiPath={`${apiPath}?tool=shopify`}
+              brandLabel="Shopify"
+              theme="deepspace"
+              note="Shopify sales on the partner site ÷ Shopify deals logged in Affiliate PCN. Shopify starts as a free trial, so a deal counts 4 days after it was logged, and its sale is matched back to the day it was logged."
+            />
+          </DashboardSection>
+          <DashboardSection title="Affiliate Attribution (GoHighLevel)">
+            <AttributionSection
+              apiPath={`${apiPath}?tool=gohighlevel`}
+              brandLabel="GoHighLevel"
+              theme="deepspace"
+              note="GoHighLevel sales on the partner site ÷ GoHighLevel deals logged in Affiliate PCN. Updates daily, counted through yesterday."
+            />
+          </DashboardSection>
+        </>
+      ) : null}
+    </>
   );
 }
 

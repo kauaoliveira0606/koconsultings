@@ -13,7 +13,11 @@ type AttributionResponse = {
   week: AttributionBucket[];
 };
 
-const fetcher = (url: string) => fetch(url).then((r) => r.json());
+const fetcher = async (url: string) => {
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`Request to ${url} failed (${res.status})`);
+  return res.json();
+};
 
 const STATUS_DOT = {
   green: "var(--cell-green-bg)",
@@ -64,6 +68,7 @@ export function AttributionSection({
   brandLabel,
   goal,
   byRepPath,
+  note,
 }: {
   apiPath: string;
   theme?: "light" | "dark" | "deepspace";
@@ -72,15 +77,21 @@ export function AttributionSection({
   goal?: number | null;
   /** Endpoint for the per-rep split of the selected period. Omit to hide it. */
   byRepPath?: string;
+  /** Replaces the footnote on how the rate is counted. */
+  note?: string;
 }) {
   const t = THEME[theme];
-  const { data } = useSWR<AttributionResponse>(apiPath, fetcher);
+  const { data, error } = useSWR<AttributionResponse>(apiPath, fetcher);
   const [granularity, setGranularity] = useState<AttributionGranularity>("week");
   const [periodKey, setPeriodKey] = useState<string | null>(null);
 
   const buckets = data ? data[granularity] : [];
   const selected =
-    buckets.find((b) => b.key === periodKey) ?? buckets[0] ?? null;
+    buckets.find((b) => b.key === periodKey) ??
+    // Newest period, unless all of its deals are still in their free trial.
+    buckets.find((b) => b.rate !== null || !b.waiting) ??
+    buckets[0] ??
+    null;
   const status =
     selected && goal != null ? cellStatus(selected.rate ?? null, goal, "higher") : null;
   // Same formula, split by rep, for whichever period is selected.
@@ -155,10 +166,15 @@ export function AttributionSection({
             <div className={`mt-2 ${t.value}`}>
               {formatStatValue(selected.pcnCloses, "number")}
             </div>
+            {selected.waiting ? (
+              <div className={`mt-1 ${t.muted}`}>+ {selected.waiting} still in free trial, not counted yet</div>
+            ) : null}
           </div>
         </div>
       ) : (
-        <div className={t.muted}>No periods available yet.</div>
+        <div className={t.muted}>
+          {error ? "The partner site didn't answer. Refresh in a minute." : data ? "No periods available yet." : "Loading..."}
+        </div>
       )}
 
       {byRepPath && selected ? (
@@ -236,10 +252,14 @@ export function AttributionSection({
       ) : null}
 
       <div className={`mt-3 ${t.muted}`}>
-        Portal purchases {brandLabel.toLowerCase()} the affiliate network tracked, divided by
-        purchases the team logged as closed in Affiliate PCN for {selected?.label ?? "the period"}.
-        Ignores everything before Aug 2026; weekly view starts Sep 2026. Today is never counted:
-        the portal takes up to 8 hours to show a sale, so the numbers run through yesterday.
+        {note ?? (
+          <>
+            Portal purchases {brandLabel.toLowerCase()} the affiliate network tracked, divided by
+            purchases the team logged as closed in Affiliate PCN for {selected?.label ?? "the period"}.
+            Ignores everything before Aug 2026; weekly view starts Sep 2026. Today is never counted:
+            the portal takes up to 8 hours to show a sale, so the numbers run through yesterday.
+          </>
+        )}
       </div>
     </div>
   );
