@@ -113,6 +113,8 @@ export const COMMISSIONS_OFFERS = {
     clawbacksTableId: "tblHmOXHGSsXeWqrI",
     feeRates: DEAL_FEE_RATES.aaron,
     sharedIdTrackingStart: "2026-11-21",
+    // A link once went out with the text message stuck to the rep's name.
+    sharedIdAliases: { "ewan reply stop if you don't want to make money lol. remote sales hq": "Ewan" },
     leadsTableId: "tblerHUAulw1k5otC",
     pcnSoftware: aaronPcnSoftware,
     attributionBrands: ["base44"],
