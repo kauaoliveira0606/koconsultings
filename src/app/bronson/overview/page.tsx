@@ -7,7 +7,7 @@ import { OfferSplitSection } from "@/components/dashboard/OfferSplitSection";
 import { SalesCycleSection } from "@/components/dashboard/SalesCycleSection";
 import { AdNumbersSection } from "@/components/dashboard/AdNumbersSection";
 import { FrontEndSection } from "@/components/dashboard/FrontEndSection";
-import { AffiliateFunnelSections, AffiliateHealthSections, PlanSplitPanel } from "@/components/dashboard/AffiliateSections";
+import { AffiliateFunnelSections, AffiliateHealthSections } from "@/components/dashboard/AffiliateSections";
 import { kpiLabel, kpiStatus } from "@/components/dashboard/kpi-goal";
 import { MetricGroups } from "@/components/dashboard/MetricGroups";
 import { HeroStat } from "@/components/dashboard/HeroStat";
@@ -317,10 +317,6 @@ export default function OverviewPage() {
 
         {/* AFFILIATE (Base44 and the other tools): opt-ins, then the setter funnel from dial to close. */}
         <AffiliateFunnelSections offer="bronson" range={range} metrics={metrics} goals={goals} />
-
-        <DashboardSection title="Affiliate Plans">
-          <PlanSplitPanel offer="bronson" range={range} goals={goals} />
-        </DashboardSection>
 
         <AffiliateHealthSections offer="bronson" range={range} metrics={metrics} goals={goals} />
       </OfferGroup>

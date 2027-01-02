@@ -1,3 +1,4 @@
+import { isYearlyPlan } from "./plan";
 import type { ConnectionDay } from "./connection-rate";
 import type { StatFormat } from "./format";
 import type { BookingRow, MasterclassRegistrantRow } from "@/lib/airtable/tables";
@@ -2040,7 +2041,7 @@ function indexDays(
     const d = toEasternDateOnly(r.date);
     if (!d) continue;
     pcnTotalByDate.set(d, (pcnTotalByDate.get(d) ?? 0) + 1);
-    if ((r.plan ?? "").trim().toLowerCase() === "yearly") {
+    if (isYearlyPlan(r.plan)) {
       pcnYearlyByDate.set(d, (pcnYearlyByDate.get(d) ?? 0) + 1);
     }
   }

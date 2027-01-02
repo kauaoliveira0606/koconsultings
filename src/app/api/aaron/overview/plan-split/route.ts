@@ -1,6 +1,7 @@
 import type { NextRequest } from "next/server";
 import { parseRangeFromRequest } from "@/lib/api-range";
 import { isDateInRange } from "@/lib/date-range";
+import { isMonthlyPlan, isYearlyPlan } from "@/lib/plan";
 import { getAaronAffiliatePcn } from "@/lib/airtable/tables-aaron";
 
 export const revalidate = 60;
@@ -14,9 +15,8 @@ export async function GET(request: NextRequest) {
   let yearly = 0;
   let unknown = 0;
   for (const r of inRange) {
-    const plan = (r.plan ?? "").trim().toLowerCase();
-    if (plan === "monthly") monthly += 1;
-    else if (plan === "yearly") yearly += 1;
+    if (isMonthlyPlan(r.plan)) monthly += 1;
+    else if (isYearlyPlan(r.plan)) yearly += 1;
     else unknown += 1;
   }
   const total = monthly + yearly + unknown;

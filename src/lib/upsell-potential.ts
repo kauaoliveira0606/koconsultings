@@ -16,6 +16,7 @@
  * software) is a duplicate: the latest entry is kept. Nobody is on both lists: a low ticket buyer who also bought high
  * ticket only shows under high ticket.
  */
+import { isYearlyPlan } from "./plan";
 import { airtableListAll } from "@/lib/airtable/client";
 import { parseDateOnly, parseNumericText } from "@/lib/airtable/parse";
 import { easternDateString, toEasternDateOnly } from "@/lib/date-range";
@@ -248,7 +249,7 @@ function lowTicketCustomers(
     customer.lastPurchase = customer.sales[0]?.date ?? null;
     customer.cashCollected = customer.sales.reduce((t, s) => t + s.cash, 0);
     customer.bookedCall = customer.sales.some((s) => s.bookedCall);
-    customer.yearly = customer.sales.some((s) => s.plan === "Yearly");
+    customer.yearly = customer.sales.some((s) => isYearlyPlan(s.plan));
   }
 
   const customers = [...byCustomer.values()].sort((a, b) =>

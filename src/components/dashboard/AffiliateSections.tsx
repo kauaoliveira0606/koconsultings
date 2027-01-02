@@ -89,6 +89,7 @@ export function AffiliateFunnelSections({ offer, range, metrics, goals }: Props)
     `/api/${offer}/overview/connection-rate`,
     range
   );
+  const { data: planSplit } = useSectionData<PlanSplitResponse>(`/api/${offer}/overview/plan-split`, range);
   const paidOptIns = connectionRate?.paidOptIns ?? connectionRate?.paid;
   const totalOptIns = metrics ? (metrics.optInsPaid ?? 0) + (metrics.optInsOrganic ?? 0) : null;
   return (
@@ -157,6 +158,21 @@ export function AffiliateFunnelSections({ offer, range, metrics, goals }: Props)
               metrics: [
                 { label: "Signups", value: metrics?.base44Signups, format: "number", subtext: offer === "bronson" ? "Affiliate PCN, filled at 4 AM since Dec 31; daily form before." : "Daily form, logged per tool since Dec 24." },
                 { label: "Cash Collected", value: metrics?.base44Cash, format: "currency", subtext: offer === "bronson" ? "Affiliate PCN, filled at 4 AM since Dec 31; daily form before." : "Daily form, logged per tool since Dec 24." },
+                // Base44 is the only tool whose monthly / yearly split is tracked (user, 2027-01-01).
+                ...(offer === "bronson"
+                  ? [
+                      {
+                        label: "Yearly Split",
+                        value: planSplit?.yearlyShare,
+                        format: "percent" as const,
+                        subtext: planSplit
+                          ? `${planSplit.yearly} yearly · ${planSplit.monthly} monthly${planSplit.unknown ? ` · ${planSplit.unknown} with no plan logged` : ""}.`
+                          : "Yearly ÷ all Base44 deals on the Affiliate PCN.",
+                        status: kpiStatus(planSplit?.yearlyShare, goals?.yearlyShare?.min, "higher"),
+                        goal: kpiLabel(goals?.yearlyShare?.min, "higher", "percent"),
+                      },
+                    ]
+                  : []),
               ],
             },
           ]}
