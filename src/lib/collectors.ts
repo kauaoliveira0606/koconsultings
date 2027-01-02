@@ -121,7 +121,8 @@ export async function cortanaDay(date: string, offer: CortanaOffer = "bronson"):
   const read = (groupBy: string) => cortana(...dates(date), groupBy, 0, offer);
   const row = (r: any): CortanaSource => ({
     source: String(r.dimension ?? ""),
-    leads: n(r.leads),
+    // Aaron's `leads` also counts some buyers; his lead event is what the team typed every day (Dec 26 to 30 2026).
+    leads: offer === "aaron" ? n(r.conversions?.lead?.count) : n(r.leads),
     spend: n(r.spent),
     impressions: n(r.impressions),
     linkClicks: n(r.inlineLinkClicks),
