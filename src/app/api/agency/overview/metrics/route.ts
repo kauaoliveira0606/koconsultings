@@ -95,10 +95,14 @@ export async function GET(request: NextRequest) {
   // Bronson's sales team payout is the actual commission from its Commissions
   // tab, not a cash estimate. All of it shows; only the paid-traffic part comes
   // off the profit split.
-  const bronsonEffectiveExpenses = effectiveExpenses(EXPENSE_TABLES.bronson, bronsonExpenses);
-  // Months with no bills entered count the $1K baseline (user 2026-12-17).
+  // Months with no bills entered repeat the last list (from Dec 2026), or count
+  // the $1K baseline (user 2026-12-17).
   const baselineFrom = AGENCY_DATA_START.slice(0, 7);
-  const bronsonBills = expensesByMonth(withBaselineExpenses(bronsonEffectiveExpenses, baselineFrom));
+  const bronsonEffectiveExpenses = withBaselineExpenses(
+    effectiveExpenses(EXPENSE_TABLES.bronson, bronsonExpenses),
+    baselineFrom
+  );
+  const bronsonBills = expensesByMonth(bronsonEffectiveExpenses);
   const aaronBills = expensesByMonth(
     withBaselineExpenses(effectiveExpenses(EXPENSE_TABLES.aaron, aaronExpenses), baselineFrom)
   );

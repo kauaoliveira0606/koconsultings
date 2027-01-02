@@ -34,6 +34,7 @@ export const EXPENSE_TABLES: Record<"bronson" | "aaron", ExpensesTable> = {
   aaron: {
     baseId: "appuxfqSlDCFgNzn0",
     tableId: "tblwguWUxLQhVk7iH",
+    reimbursable: true,
   },
 };
 
@@ -47,12 +48,26 @@ export const EXPENSE_TABLES: Record<"bronson" | "aaron", ExpensesTable> = {
 export const BASELINE_MONTHLY_EXPENSE = 1000;
 export const BASELINE_TOOL = "Baseline estimate";
 
+/**
+ * From this month on, a month with no bills of its own repeats the client's
+ * latest earlier list (user 2027-01-02: the software sheet fills itself in
+ * from the last payout sheets). Earlier empty months keep the flat baseline.
+ */
+export const CARRY_FROM_MONTH = "2026-12";
+
+/** Agency page only: saved bills, the carried-over list, then the baseline where there is neither. */
 export function withBaselineExpenses(effective: Expense[], fromMonth: string): Expense[] {
   const months = new Set(effective.map((e) => e.month));
+  const savedMonths = [...months].sort();
   const result = [...effective];
   const thisMonth = easternDateString().slice(0, 7);
   for (let month = fromMonth; month <= thisMonth; month = nextMonth(month)) {
     if (months.has(month)) continue;
+    const source = month >= CARRY_FROM_MONTH ? savedMonths.filter((m) => m < month).at(-1) : undefined;
+    if (source) {
+      for (const e of effective) if (e.month === source) result.push({ ...e, month, carriedFrom: source });
+      continue;
+    }
     result.push({
       id: `baseline-${month}`,
       tool: BASELINE_TOOL,
@@ -194,7 +209,7 @@ function fields(table: ExpensesTable, e: Pick<Expense, "tool" | "cost" | "month"
  * `month`. Returns how to translate a carried row's id into its new copy.
  */
 async function ownMonth(table: ExpensesTable, month: string): Promise<(id: string) => string> {
-  const carried = effectiveExpenses(table, await listExpenses(table)).filter(
+  const carried = withBaselineExpenses(await listExpenses(table), month).filter(
     (e) => e.month === month && e.carriedFrom
   );
   const copies = new Map<string, string>();
@@ -223,16 +238,22 @@ export async function deleteExpense(table: ExpensesTable, month: string, id: str
   await airtable(`${tableUrl(table)}/${own(id)}`, { method: "DELETE" });
 }
 
-export async function setExpensePaidByMe(
+/** Changes one bill in `month` only: a carried-over list is saved as that month's own first. */
+export async function updateExpense(
   table: ExpensesTable,
   month: string,
   id: string,
-  paidByMe: boolean
+  change: { tool?: string; cost?: number; paidByMe?: boolean }
 ) {
-  if (!table.reimbursable) return;
   const own = await ownMonth(table, month);
   await airtable(`${tableUrl(table)}/${own(id)}`, {
     method: "PATCH",
-    body: JSON.stringify({ fields: { "Paid By Me": paidByMe } }),
+    body: JSON.stringify({
+      fields: {
+        ...(change.tool !== undefined ? { Tool: change.tool } : {}),
+        ...(change.cost !== undefined ? { Cost: change.cost } : {}),
+        ...(change.paidByMe !== undefined && table.reimbursable ? { "Paid By Me": change.paidByMe } : {}),
+      },
+    }),
   });
 }

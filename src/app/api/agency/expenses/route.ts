@@ -6,7 +6,7 @@ import {
   isExpenseOffer,
   listExpenses,
   parseCost,
-  setExpensePaidByMe,
+  updateExpense,
   withBaselineExpenses,
 } from "@/lib/airtable/expenses";
 import { AGENCY_DATA_START } from "@/lib/agency";
@@ -56,22 +56,27 @@ export async function POST(request: Request) {
 const MONTH = /^\d{4}-\d{2}$/;
 const RECORD_ID = /^rec\w+$/;
 
-type RowBody = { offer?: unknown; month?: unknown; id?: unknown; paidByMe?: unknown } | null;
+type RowBody = { offer?: unknown; month?: unknown; id?: unknown; tool?: unknown; cost?: unknown; paidByMe?: unknown } | null;
 
-// Ticks / unticks "paid by me" on one expense.
+// Edits one expense: its name, its cost, or who paid it.
 export async function PATCH(request: Request) {
   const body = (await request.json().catch(() => null)) as RowBody;
+  const tool = typeof body?.tool === "string" ? body.tool.trim() : undefined;
+  const cost = typeof body?.cost === "string" ? parseCost(body.cost) : undefined;
+  const paidByMe = typeof body?.paidByMe === "boolean" ? body.paidByMe : undefined;
   if (
     !isExpenseOffer(body?.offer) ||
     typeof body?.month !== "string" ||
     !MONTH.test(body.month) ||
     typeof body?.id !== "string" ||
     !RECORD_ID.test(body.id) ||
-    typeof body?.paidByMe !== "boolean"
+    tool === "" ||
+    cost === null ||
+    (tool === undefined && cost === undefined && paidByMe === undefined)
   ) {
-    return Response.json({ error: "Expected { offer, month, id, paidByMe }" }, { status: 400 });
+    return Response.json({ error: "Expected { offer, month, id } and a tool, cost or paidByMe" }, { status: 400 });
   }
-  await setExpensePaidByMe(EXPENSE_TABLES[body.offer], body.month, body.id, body.paidByMe);
+  await updateExpense(EXPENSE_TABLES[body.offer], body.month, body.id, { tool, cost, paidByMe });
   return Response.json({ ok: true });
 }
 

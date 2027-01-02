@@ -410,7 +410,7 @@ export default function AgencyPage() {
         title={`${paceMonth ?? "This month"} pace`}
         sub={
           pace
-            ? `Always this month, whatever dates are picked above. ${pace.daysElapsed} of ${pace.daysTotal} days done (through ${pace.through.slice(5).replace("-", "/")}), projected to month end at the same daily rate. Bills are only in once entered at month end.`
+            ? `Always this month, whatever dates are picked above. ${pace.daysElapsed} of ${pace.daysTotal} days done (through ${pace.through.slice(5).replace("-", "/")}), projected to month end at the same daily rate. Software comes off in full, from the sheet below.`
             : "Starts once the 1st's forms are in."
         }
       >
