@@ -1,4 +1,3 @@
-import type { NextRequest } from "next/server";
 import {
   getAaronAffiliateEod,
   getAaronAffiliatePcn,
@@ -20,11 +19,12 @@ import { getAaronGoals } from "@/lib/goals-aaron";
 import { AARON_FRONT_END_METRICS, frontEndScorecardGroup } from "@/lib/front-end-metrics";
 import { AARON_CONNECTION_FROM, getGhlConnection } from "@/lib/ghl-connection";
 import { BRANDS, DATA_FLOOR } from "../attribution/route";
+import { weeklyScorecardRoute } from "@/lib/weekly-scorecard-route";
 
 export const revalidate = 60;
 
-export async function GET(request: NextRequest) {
-  const weekStart = request.nextUrl.searchParams.get("weekStart");
+/** Reads everything once; the returned function builds any week from it. */
+async function loadScorecard() {
   const [marketing, leads, eod, closer, goals, pcn, connected, portal, webinar, speed] = await Promise.all([
     getAaronMarketingDailyMetrics(),
     getAaronLeads(),
@@ -45,25 +45,30 @@ export async function GET(request: NextRequest) {
       return [];
     }),
   ]);
-  const payload = await buildWeeklyScorecard(marketing, leads, eod, closer, weekStart, new Date(), goals, {
-    layout: AARON_SCORECARD_LAYOUT,
-    pcn: pcn.filter((r) => isBase44Close({ software: r.brand })),
-    connected,
-    closes: { deals: closedDeals(pcn), tagged: false },
-    speedToLead: applyWorkingHours(dedupeByPhone(speed)),
-    connectionTrackingStart: AARON_CONNECTION_FROM,
-    connectionByDay: await getGhlConnection("aaron").catch((err) => {
-      console.error("Aaron GHL connection rate", err);
-      return undefined;
-    }),
-    bookings: webinar && matchCalledContact(webinar.bookings, connected),
-    registrants: webinar?.registrants,
-    attribution: { portal, pcn, brands: BRANDS, dataFloor: DATA_FLOOR, daily: true },
+  const connectionByDay = await getGhlConnection("aaron").catch((err) => {
+    console.error("Aaron GHL connection rate", err);
+    return undefined;
   });
-  try {
-    payload.groups.splice(1, 0, frontEndScorecardGroup(await getAaronFrontEndData(), payload.dayDates, undefined, AARON_FRONT_END_METRICS));
-  } catch (err) {
+  const frontEnd = await getAaronFrontEndData().catch((err) => {
     console.error("Aaron front end scorecard rows", err);
-  }
-  return Response.json(payload);
+    return null;
+  });
+  return async (weekStart: string | null) => {
+    const payload = await buildWeeklyScorecard(marketing, leads, eod, closer, weekStart, new Date(), goals, {
+      layout: AARON_SCORECARD_LAYOUT,
+      pcn: pcn.filter((r) => isBase44Close({ software: r.brand })),
+      connected,
+      closes: { deals: closedDeals(pcn), tagged: false },
+      speedToLead: applyWorkingHours(dedupeByPhone(speed)),
+      connectionTrackingStart: AARON_CONNECTION_FROM,
+      connectionByDay,
+      bookings: webinar && matchCalledContact(webinar.bookings, connected),
+      registrants: webinar?.registrants,
+      attribution: { portal, pcn, brands: BRANDS, dataFloor: DATA_FLOOR, daily: true },
+    });
+    if (frontEnd) payload.groups.splice(1, 0, frontEndScorecardGroup(frontEnd, payload.dayDates, undefined, AARON_FRONT_END_METRICS));
+    return payload;
+  };
 }
+
+export const GET = weeklyScorecardRoute("aaron", loadScorecard);

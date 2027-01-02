@@ -257,7 +257,7 @@ export default function OverviewPage() {
 
       <OfferGroup title="Low Ticket">
         {/* FRONT END: the $20 AI Store Unlock on ecom-mba.com/ai and its order bumps. */}
-        <FrontEndSection range={range} period={period} />
+        <FrontEndSection range={range} period={period} goals={goals} />
       </OfferGroup>
 
       <OfferGroup title="Affiliate">

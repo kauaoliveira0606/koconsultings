@@ -11,7 +11,7 @@ export default function ScorecardPage() {
       <DashboardSection title="Refund / Chargeback">
         <RefundForm apiPath="/api/aaron/refunds" refreshPrefix="/api/aaron/overview/" />
       </DashboardSection>
-      <WeeklyScorecardTable apiPath="/api/aaron/overview/weekly-scorecard" />
+      <WeeklyScorecardTable apiPath="/api/aaron/overview/weekly-scorecard" savePath="/api/aaron/scorecard-plan" />
       <DashboardSection title="Pacing">
         <PacingSection apiPath="/api/aaron/overview/pacing" />
       </DashboardSection>

@@ -11,7 +11,7 @@ export default function ScorecardPage() {
       <DashboardSection title="Refund / Chargeback">
         <RefundForm apiPath="/api/bronson/refunds" refreshPrefix="/api/bronson/overview/" />
       </DashboardSection>
-      <WeeklyScorecardTable apiPath="/api/bronson/overview/weekly-scorecard" />
+      <WeeklyScorecardTable apiPath="/api/bronson/overview/weekly-scorecard" savePath="/api/bronson/scorecard-plan" />
       <DashboardSection title="Pacing">
         <PacingSection apiPath="/api/bronson/overview/pacing" />
       </DashboardSection>

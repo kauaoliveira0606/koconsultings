@@ -4,20 +4,17 @@ import { useState } from "react";
 import useSWR from "swr";
 import { DashboardSection } from "@/components/dashboard/StatCardGrid";
 import { easternDateString } from "@/lib/date-range";
-import { formatStatValue, type StatFormat } from "@/lib/format";
-import type { CellStatus, ScorecardGroup, ScorecardRow, WeeklyScorecardPayload } from "@/lib/weekly-scorecard";
+import { PlanPanel } from "@/components/dashboard/PlanPanel";
+import { STATUS, cleanLabel, short, shortDate, wholeDollars } from "@/components/dashboard/scorecard-display";
+import { TargetEditor } from "@/components/dashboard/TargetEditor";
+import { formatStatValue } from "@/lib/format";
+import type { ScorecardGroup, ScorecardRow, WeeklyScorecardPayload } from "@/lib/weekly-scorecard";
 
 /**
  * Bronson and Aaron's weekly scorecard (user, 2027-01-02: cleaner, easier to read).
  * Day numbers stay plain; only the week is judged against the target. Aval keeps
  * the older WeeklyScorecardGrid.
  */
-
-const STATUS: Record<"green" | "yellow" | "red", { label: string; bg: string; text: string }> = {
-  green: { label: "On track", bg: "#e3f1e6", text: "#22643a" },
-  yellow: { label: "Watch", bg: "#fbefd0", text: "#855106" },
-  red: { label: "Needs a plan", bg: "#f8e1dc", text: "#9c3222" },
-};
 
 /** One soft color per section, in order. */
 const BANDS = [
@@ -46,20 +43,6 @@ function dayLabel(iso: string): string {
   return `${d.toLocaleDateString("en-US", { weekday: "short", timeZone: "UTC" })} ${d.getUTCDate()}`;
 }
 
-/** `whole` drops the cents; the full number stays in the cell's tooltip. */
-function short(value: number | null, format: StatFormat, whole: boolean): string {
-  if (value === null || !Number.isFinite(value)) return "–";
-  if (format === "currency" && (whole || value === 0)) {
-    return value.toLocaleString("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 });
-  }
-  return formatStatValue(value, format);
-}
-
-/** Cents only matter on small amounts. Decided per row so a row never mixes the two. */
-function wholeDollars(row: ScorecardRow): boolean {
-  return [row.week.value, row.goal, ...row.days.map((d) => d.value)].some((v) => v !== null && Math.abs(v) >= 100);
-}
-
 function targetText(row: ScorecardRow): string {
   if (row.goal === null || row.goalDirection === null) return "";
   return `${row.goalDirection === "higher" ? "≥" : "≤"} ${short(row.goal, row.format, wholeDollars(row))}`;
@@ -68,8 +51,9 @@ function targetText(row: ScorecardRow): string {
 /** How far off target the week is, 0 to 1, so rates and costs compare fairly. */
 function miss(row: ScorecardRow): number {
   const v = row.week.value;
-  if (v === null || row.goal === null) return 0;
-  return row.goalDirection === "higher" ? 1 - v / row.goal : 1 - row.goal / v;
+  const goal = row.dueSoFar ?? row.goal;
+  if (v === null || goal === null) return 0;
+  return row.goalDirection === "higher" ? 1 - v / goal : 1 - goal / v;
 }
 
 /** The red metric furthest off target. A zero usually means "not yet", so it only wins if nothing else is red. */
@@ -79,15 +63,18 @@ function worstRow(groups: ScorecardGroup[]): ScorecardRow | null {
   return (started.length ? started : red).reduce<ScorecardRow | null>((w, r) => (!w || miss(r) > miss(w) ? r : w), null);
 }
 
-const cleanLabel = (label: string) => label.replace(/^↳\s*/, "");
-
-export function WeeklyScorecardTable({ apiPath }: { apiPath: string }) {
+export function WeeklyScorecardTable({ apiPath, savePath }: { apiPath: string; savePath: string }) {
   const [weekStart, setWeekStart] = useState<string | null>(null);
-  const { data } = useSWR<WeeklyScorecardPayload>(`${apiPath}${weekStart ? `?weekStart=${weekStart}` : ""}`, fetcher, {
+  const [planKey, setPlanKey] = useState<string | null>(null);
+  const [targetKey, setTargetKey] = useState<string | null>(null);
+  const { data, mutate } = useSWR<WeeklyScorecardPayload>(`${apiPath}${weekStart ? `?weekStart=${weekStart}` : ""}`, fetcher, {
     keepPreviousData: true,
   });
   const today = easternDateString();
   const worst = data ? worstRow(data.groups) : null;
+  const rows = data?.groups.flatMap((g) => g.rows) ?? [];
+  const planRow = rows.find((r) => r.key === planKey);
+  const targetRow = rows.find((r) => r.key === targetKey);
   const navButton =
     "rounded-lg border border-[var(--panel-border)] bg-[var(--panel-solid)] px-3 py-1.5 text-sm font-medium text-[var(--text-strong)] hover:bg-[var(--panel-subtle)] disabled:opacity-40";
 
@@ -112,13 +99,22 @@ export function WeeklyScorecardTable({ apiPath }: { apiPath: string }) {
       }
     >
       {worst && data ? (
-        <div className="mb-4 rounded-2xl border border-[var(--panel-border)] bg-[var(--panel-solid)] px-5 py-4">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-[var(--panel-border)] bg-[var(--panel-solid)] px-5 py-4">
+          <div>
           <div className="text-sm font-semibold" style={{ color: STATUS.red.text }}>
             {data.isCurrentWeek ? "Fix this week" : "Furthest off target"}
           </div>
           <div className="mt-0.5 text-lg font-semibold text-[var(--text-strong)]">
             {cleanLabel(worst.label)}: {short(worst.week.value, worst.format, wholeDollars(worst))}, target {short(worst.goal, worst.format, wholeDollars(worst))}
           </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => setPlanKey(worst.key)}
+            className="rounded-xl bg-[var(--btn-active-bg)] px-5 py-2.5 text-sm font-semibold text-[var(--btn-active-fg)] hover:opacity-90"
+          >
+            {worst.plan?.text ? "See the plan" : "Make the plan"}
+          </button>
         </div>
       ) : null}
 
@@ -151,17 +147,36 @@ export function WeeklyScorecardTable({ apiPath }: { apiPath: string }) {
             </thead>
             <tbody>
               {data.groups.map((g, i) => (
-                <GroupRows key={g.title} group={g} band={BANDS[i % BANDS.length]} columns={data.dayDates.length + 4} />
+                <GroupRows key={g.title} group={g} band={BANDS[i % BANDS.length]} columns={data.dayDates.length + 4} onPlan={setPlanKey} onTarget={setTargetKey} />
               ))}
             </tbody>
           </table>
         </div>
       ) : null}
+
+      {planRow && data ? (
+        <PlanPanel
+          key={`plan-${planRow.key}`}
+          row={planRow}
+          weekStart={data.weekStart}
+          isCurrentWeek={data.isCurrentWeek}
+          scorecardPath={apiPath}
+          savePath={savePath}
+          onEditTarget={() => setTargetKey(planRow.key)}
+          onClose={() => setPlanKey(null)}
+          onSaved={() => mutate()}
+        />
+      ) : null}
+      {targetRow ? (
+        <TargetEditor key={`target-${targetRow.key}`} row={targetRow} savePath={savePath} onClose={() => setTargetKey(null)} onSaved={() => mutate()} />
+      ) : null}
     </DashboardSection>
   );
 }
 
-function GroupRows({ group, band, columns }: { group: ScorecardGroup; band: (typeof BANDS)[number]; columns: number }) {
+type Open = (key: string) => void;
+
+function GroupRows({ group, band, columns, onPlan, onTarget }: { group: ScorecardGroup; band: (typeof BANDS)[number]; columns: number; onPlan: Open; onTarget: Open }) {
   return (
     <>
       <tr>
@@ -194,9 +209,19 @@ function GroupRows({ group, band, columns }: { group: ScorecardGroup; band: (typ
             >
               {short(row.week.value, row.format, whole)}
             </td>
-            <td className={NUM}>{targetText(row)}</td>
+            <td className={NUM}>
+              <button
+                type="button"
+                onClick={() => onTarget(row.key)}
+                title="Change the target"
+                aria-label={`Change the target for ${cleanLabel(row.label)}`}
+                className="w-full rounded-md px-1 py-1 text-right decoration-dotted underline-offset-4 hover:bg-[var(--panel-subtle)] hover:underline"
+              >
+                {targetText(row) || <span className="text-[var(--text-muted)]">Set</span>}
+              </button>
+            </td>
             <td className={TEXT}>
-              <StatusPill status={row.week.status} hasTarget={row.goal !== null && row.goalDirection !== null} />
+              <StatusCell row={row} onPlan={onPlan} />
             </td>
           </tr>
         );
@@ -205,13 +230,24 @@ function GroupRows({ group, band, columns }: { group: ScorecardGroup; band: (typ
   );
 }
 
-function StatusPill({ status, hasTarget }: { status: CellStatus; hasTarget: boolean }) {
-  if (!status) return <span className="text-[13px] text-[var(--text-muted)]">{hasTarget ? "No data yet" : "No target"}</span>;
-  const s = STATUS[status];
-  return (
+/** Red and yellow open the plan; so does any metric that already has one. */
+function StatusCell({ row, onPlan }: { row: ScorecardRow; onPlan: Open }) {
+  const { status } = row.week;
+  const planned = !!row.plan?.text;
+  if (!status && !planned) return <span className="text-[13px] text-[var(--text-muted)]">{row.goal === null ? "No target" : "No data yet"}</span>;
+  const s = status ? STATUS[status] : { label: "Plan set", bg: "var(--panel-subtle)", text: "var(--text)" };
+  const pill = (
     <span className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1 text-[13px] font-medium" style={{ background: s.bg, color: s.text }}>
       <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-current" />
-      {s.label}
+      {status === "red" && planned ? "Plan set" : s.label}
     </span>
+  );
+  if (status === "green" && !planned) return pill;
+  const due = [row.plan?.who, row.plan?.by ? `by ${shortDate(row.plan.by)}` : ""].filter(Boolean).join(", ");
+  return (
+    <button type="button" onClick={() => onPlan(row.key)} title={row.plan?.text || "Make the plan"} className="block text-left hover:opacity-80">
+      {pill}
+      {due ? <span className="mt-1 block text-xs leading-snug text-[var(--text-muted)]">{due}</span> : null}
+    </button>
   );
 }

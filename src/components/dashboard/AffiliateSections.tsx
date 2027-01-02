@@ -8,6 +8,7 @@ import type { RangeState } from "@/components/dashboard/RangeFilterBar";
 import { kpiLabel, kpiStatus } from "@/components/dashboard/kpi-goal";
 import { useSectionData } from "@/lib/use-section-data";
 import type { GoalsConfig } from "@/lib/goals";
+import { rowTarget } from "@/lib/scorecard-targets";
 
 /**
  * The low ticket (Base44 affiliate) half of the Overview, shared by Bronson and
@@ -68,6 +69,11 @@ export function AffiliateFunnelSections({ offer, range, metrics, goals }: Props)
     range
   );
   const { data: planSplit } = useSectionData<PlanSplitResponse>(`/api/${offer}/overview/plan-split`, range);
+  /** Status and target of a rate that can have its own target on the Scorecard tab. */
+  const rate = (key: string, value: number | null | undefined, builtIn: number | null | undefined) => {
+    const t = rowTarget(goals?.rowTargets, key, { goal: builtIn, direction: "higher" });
+    return { status: kpiStatus(value, t.goal, t.direction), goal: kpiLabel(t.goal, t.direction, "percent") };
+  };
   const paidOptIns = connectionRate?.paidOptIns ?? connectionRate?.paid;
   const totalOptIns = metrics ? (metrics.optInsPaid ?? 0) + (metrics.optInsOrganic ?? 0) : null;
   return (
@@ -170,8 +176,7 @@ export function AffiliateFunnelSections({ offer, range, metrics, goals }: Props)
               title: "Connection Rate USA (Buyers, Paid)",
               value: connectionRate?.buyers?.rate,
               formula: "Low ticket buyers with a 1+ min call since buying ÷ low ticket buyers, US and Canada numbers only, from GHL.",
-              status: kpiStatus(connectionRate?.buyers?.rate, goals?.connectionRate?.min, "higher"),
-              goal: kpiLabel(goals?.connectionRate?.min, "higher", "percent"),
+              ...rate("connectionRateBuyers", connectionRate?.buyers?.rate, goals?.connectionRate?.min),
               inputs: [
                 { label: "Connected", value: connectionRate?.buyers?.connected },
                 { label: "Buyers", value: connectionRate?.buyers?.optIns },
@@ -181,8 +186,7 @@ export function AffiliateFunnelSections({ offer, range, metrics, goals }: Props)
               title: "Connection Rate USA (Opt-Ins, Paid)",
               value: paidOptIns?.rate,
               formula: "Paid opt-ins with a 1+ min call ÷ paid opt-ins, US and Canada numbers only. Buyers not included.",
-              status: kpiStatus(paidOptIns?.rate, goals?.connectionRate?.min, "higher"),
-              goal: kpiLabel(goals?.connectionRate?.min, "higher", "percent"),
+              ...rate("connectionRatePaid", paidOptIns?.rate, goals?.connectionRate?.min),
               inputs: [
                 { label: "Connected", value: paidOptIns?.connected, note: connectionRate ? `Tracked since ${connectionRate.trackingStart}.` : undefined },
                 { label: "Paid Opt-Ins", value: paidOptIns?.optIns },
@@ -192,8 +196,7 @@ export function AffiliateFunnelSections({ offer, range, metrics, goals }: Props)
               title: "Connection Rate USA (Opt-Ins, Organic)",
               value: connectionRate?.organic.rate,
               formula: "Organic leads with a 1+ min call ÷ organic opt-ins, US and Canada numbers only.",
-              status: kpiStatus(connectionRate?.organic.rate, goals?.connectionRate?.min, "higher"),
-              goal: kpiLabel(goals?.connectionRate?.min, "higher", "percent"),
+              ...rate("connectionRateOrganic", connectionRate?.organic.rate, goals?.connectionRate?.min),
               inputs: [
                 { label: "Connected", value: connectionRate?.organic.connected, note: connectionRate ? `Tracked since ${connectionRate.trackingStart}.` : undefined },
                 { label: "Organic Opt-Ins", value: connectionRate?.organic.optIns },
@@ -212,8 +215,7 @@ export function AffiliateFunnelSections({ offer, range, metrics, goals }: Props)
               title: "Close Rate (Affiliate)",
               value: metrics?.closeRateLowTicket,
               formula: "People Closed ÷ Pickups. A buyer who takes several tools counts once.",
-              status: kpiStatus(metrics?.closeRateLowTicket, goals?.closeRateLowTicket?.min, "higher"),
-              goal: kpiLabel(goals?.closeRateLowTicket?.min, "higher", "percent"),
+              ...rate("closeRateLowTicket", metrics?.closeRateLowTicket, goals?.closeRateLowTicket?.min),
               inputs: [
                 { label: "People Closed", value: metrics?.peopleClosed, note: "Individual buyers on the Affiliate PCNs." },
                 { label: "Pickups", value: metrics?.pickups },
@@ -224,8 +226,7 @@ export function AffiliateFunnelSections({ offer, range, metrics, goals }: Props)
               title: "Close Rate (Paid)",
               value: connectionRate?.paid.closeRate,
               formula: "Paid people closed ÷ paid leads with a 1+ min call.",
-              status: kpiStatus(connectionRate?.paid.closeRate, goals?.closeRateLowTicket?.min, "higher"),
-              goal: kpiLabel(goals?.closeRateLowTicket?.min, "higher", "percent"),
+              ...rate("closeRateLtPaid", connectionRate?.paid.closeRate, goals?.closeRateLowTicket?.min),
               inputs: [
                 { label: "People Closed", value: connectionRate?.paid.peopleClosed },
                 { label: "Connected", value: connectionRate?.paid.reached ?? connectionRate?.paid.connected },
@@ -235,8 +236,7 @@ export function AffiliateFunnelSections({ offer, range, metrics, goals }: Props)
               title: "Close Rate (Organic)",
               value: connectionRate?.organic.closeRate,
               formula: "Organic people closed ÷ organic leads with a 1+ min call.",
-              status: kpiStatus(connectionRate?.organic.closeRate, goals?.closeRateLowTicket?.min, "higher"),
-              goal: kpiLabel(goals?.closeRateLowTicket?.min, "higher", "percent"),
+              ...rate("closeRateLtOrganic", connectionRate?.organic.closeRate, goals?.closeRateLowTicket?.min),
               inputs: [
                 { label: "People Closed", value: connectionRate?.organic.peopleClosed },
                 { label: "Connected", value: connectionRate?.organic.reached ?? connectionRate?.organic.connected },

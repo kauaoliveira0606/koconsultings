@@ -1,3 +1,5 @@
+import type { RowTargets } from "./scorecard-targets";
+
 /**
  * A "min" goal is green at or above `min`. With `redBelow` it turns red only
  * under that line and is yellow in between; without it, red starts 20% under
@@ -44,6 +46,8 @@ export type GoalsConfig = {
   linkClickThroughRate?: MinGoal | null;
   cpm?: MaxGoal | null;
   adFrequency?: MaxGoal | null;
+  /** Targets edited on the Scorecard tab, by scorecard row (lib/scorecard-targets.ts). */
+  rowTargets?: RowTargets;
 };
 
 /**

@@ -252,7 +252,7 @@ export default function OverviewPage() {
 
       <OfferGroup title="Low Ticket">
         {/* FRONT END: the $20 Remote Sales Playbook on remotesaleshq.io/remote and its two upsells. */}
-        <FrontEndSection offer="aaron" range={range} period={period} />
+        <FrontEndSection offer="aaron" range={range} period={period} goals={goals} />
       </OfferGroup>
 
       <OfferGroup title="Affiliate">

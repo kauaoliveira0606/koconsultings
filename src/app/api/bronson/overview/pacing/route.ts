@@ -10,6 +10,8 @@ import { closedDeals } from "@/lib/closed-people";
 import { buildLeadSourceLookup } from "@/lib/airtable/lead-source-lookup";
 import { BRONSON_PACING_ROWS, buildPacing } from "@/lib/weekly-scorecard";
 import { getGoals } from "@/lib/goals";
+import { getScorecardEdits } from "@/lib/airtable/scorecard-plans";
+import { withTargets } from "@/lib/scorecard-targets";
 
 export const revalidate = 60;
 
@@ -19,7 +21,7 @@ export async function GET() {
     getLeads(),
     getBronsonAffiliateEod(),
     getBronsonEodCloser(),
-    getGoals(),
+    Promise.all([getGoals(), getScorecardEdits("bronson")]).then(([g, e]) => withTargets(g, e.targets)),
     getBronsonAffiliatePcn(),
     getCortanaDays(),
   ]);

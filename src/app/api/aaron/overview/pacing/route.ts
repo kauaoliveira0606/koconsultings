@@ -8,6 +8,8 @@ import {
 import { closedDeals } from "@/lib/closed-people";
 import { AARON_PACING_ROWS, buildPacing } from "@/lib/weekly-scorecard";
 import { getAaronGoals } from "@/lib/goals-aaron";
+import { getScorecardEdits } from "@/lib/airtable/scorecard-plans";
+import { withTargets } from "@/lib/scorecard-targets";
 
 export const revalidate = 60;
 
@@ -17,7 +19,7 @@ export async function GET() {
     getAaronLeads(),
     getAaronAffiliateEod(),
     getAaronEodCloserScorecard(),
-    getAaronGoals(),
+    Promise.all([getAaronGoals(), getScorecardEdits("aaron")]).then(([g, e]) => withTargets(g, e.targets)),
     getAaronAffiliatePcn(),
   ]);
   return Response.json(

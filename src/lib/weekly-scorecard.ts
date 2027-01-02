@@ -1,4 +1,5 @@
 import { isYearlyPlan } from "./plan";
+import type { RowPlan } from "./scorecard-targets";
 import type { ConnectionDay } from "./connection-rate";
 import type { StatFormat } from "./format";
 import type { BookingRow, MasterclassRegistrantRow } from "@/lib/airtable/tables";
@@ -48,6 +49,11 @@ export type ScorecardRow = {
   cash: boolean;
   days: ScorecardCell[];
   week: { value: number | null; status: CellStatus };
+  /** Set by applyToGroups (lib/scorecard-targets.ts) for Bronson and Aaron. */
+  weekly?: boolean;
+  /** The target, or for weekly totals the share of it due by now. */
+  dueSoFar?: number | null;
+  plan?: RowPlan | null;
 };
 
 export type ScorecardGroup = {
