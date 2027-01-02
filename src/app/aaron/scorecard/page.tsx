@@ -2,7 +2,7 @@ import { PacingSection } from "@/components/dashboard/PacingSection";
 import { RecentChanges } from "@/components/dashboard/RecentChanges";
 import { RefundForm } from "@/components/dashboard/RefundForm";
 import { DashboardSection } from "@/components/dashboard/StatCardGrid";
-import { WeeklyScorecardGrid } from "@/components/dashboard/WeeklyScorecardGrid";
+import { WeeklyScorecardTable } from "@/components/dashboard/WeeklyScorecardTable";
 
 export default function ScorecardPage() {
   return (
@@ -11,7 +11,7 @@ export default function ScorecardPage() {
       <DashboardSection title="Refund / Chargeback">
         <RefundForm apiPath="/api/aaron/refunds" refreshPrefix="/api/aaron/overview/" />
       </DashboardSection>
-      <WeeklyScorecardGrid apiPath="/api/aaron/overview/weekly-scorecard" />
+      <WeeklyScorecardTable apiPath="/api/aaron/overview/weekly-scorecard" />
       <DashboardSection title="Pacing">
         <PacingSection apiPath="/api/aaron/overview/pacing" />
       </DashboardSection>
