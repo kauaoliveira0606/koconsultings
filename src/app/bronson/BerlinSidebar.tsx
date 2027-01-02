@@ -16,8 +16,6 @@ import {
   ShieldCheck,
   PhoneCall,
   BookOpen,
-  Search as SearchIcon,
-  ChevronsUpDown,
   LogOut,
 } from "lucide-react";
 import { SALES_PAGES, type Role } from "@/lib/admin-gate";
@@ -91,32 +89,6 @@ function Body({ onNavigate, role }: { onNavigate?: () => void; role: Role }) {
   const pathname = usePathname();
   return (
     <div className="flex h-full flex-col">
-      {/* Brand */}
-      <div className="flex items-center gap-2.5 px-2 pb-4">
-        <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-black text-sm font-black text-white">B</span>
-        <div className="leading-tight">
-          <div className="text-[15px] font-extrabold tracking-tight text-neutral-900">BERLIN</div>
-          <div className="text-[9px] font-semibold uppercase tracking-[0.12em] text-neutral-400">Metrics and numbers on screen</div>
-        </div>
-      </div>
-
-      {/* Workspace chip */}
-      <div className="mx-1 mb-3 flex items-center gap-2.5 rounded-xl border border-neutral-200 bg-white px-2.5 py-2 shadow-sm">
-        <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-neutral-900 text-xs font-bold text-white">BN</span>
-        <div className="min-w-0 flex-1 leading-tight">
-          <div className="truncate text-[13px] font-bold text-neutral-900">BRONSON</div>
-          <div className="truncate text-[11px] text-neutral-500">Client &middot; Base44 funnel</div>
-        </div>
-        <ChevronsUpDown size={14} className="text-neutral-400" />
-      </div>
-
-      {/* Search */}
-      <div className="mx-1 mb-4 flex items-center gap-2 rounded-xl border border-neutral-200 bg-neutral-50 px-3 py-2 text-sm text-neutral-400">
-        <SearchIcon size={15} strokeWidth={2.25} />
-        <span className="flex-1 font-medium">Search</span>
-        <span className="rounded border border-neutral-200 bg-white px-1.5 py-0.5 text-[10px] font-semibold text-neutral-400">Ctrl K</span>
-      </div>
-
       {/* Groups */}
       <nav className="flex-1 space-y-5 overflow-y-auto px-1 pb-4">
         {groupsFor(role).map((group) => (
