@@ -38,7 +38,7 @@ function PnlCard({
 
 /**
  * Overview "PNL" for the selected range: what paid traffic brought in and
- * what came off it, then organic cash on its own (only its high ticket fees come off). Low ticket
+ * what came off it, then the same for organic. Low ticket
  * is true (portal-attributed) cash, with the logged figure alongside.
  */
 export function PaidPnlSection({
@@ -80,9 +80,15 @@ export function PaidPnlSection({
             cost
           />
           <PnlCard
+            label="Refunds + Chargebacks"
+            value={data?.refunds}
+            subtext="From the Scorecard form, split between paid and organic like the month's cash."
+            cost
+          />
+          <PnlCard
             label="Paid Profit"
             value={data?.profit}
-            subtext="True cash minus the four costs."
+            subtext="Cash minus commission, ad spend, expenses, fees and refunds."
           />
         </div>
       </DashboardSection>
@@ -97,13 +103,30 @@ export function PaidPnlSection({
           <PnlCard
             label="Fees"
             value={data?.organicFees}
-            subtext="2.5% processing on high ticket, plus 15% on financed high ticket deals. The only thing that comes off organic."
+            subtext="2.5% processing on high ticket, plus 15% on financed high ticket deals."
             cost
           />
           <PnlCard
             label="Organic After Fees"
             value={data ? data.organicCash - data.organicFees : undefined}
             subtext="What your 20% is taken on."
+          />
+          <PnlCard
+            label="Sales Team Commission"
+            value={data?.organicCommission}
+            subtext="Organic leads: 10% of affiliate (no self checkout), high ticket 10% closer + 5% setter if there was one, after fees."
+            cost
+          />
+          <PnlCard
+            label="Refunds + Chargebacks"
+            value={data?.organicRefunds}
+            subtext="Organic's share of the month's refunds."
+            cost
+          />
+          <PnlCard
+            label="Organic Profit"
+            value={data?.organicProfit}
+            subtext="Cash minus fees, commission and refunds."
           />
           <PnlCard
             label="Affiliate"

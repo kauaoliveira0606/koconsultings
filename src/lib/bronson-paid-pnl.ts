@@ -1,6 +1,8 @@
 import { isDateInRange, type ResolvedRange } from "@/lib/date-range";
 import {
   buildDailyOfferRows,
+  organicCash as organicCashOf,
+  paidCash as paidCashOf,
   sumFees,
   sumSalesTeamPayout,
   withAttributedLowTicket,
@@ -9,11 +11,12 @@ import {
   type DailyOfferRow,
 } from "@/lib/agency";
 import { BRONSON_BASE_ID, getMarketingDailyMetrics } from "@/lib/airtable/tables";
+import { splitRefunds } from "@/lib/refund-split";
 import { DEAL_FEE_RATES } from "@/lib/deal-fee-rates";
 import { getFinancedHighTicketCashByDay } from "@/lib/deal-fees";
 import {
   COMMISSIONS_OFFERS,
-  getPaidCommissionsByDay,
+  getCommissionsByDay,
   getPortalCashByDay,
 } from "@/lib/airtable/commissions";
 import {
@@ -31,11 +34,18 @@ export type PaidPnl = {
   expenses: number;
   /** Processing + financing fees on paid high ticket cash (from October 2026). */
   fees: number;
+  /** Refunds + chargebacks, split by traffic like the month's cash. */
+  refunds: number;
   profit: number;
   /** True organic cash, before its high ticket fees. */
   organicCash: number;
-  /** Processing + financing fees on organic high ticket cash (from October 2026): the only thing that comes off organic. */
+  /** Processing + financing fees on organic high ticket cash (from October 2026). */
   organicFees: number;
+  /** Affiliate + high ticket commission on organic and unmatched leads. */
+  organicCommission: number;
+  organicRefunds: number;
+  /** Organic cash after fees, commission and refunds. */
+  organicProfit: number;
   organicCashLowTicket: number;
   organicCashHighTicket: number;
   paidCashLowTicket: number;
@@ -62,7 +72,7 @@ export type PaidPnl = {
 
 /**
  * Bronson's paid-traffic P&L for a range — the base of the agency's 50%
- * profit share — plus the organic cash for the same range (only its high ticket fees come off). Same rows and rules as the Agency page: paid cash and ad
+ * profit share — plus the same for organic. Same rows and rules as the Agency page: paid cash and ad
  * spend from the Marketing Daily Metrics form, actual paid-traffic sales team
  * commissions, and the monthly bills (booked on the 1st of their month).
  *
@@ -75,10 +85,10 @@ export type PaidPnl = {
  */
 export async function getBronsonPaidPnl(range: ResolvedRange): Promise<PaidPnl> {
   const offer = COMMISSIONS_OFFERS.bronson;
-  const [marketing, expenses, paidCommissions, portalCashByDay, financedByDay] = await Promise.all([
+  const [marketing, expenses, { paidByDay, organicByDay }, portalCashByDay, financedByDay] = await Promise.all([
     getMarketingDailyMetrics(),
     listExpenses(EXPENSE_TABLES.bronson),
-    getPaidCommissionsByDay(offer),
+    getCommissionsByDay(offer),
     getPortalCashByDay(offer),
     getFinancedHighTicketCashByDay(BRONSON_BASE_ID),
   ]);
@@ -87,16 +97,23 @@ export async function getBronsonPaidPnl(range: ResolvedRange): Promise<PaidPnl> 
       marketing,
       expensesByMonth(effectiveExpenses(EXPENSE_TABLES.bronson, expenses))
     ),
-    paidCommissions
+    paidByDay,
+    organicByDay
   );
   const inRange = (r: DailyOfferRow) => isDateInRange(r.date, range);
   const logged = loggedRows.filter(inRange);
   // Exactly the rows the Agency page uses, so the two always agree.
-  const rows = withDealFees(
+  const allRows = withDealFees(
     withAttributedLowTicket(loggedRows, portalCashByDay),
     financedByDay,
     DEAL_FEE_RATES.bronson
-  ).filter(inRange);
+  );
+  const rows = allRows.filter(inRange);
+  const refunds = splitRefunds(
+    marketing,
+    allRows.map((r) => ({ date: r.date, paid: paidCashOf(r), organic: organicCashOf(r) })),
+    (date) => isDateInRange(date, range)
+  );
 
   const sumOf = (list: DailyOfferRow[], pick: (r: DailyOfferRow) => number) =>
     list.reduce((t, r) => t + pick(r), 0);
@@ -118,7 +135,8 @@ export async function getBronsonPaidPnl(range: ResolvedRange): Promise<PaidPnl> 
   const paidCashAddOns = sumOf(rows, (r) => r.addOnCashPaid ?? 0) - paidCashFrontEnd;
   const organicCashAddOns = sumOf(rows, (r) => r.addOnCashOrganic ?? 0);
   const cash = paidCashLowTicket + paidCashHighTicket + paidCashVip + paidCashAi + paidCashFrontEnd + paidCashAddOns;
-  const salesTeamCommission = sumSalesTeamPayout(rows).paid;
+  const organicCash = organicCashLowTicket + organicCashHighTicket + organicCashVip + organicCashAi + organicCashAddOns;
+  const { paid: salesTeamCommission, organic: organicCommission } = sumSalesTeamPayout(rows);
   const adSpend = sumOf(rows, (r) => r.adSpend);
   const expensesTotal = sumOf(rows, (r) => r.expenses);
   const { paid: fees, organic: organicFees } = sumFees(rows);
@@ -128,9 +146,13 @@ export async function getBronsonPaidPnl(range: ResolvedRange): Promise<PaidPnl> 
     adSpend,
     expenses: expensesTotal,
     fees,
-    profit: cash - salesTeamCommission - adSpend - expensesTotal - fees,
-    organicCash: organicCashLowTicket + organicCashHighTicket + organicCashVip + organicCashAi + organicCashAddOns,
+    refunds: refunds.paid,
+    profit: cash - salesTeamCommission - adSpend - expensesTotal - fees - refunds.paid,
+    organicCash,
     organicFees,
+    organicCommission,
+    organicRefunds: refunds.organic,
+    organicProfit: organicCash - organicFees - organicCommission - refunds.organic,
     organicCashLowTicket,
     organicCashHighTicket,
     paidCashLowTicket,

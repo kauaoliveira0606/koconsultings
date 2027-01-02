@@ -193,8 +193,19 @@ export async function GET(request: NextRequest) {
     paidLeads
   );
 
+  // Refund / Chargeback — from the offer's "Refunds" table, overlaid on the
+  // marketing rows by getMarketingDailyMetrics.
+  const refundCount = sum(inRangeMarketing.map((r) => r.refundCount));
+  const refundDollars = sum(inRangeMarketing.map((r) => r.refundDollars));
+  const chargebackCount = sum(inRangeMarketing.map((r) => r.chargebackCount));
+  const chargebackDollars = sum(inRangeMarketing.map((r) => r.chargebackDollars));
+  const refundChargebackDollars =
+    refundDollars !== null || chargebackDollars !== null
+      ? (refundDollars ?? 0) + (chargebackDollars ?? 0)
+      : null;
+
   // Net Cash: Cash Collected − Ad Spend − affiliate/closer/setter
-  // commissions. Low-ticket affiliate commission is a flat 10% (no weekend
+  // commissions − fees − refunds. Low-ticket affiliate commission is a flat 10% (no weekend
   // rate anymore); high-ticket is the closer's 10% plus the setter's 5%
   // on deals that had one, after fees, at the rate this range's deals really pay.
   const lowTicketCommission =
@@ -217,7 +228,7 @@ export async function GET(request: NextRequest) {
   }, DEAL_FEE_RATES.bronson);
   const netCash =
     totalCashCollected !== null
-      ? totalCashCollected - (adSpend ?? 0) - totalCommissions - fees.totalFees
+      ? totalCashCollected - (adSpend ?? 0) - totalCommissions - fees.totalFees - (refundChargebackDollars ?? 0)
       : null;
   // Front-End ROAS: paid cash (low ticket + high ticket + VIP + Bronson AI + templates) after its fees, per ad dollar.
   const paidCash =
@@ -278,16 +289,6 @@ export async function GET(request: NextRequest) {
   }
   const avgDaysToClose = average(closeLags);
 
-  // Refund / Chargeback — from the offer's "Refunds" table, overlaid on the
-  // marketing rows by getMarketingDailyMetrics.
-  const refundCount = sum(inRangeMarketing.map((r) => r.refundCount));
-  const refundDollars = sum(inRangeMarketing.map((r) => r.refundDollars));
-  const chargebackCount = sum(inRangeMarketing.map((r) => r.chargebackCount));
-  const chargebackDollars = sum(inRangeMarketing.map((r) => r.chargebackDollars));
-  const refundChargebackDollars =
-    refundDollars !== null || chargebackDollars !== null
-      ? (refundDollars ?? 0) + (chargebackDollars ?? 0)
-      : null;
   // Total cash collected minus refunds and chargebacks in the same range.
   const cashAfterRefunds =
     totalCashCollected !== null ? totalCashCollected - (refundChargebackDollars ?? 0) : null;

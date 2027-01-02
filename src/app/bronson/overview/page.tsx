@@ -174,7 +174,7 @@ export default function OverviewPage() {
             value={metrics?.netCash}
             format="currency"
             period={period}
-            sub="After ad spend, commissions and fees"
+            sub="After ad spend, commissions, fees and refunds"
           />
           <HeroStat
             label="Paid ROAS"
