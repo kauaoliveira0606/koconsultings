@@ -7,7 +7,6 @@ import { OfferSplitSection } from "@/components/dashboard/OfferSplitSection";
 import { SalesCycleSection } from "@/components/dashboard/SalesCycleSection";
 import { AdNumbersSection } from "@/components/dashboard/AdNumbersSection";
 import { FrontEndSection } from "@/components/dashboard/FrontEndSection";
-import { BronsonAiMrr } from "@/components/dashboard/BronsonWhopSections";
 import { AffiliateFunnelSections, AffiliateHealthSections, PlanSplitPanel } from "@/components/dashboard/AffiliateSections";
 import { kpiLabel, kpiStatus } from "@/components/dashboard/kpi-goal";
 import { MetricGroups } from "@/components/dashboard/MetricGroups";
@@ -38,6 +37,8 @@ type MetricsResponse = {
   financingFees: number | null;
   financedCash: number | null;
   lowTicketCommission: number | null;
+  /** Affiliate cash with no rep on the PCN: no commission on it. */
+  selfCheckoutCash: number;
   highTicketCommission: number | null;
   adsActive: boolean;
 
@@ -101,21 +102,8 @@ type MetricsResponse = {
   funnelConversionRateOrganic: number | null;
 
   webinar: { vipCash: number | null; vipCashPaid: number | null };
-  bronsonAi: {
-    price: number;
-    sales: number | null;
-    salesPaid: number | null;
-    salesOrganic: number | null;
-    cash: number | null;
-    cashPaid: number | null;
-    cashOrganic: number | null;
-    churned: number | null;
-    netNew: number | null;
-    churnRate: number | null;
-    lostMonthly: number | null;
-    lostYearly: number | null;
-    newMonthly: number | null;
-  };
+  /** No longer sold: only its past cash still counts. */
+  bronsonAi: { cashPaid: number | null; cashOrganic: number | null };
   refundCount: number | null;
   refundDollars: number | null;
   chargebackCount: number | null;
@@ -142,7 +130,7 @@ export default function OverviewPage() {
   const { data: goals } = useSectionData<GoalsConfig>("/api/bronson/goals", range);
 
   const adsActive = metrics?.adsActive ?? false;
-  // Paid ROAS counts ALL paid cash: affiliate, high ticket, Bronson AI and templates, plus VIP cash in ranges that reach back to the webinars.
+  // Paid ROAS counts ALL paid cash: low ticket, affiliate and high ticket, plus past offers in ranges that reach back to them.
   const paidCash = addCash(
     metrics?.cashCollectedLowTicketPaid,
     metrics?.cashCollectedHighTicketPaid,
@@ -152,6 +140,9 @@ export default function OverviewPage() {
   );
   const paidRoas =
     paidCash !== null && metrics?.adSpend ? paidCash / metrics.adSpend : null;
+  // Bronson AI and standalone templates are no longer sold; their past cash stays in the totals.
+  const pastPaid = metrics ? (metrics.bronsonAi.cashPaid ?? 0) + (metrics.addOnCashPaid ?? 0) - (metrics.frontEndCash ?? 0) : null;
+  const pastOrganic = metrics ? (metrics.bronsonAi.cashOrganic ?? 0) + (metrics.addOnCashOrganic ?? 0) : null;
   const notActive = "Not Active";
 
   return (
@@ -233,19 +224,19 @@ export default function OverviewPage() {
         </div>
         <div className="mt-3 flex flex-wrap gap-4 text-xs text-[var(--text-muted)]">
           <span>
-            Affiliate commission this range:{" "}
+            Affiliate commission (10%, {formatStatValue(metrics?.selfCheckoutCash, "currency")} self checkout left out):{" "}
             <span className="font-semibold text-[var(--text)]">
               {formatStatValue(metrics?.lowTicketCommission, "currency")}
             </span>
           </span>
           <span>
-            High Ticket commission this range:{" "}
+            High Ticket commission (15%):{" "}
             <span className="font-semibold text-[var(--text)]">
               {formatStatValue(metrics?.highTicketCommission, "currency")}
             </span>
           </span>
           <span>
-            Processing fees (2.5% of high ticket, 2.4% of Bronson AI and templates):{" "}
+            Processing fees (2.5% of low and high ticket):{" "}
             <span className="font-semibold text-[var(--text)]">
               {formatStatValue(metrics?.processingFees, "currency")}
             </span>
@@ -267,12 +258,8 @@ export default function OverviewPage() {
           lowTicketPaid={metrics?.cashCollectedLowTicketPaid}
           highTicketOrganic={metrics?.cashCollectedHighTicketOrganic}
           highTicketPaid={metrics?.cashCollectedHighTicketPaid}
-          pastCash={metrics?.webinar.vipCash}
-          pastCashPaid={metrics?.webinar.vipCashPaid}
-          aiOrganic={metrics?.bronsonAi?.cashOrganic ?? null}
-          aiPaid={metrics?.bronsonAi?.cashPaid ?? null}
-          templatesOrganic={metrics?.addOnCashOrganic ?? null}
-          templatesPaid={metrics?.addOnCashPaid == null ? null : metrics.addOnCashPaid - (metrics.frontEndCash ?? 0)}
+          pastCash={addCash(metrics?.webinar.vipCash, pastPaid, pastOrganic)}
+          pastCashPaid={addCash(metrics?.webinar.vipCashPaid, pastPaid)}
           revenueHighTicket={metrics?.revenueHighTicket}
           adSpend={metrics?.adSpend}
         />
@@ -479,67 +466,6 @@ export default function OverviewPage() {
       <OfferGroup title="Everything Else">
         <DashboardSection title="Sales Cycle">
           <SalesCycleSection apiPath="/api/bronson/overview/sales-cycle" range={range} period={period} />
-        </DashboardSection>
-
-        {/* BRONSON AI: the monthly subscription, its own product. MRR is live from Whop; the rest is the form. */}
-        <DashboardSection title="Bronson AI">
-          <div className="mb-4">
-            <BronsonAiMrr range={range} period={period} />
-          </div>
-          <MetricGroups
-            groups={[
-              {
-                title: "Sales",
-                metrics: [
-                  { label: "Sold", value: metrics?.bronsonAi?.sales, format: "number", subtext: "New subscriptions, paid + organic." },
-                  { label: "Sold (Paid)", value: metrics?.bronsonAi?.salesPaid, format: "number" },
-                  { label: "Sold (Organic)", value: metrics?.bronsonAi?.salesOrganic, format: "number" },
-                  { label: "Cash Collected", value: metrics?.bronsonAi?.cash, format: "currency", subtext: "Paid + organic." },
-                  { label: "Cash Collected (Paid)", value: metrics?.bronsonAi?.cashPaid, format: "currency" },
-                  { label: "Cash Collected (Organic)", value: metrics?.bronsonAi?.cashOrganic, format: "currency" },
-                  {
-                    label: "New Monthly Billing",
-                    value: metrics?.bronsonAi?.newMonthly,
-                    format: "currency",
-                    subtext: "Sold × $97: what the new subscribers add each month.",
-                  },
-                ],
-              },
-              {
-                title: "Churn",
-                metrics: [
-                  { label: "Churned", value: metrics?.bronsonAi?.churned, format: "number", subtext: "Subscribers who cancelled." },
-                  {
-                    label: "Lost Monthly Billing",
-                    value: metrics?.bronsonAi?.lostMonthly,
-                    format: "currency",
-                    subtext: "Churned × $97: what we stop collecting every month.",
-                  },
-                  {
-                    label: "Lost Over 12 Months",
-                    value: metrics?.bronsonAi?.lostYearly,
-                    format: "currency",
-                    subtext: "Lost monthly billing × 12.",
-                  },
-                  {
-                    label: "Net New Subscribers",
-                    value: metrics?.bronsonAi?.netNew,
-                    format: "number",
-                    subtext: "Sold − churned.",
-                  },
-                  {
-                    label: "Churn vs Sold",
-                    value: metrics?.bronsonAi?.churnRate,
-                    format: "percent",
-                    subtext: "Churned ÷ sold in this range.",
-                  },
-                ],
-              },
-            ]}
-          />
-          <p className="mt-3 text-sm text-[var(--text-muted)]">
-            The four cards on top come straight from Whop. Sold and churned below come from the Marketing Daily Metrics form (the closers&apos; EOD fills the Sold count on days the form left blank). For cash, each day uses the bigger of Whop and the form, never both. It counts in Total Cash Collected, ROAS, Net Cash and the paid / organic splits, with a 2.4% transaction fee and no sales commission.
-          </p>
         </DashboardSection>
 
         <DashboardSection title="Refund / Chargeback">

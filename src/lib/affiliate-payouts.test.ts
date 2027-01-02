@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { affiliateDay, payout, shopifyPayout, type PcnDeal } from "./affiliate-payouts";
+import { affiliateDay, isSelfCheckout, payout, selfCheckoutCash, shopifyPayout, type PcnDeal } from "./affiliate-payouts";
 
 const deal = (o: Partial<PcnDeal>): PcnDeal => ({ id: Math.random().toString(), date: "2026-12-31", repName: null, leadName: null, leadEmail: "a@x.com", leadPhone: null, software: null, plan: "Monthly", cpaCash: null, ...o });
 
@@ -22,6 +22,17 @@ describe("affiliate payouts", () => {
     expect(payout(deal({ software: "Shopify", leadPhone: "+1 604 555 0100", cpaCash: 90 }))).toBe(81);
     expect(payout(deal({ software: "Shopify", cpaCash: 45 }))).toBe(45);
     expect(payout(deal({ software: "Wix (Domain Only)", cpaCash: 75 }))).toBe(75);
+  });
+
+  it("leaves self checkout deals out of commission", () => {
+    expect([null, " ", "Self Checkout", "self-checkout"].map(isSelfCheckout)).toEqual([true, true, true, true]);
+    expect(["Max", "Selfridge"].map(isSelfCheckout)).toEqual([false, false]);
+    const deals = [
+      deal({ software: "GoHighLevel", repName: "Max", leadEmail: "p@x.com" }),
+      deal({ software: "GoHighLevel", repName: "Self Checkout", leadEmail: "p@x.com" }),
+      deal({ software: "Base44", repName: null, leadEmail: "o@x.com" }),
+    ];
+    expect(selfCheckoutCash(deals, new Set(["p@x.com"]))).toEqual({ total: 355, paid: 130 });
   });
 
   it("splits a day into paid and organic, people and tools", () => {

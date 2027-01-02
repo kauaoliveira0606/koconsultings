@@ -81,6 +81,7 @@ export function PayoutsSection({
   const aaron = data?.offer === "aaron";
   // Bronson and Aaron run no webinars; the card only shows for a period that has VIP cash.
   const showVip = !(bronson || aaron) || !!data?.cashVip;
+  const pastOffers = (data?.cashAi ?? 0) + (data?.cashAddOns ?? 0);
   const alsoOff = data
     ? [
         data.fees ? `${money(data.fees)} processing and financing fees` : null,
@@ -130,22 +131,22 @@ export function PayoutsSection({
             value={data?.cashAffiliate}
             subtext={
               bronson
-                ? "Attributed: what the affiliate portal tracked and pays on."
+                ? "Affiliate PCN at the set payouts. Before January 2027, what the portal tracked."
                 : "As logged on the daily metrics form."
             }
           />
           {showVip ? <PayoutCard label="VIP" value={data?.cashVip} subtext="Webinar VIP purchases." /> : null}
           {bronson ? (
             <>
-              <PayoutCard label="Bronson AI" value={data?.cashAi} subtext="$97/mo subscriptions." />
-              <PayoutCard label="Templates & SOPs" value={data?.cashAddOns} subtext="Sold on Whop." />
+              <PayoutCard label="Low Ticket" value={data?.cashFrontEnd} subtext="AI Store Unlock and its order bumps." />
+              {pastOffers ? <PayoutCard label="Past Offers" value={pastOffers} subtext="Sold before this offer. No longer running." /> : null}
             </>
           ) : null}
           <PayoutCard label="High Ticket" value={data?.cashHighTicket} />
           <PayoutCard
             label="Total Cash Collected"
             value={data?.totalCash}
-            subtext={["Affiliate", showVip ? "VIP" : null, bronson ? "Bronson AI + templates" : null, "high ticket."].filter(Boolean).join(" + ")}
+            subtext={["Affiliate", showVip ? "VIP" : null, bronson ? "low ticket" : null, pastOffers ? "past offers" : null, "high ticket."].filter(Boolean).join(" + ")}
           />
         </div>
       </div>

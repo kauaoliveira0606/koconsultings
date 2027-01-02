@@ -2,6 +2,8 @@ import { airtableListAll, airtableListAllIncremental } from "./client";
 import { listClawbacks, type Clawback, type ClawbacksTable } from "./clawbacks";
 import { parseDateOnly, parseNumericText } from "./parse";
 import { isDateInRange, toEasternDateOnly, type ResolvedRange } from "@/lib/date-range";
+import { AFFILIATE_COMMISSION_RATE, isSelfCheckout, payout } from "@/lib/affiliate-payouts";
+import { PCN_CASH_FROM } from "@/lib/agency";
 import { DEAL_FEE_RATES, type DealFeeRates } from "@/lib/deal-fee-rates";
 
 /**
@@ -15,6 +17,8 @@ import { DEAL_FEE_RATES, type DealFeeRates } from "@/lib/deal-fee-rates";
  *                     Shared ID ("Affiliate Portal By Rep", synced daily by the
  *                     n8n Base44/Wix Attribution Collector; sub_id_2 = the rep).
  *  - Submitted cash = what the rep logged themselves in "Affiliate PCN".
+ * Bronson pays on the PCN instead from `pcnPaysFrom` (user, 2027-01-01), at the
+ * set payouts, with self checkout deals left out.
  *
  * High ticket ("Post Call Note"): closer 10%, setter 5% of cash collected
  * after fees: the offer's processing rate on every deal (2.5%), plus
@@ -53,6 +57,8 @@ export type CommissionsOffer = {
    * also split by traffic source, for offers on a paid-traffic profit share.
    */
   leadsTableId?: string;
+  /** From this day affiliate commission is paid on the Affiliate PCN, not the portal. Starts on a pay period. */
+  pcnPaysFrom?: string;
 };
 
 /** Where the lead behind a sale came from, by matching its email to the Leads table. */
@@ -69,6 +75,7 @@ export const COMMISSIONS_OFFERS = {
     feeRates: DEAL_FEE_RATES.bronson,
     sharedIdTrackingStart: "2026-09-08",
     leadsTableId: "tbl4E1VNyL7ZbTi5C",
+    pcnPaysFrom: PCN_CASH_FROM,
   },
   aval: {
     baseId: "appgEcTIxQjmtRKbP",
@@ -98,7 +105,7 @@ export const COMMISSIONS_OFFERS = {
   },
 } satisfies Record<string, CommissionsOffer>;
 
-export const LOW_TICKET_RATE = 0.1;
+export const LOW_TICKET_RATE = AFFILIATE_COMMISSION_RATE;
 export const HIGH_TICKET_CLOSER_RATE = 0.1;
 export const HIGH_TICKET_SETTER_RATE = 0.05;
 const FINANCED = /^financed/i;
@@ -128,7 +135,7 @@ export type LowTicketRepRow = {
   trackedSales: number;
   /** trackedSales / submittedSales — same definition as the Overview attribution rate. */
   attributionRate: number | null;
-  /** Paid on real (attributed) cash only. */
+  /** Paid on real (attributed) cash, or on submitted cash from `pcnPaysFrom`. */
   commission: number;
   /** What the same rate would pay on the cash the rep logged in Affiliate PCN. */
   submittedCommission: number;
@@ -215,6 +222,8 @@ export type CommissionsResponse = {
     highTicketFinancingFee: number;
   };
   sharedIdTrackingStart: string;
+  /** Every day in this range pays affiliate commission on the Affiliate PCN. */
+  pcnPays: boolean;
   totals: {
     commission: number;
     lowTicketCommission: number;
@@ -425,6 +434,8 @@ async function computeCommissions(
     submittedUnmatchedSales: 0,
   }));
 
+  const paysOnPcn = (date: string) => !!offer.pcnPaysFrom && date >= offer.pcnPaysFrom;
+
   // Submitted side first: it also gives each rep's paid share per pay period,
   // which is what splits their real (portal) commission into paid vs organic.
   const submittedShare = new Map<string, { paid: number; total: number }>();
@@ -432,8 +443,12 @@ async function computeCommissions(
     const f = r.fields;
     const rep = text(f[offer.affiliatePcnRepField]);
     const date = rowEasternDate(f.Date, r.createdTime);
-    if (!rep || !date) continue;
-    const cash = parseNumericText(f[offer.affiliatePcnCashField]) ?? 0;
+    if (!rep || !date || isSelfCheckout(rep)) continue;
+    const logged = parseNumericText(f[offer.affiliatePcnCashField]);
+    const pcnPays = paysOnPcn(date);
+    const cash = pcnPays
+      ? payout({ software: text(f["Which software"]), plan: text(f["Plan?"]), leadPhone: text(f["Phone Number"]), cpaCash: logged })
+      : (logged ?? 0);
     const email = normalizeEmail(f["lead email"] ?? f["Lead Email"]);
     const source = paidSplit ? leadSource(email) : "organic";
 
@@ -448,6 +463,15 @@ async function computeCommissions(
     row.submittedSales += 1;
     row.submittedCash += cash;
     if (source === "paid") row.submittedPaidCash += cash;
+    if (pcnPays) {
+      const commission = cash * LOW_TICKET_RATE;
+      row.commission += commission;
+      addAll(date, commission);
+      if (source === "paid") {
+        row.paidCommission += commission;
+        addPaid(date, commission);
+      }
+    }
     if (source === "unmatched") {
       row.submittedUnmatchedSales += 1;
       unmatchedLeads.push({
@@ -486,6 +510,8 @@ async function computeCommissions(
     row.realCash += cash;
     row.reversedSales += parseNumericText(f["Reversed Purchases"]) ?? 0;
     row.reversedCash += parseNumericText(f["Reversed Commission"]) ?? 0;
+    if (paysOnPcn(date)) continue;
+    row.commission += cash * LOW_TICKET_RATE;
     addAll(date, cash * LOW_TICKET_RATE);
     if (paidSplit) {
       const paid = cash * LOW_TICKET_RATE * paidShare(row.rep, date);
@@ -499,7 +525,6 @@ async function computeCommissions(
     row.gap = row.realCash - row.submittedCash;
     row.trackedSales = row.realSales + row.reversedSales;
     row.attributionRate = row.submittedSales > 0 ? row.trackedSales / row.submittedSales : null;
-    row.commission = row.realCash * LOW_TICKET_RATE;
     row.submittedCommission = row.submittedCash * LOW_TICKET_RATE;
   }
   lowTicketRows.sort((a, b) => b.realCash - a.realCash || b.submittedCash - a.submittedCash);
@@ -692,6 +717,7 @@ async function computeCommissions(
       highTicketFinancingFee: offer.feeRates.financing,
     },
     sharedIdTrackingStart: offer.sharedIdTrackingStart,
+    pcnPays: !!range.start && paysOnPcn(range.start),
     totals: {
       commission: lowTicketCommission + highTicketCommission - clawbackTotal,
       lowTicketCommission,

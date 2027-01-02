@@ -46,7 +46,9 @@ export type PaidPnl = {
   /** Bronson AI ($97/mo): the bigger of the form and Whop per day. */
   paidCashAi: number;
   organicCashAi: number;
-  /** Templates and SOPs sold on Whop. */
+  /** Low ticket front end and its bumps, all paid traffic. */
+  paidCashFrontEnd: number;
+  /** Templates and SOPs, no longer sold on their own. */
   paidCashAddOns: number;
   organicCashAddOns: number;
   /** Low ticket as logged on the Marketing Daily Metrics form, before attribution. */
@@ -68,7 +70,8 @@ export type PaidPnl = {
  * but the affiliate portal only pays what it tracked. The portal doesn't know
  * Paid from Organic, so each month's portal cash is split in the same
  * proportion as that month's logged paid / organic low ticket cash
- * (`withAttributedLowTicket`, shared with the Agency page).
+ * (`withAttributedLowTicket`, shared with the Agency page). From January 2027
+ * it is the Affiliate PCN at the set payouts instead.
  */
 export async function getBronsonPaidPnl(range: ResolvedRange): Promise<PaidPnl> {
   const offer = COMMISSIONS_OFFERS.bronson;
@@ -111,9 +114,10 @@ export async function getBronsonPaidPnl(range: ResolvedRange): Promise<PaidPnl> 
   const organicCashVip = sumOf(rows, (r) => r.vipCashOrganic ?? 0);
   const paidCashAi = sumOf(rows, (r) => r.aiCashPaid ?? 0);
   const organicCashAi = sumOf(rows, (r) => r.aiCashOrganic ?? 0);
-  const paidCashAddOns = sumOf(rows, (r) => r.addOnCashPaid ?? 0);
+  const paidCashFrontEnd = sumOf(rows, (r) => r.frontEndCash ?? 0);
+  const paidCashAddOns = sumOf(rows, (r) => r.addOnCashPaid ?? 0) - paidCashFrontEnd;
   const organicCashAddOns = sumOf(rows, (r) => r.addOnCashOrganic ?? 0);
-  const cash = paidCashLowTicket + paidCashHighTicket + paidCashVip + paidCashAi + paidCashAddOns;
+  const cash = paidCashLowTicket + paidCashHighTicket + paidCashVip + paidCashAi + paidCashFrontEnd + paidCashAddOns;
   const salesTeamCommission = sumSalesTeamPayout(rows).paid;
   const adSpend = sumOf(rows, (r) => r.adSpend);
   const expensesTotal = sumOf(rows, (r) => r.expenses);
@@ -135,6 +139,7 @@ export async function getBronsonPaidPnl(range: ResolvedRange): Promise<PaidPnl> 
     organicCashVip,
     paidCashAi,
     organicCashAi,
+    paidCashFrontEnd,
     paidCashAddOns,
     organicCashAddOns,
     loggedLowTicketPaid,

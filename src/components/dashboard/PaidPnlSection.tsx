@@ -58,12 +58,12 @@ export function PaidPnlSection({
           <PnlCard
             label="Cash Collected"
             value={data?.cash}
-            subtext={`True cash: affiliate ${money(data?.paidCashLowTicket)} attributed (${money(data?.loggedLowTicketPaid)} logged) + high ticket ${money(data?.paidCashHighTicket)} + Bronson AI ${money(data?.paidCashAi)} + templates ${money(data?.paidCashAddOns)}${data?.paidCashVip ? ` + past VIP ${money(data.paidCashVip)}` : ""}.`}
+            subtext={`Low ticket ${money(data?.paidCashFrontEnd)} + affiliate ${money(data?.paidCashLowTicket)} (${money(data?.loggedLowTicketPaid)} logged) + high ticket ${money(data?.paidCashHighTicket)}${data && data.paidCashAi + data.paidCashAddOns ? ` + past offers ${money(data.paidCashAi + data.paidCashAddOns)}` : ""}${data?.paidCashVip ? ` + past VIP ${money(data.paidCashVip)}` : ""}.`}
           />
           <PnlCard
             label="Sales Team Commission"
             value={data?.salesTeamCommission}
-            subtext="Paid-traffic commissions only."
+            subtext="Paid traffic only: 10% of affiliate (no self checkout), 15% of high ticket after fees."
             cost
           />
           <PnlCard label="Ad Spend" value={data?.adSpend} cost />
@@ -76,7 +76,7 @@ export function PaidPnlSection({
           <PnlCard
             label="Fees"
             value={data?.fees}
-            subtext="2.5% processing on high ticket, 2.4% on Bronson AI and templates, plus 15% on financed high ticket deals. From October 2026."
+            subtext="2.5% processing on low and high ticket, plus 15% on financed high ticket deals. From October 2026."
             cost
           />
           <PnlCard
@@ -92,12 +92,12 @@ export function PaidPnlSection({
           <PnlCard
             label="Cash Collected"
             value={data?.organicCash}
-            subtext="True cash: attributed affiliate + high ticket + Bronson AI + templates."
+            subtext="Affiliate + high ticket, plus any past offers in this range."
           />
           <PnlCard
             label="Fees"
             value={data?.organicFees}
-            subtext="2.5% processing on high ticket, 2.4% on Bronson AI and templates, plus 15% on financed high ticket deals. The only thing that comes off organic."
+            subtext="2.5% processing on high ticket, plus 15% on financed high ticket deals. The only thing that comes off organic."
             cost
           />
           <PnlCard
@@ -106,14 +106,15 @@ export function PaidPnlSection({
             subtext="What your 20% is taken on."
           />
           <PnlCard
-            label="Affiliate (Attributed)"
+            label="Affiliate"
             value={data?.organicCashLowTicket}
             subtext={`${money(data?.loggedLowTicketOrganic)} logged x ${formatStatValue(data?.lowTicketAttributionRate, "percent")} attribution.`}
           />
           <PnlCard label="High Ticket" value={data?.organicCashHighTicket} />
           {data?.organicCashVip ? <PnlCard label="Past VIP" value={data.organicCashVip} subtext="From before Dec 15." /> : null}
-          <PnlCard label="Bronson AI" value={data?.organicCashAi} subtext="$97/mo subscriptions from organic." />
-          <PnlCard label="Templates & SOPs" value={data?.organicCashAddOns} subtext="Sold on Whop, from organic." />
+          {data && data.organicCashAi + data.organicCashAddOns ? (
+            <PnlCard label="Past Offers" value={data.organicCashAi + data.organicCashAddOns} subtext="No longer running." />
+          ) : null}
         </div>
       </DashboardSection>
     </>

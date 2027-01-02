@@ -94,6 +94,19 @@ const AUTOMATIC = ["GoHighLevel", "Base44", "Wix Domain", "Shopify", "Constant C
 /** Still on the Daily form; the PCN only fills them when it has a deal. */
 const TYPED = ["LLC", "Business Banking"];
 
+/** What a rep earns on the affiliate cash they close (user, 2027-01-01). */
+export const AFFILIATE_COMMISSION_RATE = 0.1;
+
+/** The buyer checked out alone: no rep on the PCN, or "Self Checkout" picked as the rep. Pays no commission. */
+export const isSelfCheckout = (rep: string | null | undefined) => !rep?.trim() || /^self\b/i.test(rep.trim());
+
+/** Affiliate cash nobody earns commission on, and the part of it from paid leads. */
+export function selfCheckoutCash(deals: PcnDeal[], paid: Set<string>): { total: number; paid: number } {
+  const own = deals.filter((d) => isSelfCheckout(d.repName));
+  const cash = (list: PcnDeal[]) => list.reduce((n, d) => n + payout(d), 0);
+  return { total: cash(own), paid: cash(own.filter((d) => isPaidDeal(d, paid))) };
+}
+
 /** Whether a deal's buyer is in `paid` (emails and 10-digit phones of paid leads). */
 export const isPaidDeal = (d: Pick<PcnDeal, "leadEmail" | "leadPhone">, paid: Set<string>) =>
   paid.has(normalizeEmail(d.leadEmail) ?? "-") || paid.has(digitsOf(d.leadPhone).slice(-10) || "-");

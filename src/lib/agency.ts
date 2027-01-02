@@ -4,7 +4,7 @@
  * KOconsultings actually take home." Every individual offer dashboard
  * stays isolated to its own base; this is the deliberate aggregator.
  */
-import { VIP_PROCESSING_RATE, WHOP_PROCESSING_RATE, type DealFeeRates } from "./deal-fee-rates";
+import { LOW_TICKET_PROCESSING_RATE, VIP_PROCESSING_RATE, WHOP_PROCESSING_RATE, type DealFeeRates } from "./deal-fee-rates";
 import { sumByDate } from "./metrics";
 
 /** Data before this date is out of scope for the agency rollup entirely, per the client. */
@@ -45,6 +45,8 @@ export type DailyOfferRow = {
   /** Templates and SOPs sold on Whop: same costs as Bronson AI. */
   addOnCashPaid?: number;
   addOnCashOrganic?: number;
+  /** Low ticket front end, already inside addOnCashPaid: 2.5% processing, no commission. */
+  frontEndCash?: number;
   adSpend: number;
   /** Monthly tool expenses, booked in full on the 1st of their month. Bronson only. */
   expenses: number;
@@ -68,6 +70,7 @@ type MarketingRowLike = {
   bronsonAiCashOrganic?: number | null;
   addOnCashPaid?: number | null;
   addOnCashOrganic?: number | null;
+  frontEndCash?: number | null;
   adSpendMeta: number | null;
 };
 
@@ -113,6 +116,7 @@ export function buildDailyOfferRows(
   const aiOrganicByDay = sumByDate(marketing, (r) => r.date, (r) => r.bronsonAiCashOrganic ?? null);
   const addOnPaidByDay = sumByDate(marketing, (r) => r.date, (r) => r.addOnCashPaid ?? null);
   const addOnOrganicByDay = sumByDate(marketing, (r) => r.date, (r) => r.addOnCashOrganic ?? null);
+  const frontEndByDay = sumByDate(marketing, (r) => r.date, (r) => r.frontEndCash ?? null);
   const adSpendByDay = sumByDate(marketing, (r) => r.date, (r) => r.adSpendMeta);
 
   // Monthly bills land in full on the 1st of their month, so any range that
@@ -161,6 +165,7 @@ export function buildDailyOfferRows(
       aiCashOrganic: aiOrganicByDay.get(date) ?? 0,
       addOnCashPaid: addOnPaidByDay.get(date) ?? 0,
       addOnCashOrganic: addOnOrganicByDay.get(date) ?? 0,
+      frontEndCash: frontEndByDay.get(date) ?? 0,
       adSpend: adSpendByDay.get(date) ?? 0,
       expenses: expensesByDay.get(date) ?? 0,
     });
@@ -247,7 +252,8 @@ export function withDealFees(
         paid:
           r.htCashPaid * rate +
           (r.vipCashPaid ?? 0) * VIP_PROCESSING_RATE +
-          ((r.aiCashPaid ?? 0) + (r.addOnCashPaid ?? 0)) * WHOP_PROCESSING_RATE,
+          (r.frontEndCash ?? 0) * LOW_TICKET_PROCESSING_RATE +
+          ((r.aiCashPaid ?? 0) + (r.addOnCashPaid ?? 0) - (r.frontEndCash ?? 0)) * WHOP_PROCESSING_RATE,
         organic:
           r.htCashOrganic * rate +
           (r.vipCashOrganic ?? 0) * VIP_PROCESSING_RATE +
@@ -269,13 +275,17 @@ export function sumSalesTeamPayout(rows: DailyOfferRow[]): { paid: number; organ
   return { paid, organic };
 }
 
+/** Affiliate cash and commissions run on the Affiliate PCN at the set payouts from this day (user, 2027-01-01). */
+export const PCN_CASH_FROM = "2027-01-01";
+
 /**
  * Swaps logged low ticket cash for TRUE cash. The Marketing Daily Metrics
  * form logs what reps say they sold; the affiliate portal only pays what it
  * tracked. The portal doesn't know Paid from Organic and its dates don't line
  * up day for day with the form, so each calendar month's portal total is
  * spread over that month's logged days, keeping the logged paid / organic
- * proportions. A month the portal has nothing for yet is left as logged.
+ * proportions. A month the portal has nothing for yet is left as logged, and so
+ * is every month from `PCN_CASH_FROM`: the portal only tracks some of the tools.
  */
 export function withAttributedLowTicket(
   rows: DailyOfferRow[],
@@ -288,7 +298,7 @@ export function withAttributedLowTicket(
   }
   const portal = new Map<string, number>();
   for (const [date, cash] of portalCashByDay) {
-    if (date < AGENCY_DATA_START) continue;
+    if (date < AGENCY_DATA_START || date >= PCN_CASH_FROM) continue;
     const month = date.slice(0, 7);
     portal.set(month, (portal.get(month) ?? 0) + cash);
   }

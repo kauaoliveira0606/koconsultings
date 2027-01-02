@@ -15,12 +15,6 @@ export type RevenueBreakdownProps = {
   /** Cash from an offer that no longer runs: no column, but still in Combined when the range has any. */
   pastCash?: Cash;
   pastCashPaid?: Cash;
-  /** Bronson AI subscriptions. Bronson only; the column hides when left out. */
-  aiOrganic?: Cash;
-  aiPaid?: Cash;
-  /** Templates and SOPs sold on Whop. Bronson only; the column hides when left out. */
-  templatesOrganic?: Cash;
-  templatesPaid?: Cash;
   /** Booked high ticket revenue, payment plans included. Reference only. */
   revenueHighTicket: Cash;
   adSpend: Cash;
@@ -86,21 +80,15 @@ export function RevenueBreakdown({
   vipPaid,
   pastCash,
   pastCashPaid,
-  aiOrganic,
-  aiPaid,
-  templatesOrganic,
-  templatesPaid,
   revenueHighTicket,
   adSpend,
 }: RevenueBreakdownProps) {
-  const showAi = aiOrganic !== undefined || aiPaid !== undefined;
-  const showTemplates = templatesOrganic !== undefined || templatesPaid !== undefined;
   const showVip = vipOrganic !== undefined || vipPaid !== undefined;
   const showFrontEnd = frontEndPaid !== undefined;
-  const parts = [showFrontEnd ? "LT" : null, "Affiliate", "HT", showVip ? "VIP" : null, showAi ? "AI" : null, showTemplates ? "Templates" : null].filter(Boolean).join(" + ");
-  const panels = 2 + (showFrontEnd ? 1 : 0) + (showVip ? 1 : 0) + (showAi ? 1 : 0) + (showTemplates ? 1 : 0);
-  const organic = addCash(lowTicketOrganic, highTicketOrganic, vipOrganic, pastCash ? pastCash - (pastCashPaid ?? 0) : null, aiOrganic, templatesOrganic);
-  const paid = addCash(frontEndPaid, lowTicketPaid, highTicketPaid, vipPaid, pastCashPaid, aiPaid, templatesPaid);
+  const parts = [showFrontEnd ? "LT" : null, "Affiliate", "HT", showVip ? "VIP" : null].filter(Boolean).join(" + ");
+  const panels = 2 + (showFrontEnd ? 1 : 0) + (showVip ? 1 : 0);
+  const organic = addCash(lowTicketOrganic, highTicketOrganic, vipOrganic, pastCash ? pastCash - (pastCashPaid ?? 0) : null);
+  const paid = addCash(frontEndPaid, lowTicketPaid, highTicketPaid, vipPaid, pastCashPaid);
   return (
     <div>
       <div className={`grid grid-cols-1 gap-4 ${GRID[panels]}`}>
@@ -148,28 +136,6 @@ export function RevenueBreakdown({
           </div>
         ) : null}
 
-        {showAi ? (
-          <div className={PANEL}>
-            <div className={PANEL_TITLE}>Bronson AI</div>
-            <div className="flex flex-1 divide-x divide-[var(--panel-border)]">
-              <Cell label="Organic" value={aiOrganic} tone="organic" />
-              <Cell label="Paid" value={aiPaid} tone="paid" />
-            </div>
-            <Footer rows={[["Bronson AI total", addCash(aiOrganic, aiPaid)]]} />
-          </div>
-        ) : null}
-
-        {showTemplates ? (
-          <div className={PANEL}>
-            <div className={PANEL_TITLE}>Templates & SOPs</div>
-            <div className="flex flex-1 divide-x divide-[var(--panel-border)]">
-              <Cell label="Organic" value={templatesOrganic} tone="organic" />
-              <Cell label="Paid" value={templatesPaid} tone="paid" />
-            </div>
-            <Footer rows={[["Templates total", addCash(templatesOrganic, templatesPaid)]]} />
-          </div>
-        ) : null}
-
         <div className={`${PANEL} ${SPAN[panels]}`}>
           <div className={PANEL_TITLE}>Combined</div>
           <div className="flex-1">
@@ -186,7 +152,7 @@ export function RevenueBreakdown({
       </div>
       <p className="mt-2 text-xs text-[var(--text-muted)]">
         Cash collected, from the Marketing Daily Metrics form. Paid ROAS = Paid ({parts}) ÷ Ad spend.
-        {pastCash ? ` Combined also includes ${money(pastCash)} of VIP cash from before Dec 15.` : ""}
+        {pastCash ? ` Combined also includes ${money(pastCash)} from offers that no longer run.` : ""}
       </p>
     </div>
   );
