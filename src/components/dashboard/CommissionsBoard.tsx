@@ -2,11 +2,11 @@
 
 import { useMemo, useState } from "react";
 import { useSWRConfig } from "swr";
-import { addDaysToDateString, easternDateString, toEasternDateOnly } from "@/lib/date-range";
+import { easternDateString, toEasternDateOnly } from "@/lib/date-range";
 import { formatDateTime } from "@/lib/format";
 import type { Clawback } from "@/lib/airtable/clawbacks";
 import type { RangeState } from "@/components/dashboard/RangeFilterBar";
-import { buildPayPeriods, type PayPeriodOptions } from "@/lib/pay-periods";
+import { buildPayPeriods, openingPeriod, type PayPeriod, type PayPeriodOptions } from "@/lib/pay-periods";
 import { useSectionData } from "@/lib/use-section-data";
 import { formatStatValue } from "@/lib/format";
 import type {
@@ -230,24 +230,33 @@ function ClawbackLine({
 
 type PayoutStatus = { tone: "green" | "yellow" | "red"; title: string; detail: string };
 
-/** Green only once the pay period is over AND the portal has synced since it closed. */
-function payoutStatus(periodEnd: string | undefined, portalSyncedAt: string | null): PayoutStatus {
+/** Green only once the pay period is over, its wait is done AND the portal has synced since. */
+function payoutStatus(period: PayPeriod | undefined, portalSyncedAt: string | null): PayoutStatus {
   const synced = portalSyncedAt ? `Portal last synced ${formatDateTime(portalSyncedAt)}.` : "";
+  const periodEnd = period?.end;
+  const readyOn = period?.readyOn;
   if (!periodEnd || easternDateString() <= periodEnd) {
     return {
       tone: "yellow",
       title: "Pay period still open",
-      detail: `Numbers will keep moving until it closes. ${synced}`,
+      detail: `Numbers will keep moving until it closes. ${readyOn ? `Affiliate commission pays from ${formatDay(readyOn)}. ` : ""}${synced}`,
+    };
+  }
+  if (readyOn && easternDateString() < readyOn) {
+    return {
+      tone: "yellow",
+      title: `Affiliate commission pays from ${formatDay(readyOn)}`,
+      detail: `It waits 21 days after the period ends, so sales that churn come off first. High ticket doesn't wait. ${synced}`,
     };
   }
   const syncedDay = toEasternDateOnly(portalSyncedAt);
-  if (syncedDay && syncedDay > periodEnd) {
+  if (syncedDay && (readyOn ? syncedDay >= readyOn : syncedDay > periodEnd)) {
     return { tone: "green", title: "Final. Ready to pay out", detail: synced };
   }
   return {
     tone: "red",
     title: "Not final yet",
-    detail: `The portal has not synced since this period closed. It syncs at 4am and 7am ET. ${synced}`,
+    detail: `The portal has not synced since this period ${readyOn ? "finished its wait" : "closed"}. It syncs at 4am and 7am ET. ${synced}`,
   };
 }
 
@@ -549,19 +558,12 @@ export function CommissionsBoard({
 }) {
   // Commissions are paid per pay period, so this tab has its own period
   // picker instead of the shared day/week range filter.
-  const { cadence, firstMonth, firstMonthSplitDay } = payPeriods;
+  const { cadence, firstMonth, firstMonthSplitDay, weeklyFrom, holdDays } = payPeriods;
   const periods = useMemo(
-    () => buildPayPeriods({ cadence, firstMonth, firstMonthSplitDay }),
-    [cadence, firstMonth, firstMonthSplitDay]
+    () => buildPayPeriods({ cadence, firstMonth, firstMonthSplitDay, weeklyFrom, holdDays }),
+    [cadence, firstMonth, firstMonthSplitDay, weeklyFrom, holdDays]
   );
-  // Payouts happen the morning after a period closes, so for the first three
-  // days of a new period the tab opens on the one that just ended.
-  const defaultKey = useMemo(() => {
-    const payPeriods = periods.filter((p) => p.kind === "period");
-    const [current, previous] = payPeriods;
-    const justStarted = current && easternDateString() <= addDaysToDateString(current.start, 2);
-    return (justStarted && previous ? previous : current)?.key ?? periods[0]?.key ?? "";
-  }, [periods]);
+  const defaultKey = useMemo(() => openingPeriod(periods)?.key ?? "", [periods]);
   const [periodKey, setPeriodKey] = useState(defaultKey);
   const period = periods.find((p) => p.key === periodKey) ?? periods[0];
   const range: RangeState = {
@@ -577,7 +579,7 @@ export function CommissionsBoard({
 
   const today = easternDateString();
   const clawbackDate = period && today >= period.start && today <= period.end ? today : period?.end ?? today;
-  const status = data ? payoutStatus(period?.end, data.portalSyncedAt) : null;
+  const status = data ? payoutStatus(period, data.portalSyncedAt) : null;
 
   // Reps with only submitted (unattributed) sales still show, at $0, so the gap is visible.
   const reps = data?.byRep ?? [];

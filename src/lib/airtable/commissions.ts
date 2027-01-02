@@ -70,7 +70,7 @@ export type CommissionsOffer = {
   attributionBrands?: string[];
   /** Sales from a partner site the portal table doesn't have. Each goes to the rep who logged it. */
   partnerSales?: () => Promise<PartnerSale[]>;
-  /** First day those sales pay. Earlier periods were closed without them. */
+  /** First day those sales pay: the first weekly pay period. Earlier ones were closed without them. */
   partnerSalesFrom?: string;
 };
 
@@ -101,7 +101,7 @@ export const COMMISSIONS_OFFERS = {
         10 * 60,
         2 * 24 * 60 * 60,
       ),
-    partnerSalesFrom: "2027-01-01",
+    partnerSalesFrom: "2026-12-16",
     loggedCash: bronsonLoggedCash,
     attributionBrands: ["base44"],
   },

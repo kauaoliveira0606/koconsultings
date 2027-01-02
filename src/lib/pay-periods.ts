@@ -4,7 +4,9 @@ import { addDaysToDateString, easternDateString } from "./date-range";
  * Sales-team pay periods.
  *  - "semimonthly" (Bronson): 1st-15th and 16th-end. Bronson's August 2026 was
  *    paid as Aug 1-21 and Aug 22-31 before that started.
- *  - "weekly" (Aval): Monday to Sunday; the wire goes out the Monday after.
+ *  - "weekly" (Aval, Aaron, and Bronson since Dec 16 2026): Monday to Sunday.
+ * Bronson's and Aaron's affiliate commission waits 21 days after the week ends, so a sale
+ * that churns is gone before anyone is paid on it (user, 2027-01-02).
  */
 
 export type PayPeriod = {
@@ -13,6 +15,8 @@ export type PayPeriod = {
   start: string; // inclusive ISO date
   end: string; // inclusive ISO date
   kind: "period" | "month";
+  /** First day affiliate commission can be paid, for offers that hold it. */
+  readyOn?: string;
 };
 
 const MONTHS = [
@@ -27,6 +31,10 @@ export type PayPeriodOptions = {
   firstMonth: string;
   /** Split day for the first month when it wasn't the usual 15th. */
   firstMonthSplitDay?: number;
+  /** A semimonthly offer's first weekly day; that week starts here so no day is in two periods. */
+  weeklyFrom?: string;
+  /** Days affiliate commission waits after a week ends. */
+  holdDays?: number;
 };
 
 const pad = (n: number) => String(n).padStart(2, "0");
@@ -35,7 +43,7 @@ const lastDayOfMonth = (year: number, month0: number) =>
 
 /** Every pay period and whole month up to today (Eastern), newest first. */
 export function buildPayPeriods(
-  { cadence = "semimonthly", firstMonth, firstMonthSplitDay }: PayPeriodOptions,
+  { cadence = "semimonthly", firstMonth, firstMonthSplitDay, weeklyFrom, holdDays }: PayPeriodOptions,
   today: string = easternDateString()
 ): PayPeriod[] {
   const periods: PayPeriod[] = [];
@@ -55,7 +63,7 @@ export function buildPayPeriods(
     ];
     for (const [from, to] of weekly ? [] : halves) {
       const start = `${ym}-${pad(from)}`;
-      if (start > today) continue;
+      if (start > today || (weeklyFrom && start >= weeklyFrom)) continue;
       periods.push({
         key: start,
         label: `${MONTHS[m]} ${from} - ${to}, ${y}`,
@@ -75,7 +83,10 @@ export function buildPayPeriods(
     if (m > 11) { m = 0; y += 1; }
   }
   periods.reverse();
-  return weekly ? [...buildWeeks(`${firstMonth}-01`, today), ...periods] : periods;
+  const weeks = weekly ? buildWeeks(mondayOf(`${firstMonth}-01`), today) : weeklyFrom ? buildWeeks(weeklyFrom, today) : [];
+  const held = (p: PayPeriod) => (holdDays ? { ...p, readyOn: addDaysToDateString(p.end, holdDays) } : p);
+  // The half months were paid without a wait.
+  return [...weeks.map(held), ...periods.map((p) => (p.kind === "month" ? held(p) : p))];
 }
 
 function mondayOf(ymd: string): string {
@@ -87,11 +98,21 @@ function shortDay(ymd: string): string {
   return `${MONTHS[Number(ymd.slice(5, 7)) - 1]} ${Number(ymd.slice(8, 10))}`;
 }
 
-/** Monday-Sunday weeks from the week containing `from` through this week, newest first. */
+/** The period the tab opens on: the newest one that can be paid. Without a hold, the open one, or for its first three days the one that just ended. */
+export function openingPeriod(periods: PayPeriod[], today: string = easternDateString()): PayPeriod | undefined {
+  const list = periods.filter((p) => p.kind === "period");
+  if (list.some((p) => p.readyOn)) return list.find((p) => (p.readyOn ?? addDaysToDateString(p.end, 1)) <= today) ?? list[0];
+  const [current, previous] = list;
+  const justStarted = current && today <= addDaysToDateString(current.start, 2);
+  return (justStarted && previous ? previous : current) ?? periods[0];
+}
+
+/** Monday-Sunday weeks from `from` (cut short if it isn't a Monday) through this week, newest first. */
 function buildWeeks(from: string, today: string): PayPeriod[] {
   const weeks: PayPeriod[] = [];
-  for (let start = mondayOf(today); start >= mondayOf(from); start = addDaysToDateString(start, -7)) {
-    const end = addDaysToDateString(start, 6);
+  for (let monday = mondayOf(today); monday >= mondayOf(from); monday = addDaysToDateString(monday, -7)) {
+    const start = monday < from ? from : monday;
+    const end = addDaysToDateString(monday, 6);
     weeks.push({
       key: start,
       label: `${shortDay(start)} - ${shortDay(end)}, ${end.slice(0, 4)}`,
