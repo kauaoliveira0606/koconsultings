@@ -19,6 +19,7 @@ import type {
   LeadRow,
   MarketingDailyMetricRow,
 } from "./airtable/tables";
+import type { GhlConnection } from "./connection-rate";
 import { computeAttributionBuckets } from "./attribution";
 import { isOrganicSource, isPaidSource } from "./airtable/lead-source-lookup";
 import { easternDateString, toEasternDateOnly } from "./date-range";
@@ -187,9 +188,12 @@ type DayCtx = {
  */
 export type LeadsByDay = Map<string, { paid: number; organic: number }>;
 
+/** A day whose leads were all outside the US. */
+const NO_LEADS = Object.fromEntries(["total", "paid", "organic", "paidOptIns", "buyers"].map((k) => [k, { leads: 0, connected: 0 }])) as ConnectionDay;
+
 export type ScorecardExtras = {
   /** Connection per opt-in day straight from GHL; wins on the days it has (Bronson). */
-  connectionByDay?: Map<string, ConnectionDay>;
+  connectionByDay?: GhlConnection;
   /** Paid and organic leads per day from Cortana; wins over the Leads table on the days it has (Bronson). */
   leadsByDay?: LeadsByDay;
   /** Rows to show and their order; defaults to the full layout. */
@@ -1434,11 +1438,11 @@ function buildSpecs(
           goal: goals.connectionRate?.min ?? null,
           goalDirection: "higher",
           day: dConnRate(
-            (c) => c.connectedOrganic,
+            (c) => (c.conn ? c.conn.organic.connected : c.connectedOrganic),
             (c) => (c.conn ? c.conn.organic.leads : (dOrganicLeads(c) ?? 0)),
           ),
           week: wConnRate(
-            (c) => c.connectedOrganic,
+            (c) => (c.conn ? c.conn.organic.connected : c.connectedOrganic),
             (c) => (c.conn ? c.conn.organic.leads : (dOrganicLeads(c) ?? 0)),
           ),
         },
@@ -1922,10 +1926,10 @@ export const BRONSON_SCORECARD_LAYOUT: ScorecardLayout = AARON_SCORECARD_LAYOUT.
   labels: {
     ...g.labels,
     yearlyShare: "Yearly Split % (Base44)",
-    connectionRate: "Connection Rate (1+ min call, GHL)",
-    connectionRateBuyers: "↳ Connection Rate (Buyers, Paid)",
-    connectionRatePaid: "↳ Connection Rate (Opt-Ins, Paid)",
-    connectionRateOrganic: "↳ Connection Rate (Opt-Ins, Organic)",
+    connectionRate: "Connection Rate (USA, 1+ min call)",
+    connectionRateBuyers: "↳ Connection Rate USA (Buyers, Paid)",
+    connectionRatePaid: "↳ Connection Rate USA (Opt-Ins, Paid)",
+    connectionRateOrganic: "↳ Connection Rate USA (Opt-Ins, Organic)",
   },
 }));
 
@@ -2111,12 +2115,12 @@ function indexDays(
     dealsTagged: extras.closes?.tagged,
     pcnTotal: pcnTotalByDate.get(date) ?? 0,
     pcnYearly: pcnYearlyByDate.get(date) ?? 0,
-    conn: extras.connectionByDay?.get(date),
-    connectedPaid: extras.connectionByDay?.has(date)
-      ? extras.connectionByDay.get(date)!.paid.connected
+    conn: extras.connectionByDay?.usa.get(date) ?? (extras.connectionByDay?.all.has(date) ? NO_LEADS : undefined),
+    connectedPaid: extras.connectionByDay?.all.has(date)
+      ? extras.connectionByDay.all.get(date)!.paid.connected
       : connTracked(date) ? (connPaidByDate.get(date) ?? 0) : null,
-    connectedOrganic: extras.connectionByDay?.has(date)
-      ? extras.connectionByDay.get(date)!.organic.connected
+    connectedOrganic: extras.connectionByDay?.all.has(date)
+      ? extras.connectionByDay.all.get(date)!.organic.connected
       : connTracked(date) ? (connOrgByDate.get(date) ?? 0) : null,
     bk: extras.bookings && date >= BOOKINGS_TRACKING_START ? (bkByDate.get(date) ?? zeroBk()) : null,
     stayed:

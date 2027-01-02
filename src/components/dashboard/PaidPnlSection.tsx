@@ -107,8 +107,8 @@ export function PaidPnlSection({
             cost
           />
           <PnlCard
-            label="Organic After Fees"
-            value={data ? data.organicCash - data.organicFees : undefined}
+            label="Organic After Fees + Refunds"
+            value={data ? data.organicCash - data.organicFees - data.organicRefunds : undefined}
             subtext="What your 20% is taken on."
           />
           <PnlCard

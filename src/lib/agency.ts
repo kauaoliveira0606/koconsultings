@@ -54,6 +54,8 @@ export type DailyOfferRow = {
   salesTeamPayout?: { paid: number; organic: number };
   /** Processing + financing fees on that day's high ticket cash, by traffic source. Set by `withDealFees`. */
   fees?: { paid: number; organic: number };
+  /** Refunds + chargebacks by traffic source. Set by `withRefunds` (Bronson only). */
+  refunds?: { paid: number; organic: number };
 };
 
 type MarketingRowLike = {
@@ -209,6 +211,13 @@ export function sumFees(rows: DailyOfferRow[]): { paid: number; organic: number 
   return { paid, organic };
 }
 
+export function sumRefunds(rows: DailyOfferRow[]): { paid: number; organic: number } {
+  return {
+    paid: rows.reduce((t, r) => t + (r.refunds?.paid ?? 0), 0),
+    organic: rows.reduce((t, r) => t + (r.refunds?.organic ?? 0), 0),
+  };
+}
+
 /**
  * Fees that come off high ticket cash before profit, from `DEAL_FEES_FROM`:
  * the offer's processing rate on every high ticket dollar, plus its
@@ -361,7 +370,8 @@ export function profitByDay(rows: DailyOfferRow[]): Map<string, number> {
   for (const r of rows) {
     const { paid, organic } = sumSalesTeamPayout([r]);
     const fees = (r.fees?.paid ?? 0) + (r.fees?.organic ?? 0);
-    map.set(r.date, cash(r) - r.adSpend - (paid + organic) - r.expenses - fees);
+    const refunds = (r.refunds?.paid ?? 0) + (r.refunds?.organic ?? 0);
+    map.set(r.date, cash(r) - r.adSpend - (paid + organic) - r.expenses - fees - refunds);
   }
   return map;
 }
@@ -370,19 +380,19 @@ export function profit(rows: DailyOfferRow[]): number {
   return sumMapValues(profitByDay(rows));
 }
 
-/** Paid profit that day: paid cash after ad spend, paid commissions, expenses and paid fees. */
+/** Paid profit that day: paid cash after ad spend, paid commissions, expenses, paid fees and paid refunds. */
 function bronsonPaidProfit(r: DailyOfferRow): number {
   const { paid: payoutPaid } = sumSalesTeamPayout([r]);
   // Bills are split 50/50 on their own (user 2026-12-17), so they stay out of paid profit.
-  return paidCash(r) - r.adSpend - payoutPaid - (r.fees?.paid ?? 0);
+  return paidCash(r) - r.adSpend - payoutPaid - (r.fees?.paid ?? 0) - (r.refunds?.paid ?? 0);
 }
 
 /** The agency's half of Bronson's bills: always 50%, win or lose on paid. */
 export const BRONSON_EXPENSE_SHARE = 0.5;
 
-/** Organic cash that day after its fees (nothing else comes off organic). */
+/** Organic cash that day after its fees and refunds (commissions don't come off organic in the split). */
 function bronsonOrganicNet(r: DailyOfferRow): number {
-  return organicCash(r) - (r.fees?.organic ?? 0);
+  return organicCash(r) - (r.fees?.organic ?? 0) - (r.refunds?.organic ?? 0);
 }
 
 /** Months (YYYY-MM) where paid traffic lost money overall across the rows given. */

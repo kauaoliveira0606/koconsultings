@@ -1,9 +1,8 @@
 import { isDateInRange, type ResolvedRange } from "@/lib/date-range";
 import {
   buildDailyOfferRows,
-  organicCash as organicCashOf,
-  paidCash as paidCashOf,
   sumFees,
+  sumRefunds,
   sumSalesTeamPayout,
   withAttributedLowTicket,
   withBronsonActualCommissions,
@@ -11,7 +10,7 @@ import {
   type DailyOfferRow,
 } from "@/lib/agency";
 import { BRONSON_BASE_ID, getMarketingDailyMetrics } from "@/lib/airtable/tables";
-import { splitRefunds } from "@/lib/refund-split";
+import { withRefunds } from "@/lib/refund-split";
 import { DEAL_FEE_RATES } from "@/lib/deal-fee-rates";
 import { getFinancedHighTicketCashByDay } from "@/lib/deal-fees";
 import {
@@ -103,17 +102,12 @@ export async function getBronsonPaidPnl(range: ResolvedRange): Promise<PaidPnl> 
   const inRange = (r: DailyOfferRow) => isDateInRange(r.date, range);
   const logged = loggedRows.filter(inRange);
   // Exactly the rows the Agency page uses, so the two always agree.
-  const allRows = withDealFees(
+  const rows = withRefunds(withDealFees(
     withAttributedLowTicket(loggedRows, portalCashByDay),
     financedByDay,
     DEAL_FEE_RATES.bronson
-  );
-  const rows = allRows.filter(inRange);
-  const refunds = splitRefunds(
-    marketing,
-    allRows.map((r) => ({ date: r.date, paid: paidCashOf(r), organic: organicCashOf(r) })),
-    (date) => isDateInRange(date, range)
-  );
+  ), marketing).filter(inRange);
+  const refunds = sumRefunds(rows);
 
   const sumOf = (list: DailyOfferRow[], pick: (r: DailyOfferRow) => number) =>
     list.reduce((t, r) => t + pick(r), 0);

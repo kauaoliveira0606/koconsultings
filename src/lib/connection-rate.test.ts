@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { connectionByDay, connectionTotals, type GhlLead } from "./connection-rate";
+import { connectionByDay, connectionTotals, isUsaNumber, type GhlLead } from "./connection-rate";
 
-const lead = (id: string, date: string, tags: string[], lastCall: string | null = null, bought: string | null = null): GhlLead => ({ id, date, tags, lastCall, bought });
+const lead = (id: string, date: string, tags: string[], lastCall: string | null = null, bought: string | null = null): GhlLead => ({ id, date, tags, lastCall, bought, usa: true });
 const ai = ["base44 organic", "meta ads"];
 const days = connectionByDay([
   lead("a", "2027-01-02", ai, "2027-01-02"),
@@ -26,6 +26,10 @@ describe("connection rate from GHL", () => {
   });
   it("counts buyers on their purchase day, by calls from then on", () => {
     expect(connectionTotals(days, { start: "2027-01-03", end: "2027-01-03" }).buyers).toEqual({ optIns: 3, connected: 2, rate: 2 / 3 });
+  });
+  it("knows a US or Canada number from a Caribbean one and the rest", () => {
+    expect(["+12125550100", "(212) 555-0100", "1 416 555 0100", "+17875550100"].map(isUsaNumber)).toEqual([true, true, true, true]);
+    expect(["+18765550100", "+18685550100", "+447470000000", "+6421555010", "", null].map(isUsaNumber)).toEqual([false, false, false, false, false, false]);
   });
   it("is blank on empty ranges", () => {
     expect(connectionTotals(days, { start: "2027-02-01", end: "2027-02-01" }).total.rate).toBeNull();

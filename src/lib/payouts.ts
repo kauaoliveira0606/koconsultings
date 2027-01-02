@@ -25,6 +25,7 @@ import {
   sumAdSpend,
   sumExpenses,
   sumFees,
+  sumRefunds,
   sumSalesTeamPayout,
   withAttributedLowTicket,
   withAvalProfitSplit,
@@ -32,6 +33,7 @@ import {
   withDealFees,
   type DailyOfferRow,
 } from "@/lib/agency";
+import { withRefunds } from "@/lib/refund-split";
 import { DEAL_FEE_RATES } from "@/lib/deal-fee-rates";
 import { getFinancedHighTicketCashByDay } from "@/lib/deal-fees";
 import { isDateInRange, type ResolvedRange } from "@/lib/date-range";
@@ -91,6 +93,8 @@ export type Payouts = {
   salesTeamPayout: number;
   /** Processing + financing fees: they come off before the share too. */
   fees: number;
+  /** Refunds + chargebacks (Bronson only). */
+  refunds: number;
   /** Monthly bills (Bronson only). */
   expenses: number;
   /** The cash the split is taken on, paid and organic. */
@@ -110,7 +114,7 @@ async function bronsonRows(): Promise<DailyOfferRow[]> {
     getPortalCashByDay(offer),
     getFinancedHighTicketCashByDay(BRONSON_BASE_ID),
   ]);
-  return withDealFees(
+  return withRefunds(withDealFees(
     withAttributedLowTicket(
       withBronsonActualCommissions(
         buildDailyOfferRows(
@@ -123,7 +127,7 @@ async function bronsonRows(): Promise<DailyOfferRow[]> {
     ),
     financed,
     DEAL_FEE_RATES.bronson
-  );
+  ), marketing);
 }
 
 async function avalRows(): Promise<DailyOfferRow[]> {
@@ -168,13 +172,14 @@ export async function getPayouts(offer: PayoutsOffer, range: ResolvedRange): Pro
   const adSpend = sumAdSpend(rows);
   const payout = sumSalesTeamPayout(rows);
   const fees = sumFees(rows);
+  const refunds = sumRefunds(rows);
   const expenses = sumExpenses(rows);
   // Bronson: ad spend, paid commissions and bills all come off the paid side;
-  // organic only loses its fees. Aval: everything comes off one pot (no bills),
+  // organic only loses its fees; refunds come off the side they were split to. Aval: everything comes off one pot (no bills),
   // split here by where the cash and commissions came from.
   const payablePaid =
-    sumOf(paidCash) - adSpend - payout.paid - fees.paid - (offer === "bronson" ? expenses : 0);
-  const payableOrganic = sumOf(organicCash) - payout.organic - fees.organic;
+    sumOf(paidCash) - adSpend - payout.paid - fees.paid - refunds.paid - (offer === "bronson" ? expenses : 0);
+  const payableOrganic = sumOf(organicCash) - payout.organic - fees.organic - refunds.organic;
   return {
     offer,
     cashAffiliate,
@@ -187,6 +192,7 @@ export async function getPayouts(offer: PayoutsOffer, range: ResolvedRange): Pro
     adSpend,
     salesTeamPayout: payout.paid + payout.organic,
     fees: fees.paid + fees.organic,
+    refunds: refunds.paid + refunds.organic,
     expenses: offer === "bronson" ? expenses : 0,
     payablePaid,
     payableOrganic,

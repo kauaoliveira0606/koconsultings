@@ -16,6 +16,7 @@ type ClientMetrics = {
   salesTeamPayout: number;
   expenses: number;
   fees: number;
+  refunds: number;
   profit: number;
   agencyProfit: number;
   salesManagerCut: number;
@@ -58,6 +59,7 @@ type MetricsResponse = {
   totalSalesTeamPayout: number;
   totalExpenses: number;
   totalFees: number;
+  totalRefunds: number;
   totalAgencyProfit: number;
   salesManagerCut: number;
   myProfit: number;
@@ -255,6 +257,7 @@ function ClientCard({
         <Line label="Sales team payouts" value={minus(c?.salesTeamPayout)} bad />
         <Line label="Expenses" value={minus(c?.expenses)} bad />
         <Line label="Fees" value={minus(c?.fees)} bad />
+        {c?.refunds ? <Line label="Refunds + chargebacks" value={minus(c.refunds)} bad /> : null}
         <Line label="Profit" value={signed(c?.profit)} bold bad={(c?.profit ?? 0) < 0} />
       </div>
       {children}
@@ -283,6 +286,7 @@ export default function AgencyPage() {
         { label: "Sales team payouts", value: data.totalSalesTeamPayout, kind: "minus" },
         { label: "Expenses", value: data.totalExpenses, kind: "minus" },
         { label: "Fees", value: data.totalFees, kind: "minus", note: "2.5% processing on low ticket, high ticket and VIP, plus 15% on financed deals (from Oct 2026)." },
+        ...(data.totalRefunds ? ([{ label: "Refunds + chargebacks", value: data.totalRefunds, kind: "minus", note: "Bronson, from his Scorecard form." }] as Step[]) : []),
         { label: "Total profit", value: data.totalProfit, kind: "total" },
         { label: "Clients' part of the profit", value: data.totalProfit - data.totalAgencyProfit, kind: "minus", note: "Each client keeps the rest under their own profit-share deal." },
         { label: "Agency profit", value: data.totalAgencyProfit, kind: "total" },
@@ -325,7 +329,7 @@ export default function AgencyPage() {
       {/* Key numbers */}
       <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <Stat label="Cash collected" value={money(data?.totalCashCollected)} sub="Every client combined." />
-        <Stat label="Total profit" value={signed(data?.totalProfit)} sub="After ad spend, payouts, expenses and fees." tone={(data?.totalProfit ?? 0) < 0 ? "bad" : undefined} />
+        <Stat label="Total profit" value={signed(data?.totalProfit)} sub="After ad spend, payouts, expenses, fees and refunds." tone={(data?.totalProfit ?? 0) < 0 ? "bad" : undefined} />
         <Stat label="Agency profit" value={signed(data?.totalAgencyProfit)} sub="KO Growth's share, by each client's deal." tone={(data?.totalAgencyProfit ?? 0) < 0 ? "bad" : undefined} />
         <Stat
           label="Bronson owes you"
@@ -355,7 +359,7 @@ export default function AgencyPage() {
               <div className="rounded-xl bg-white/[0.04] p-3">
                 <div className="text-xs font-semibold text-[#fff]">Organic × 20%</div>
                 <div className="mt-1 text-xl font-black text-[#fff] tabular-nums">{signed(split?.organicShare)}</div>
-                <div className="mt-1 text-sm text-[#fff]">{money(split?.organicNet)} organic cash after fees</div>
+                <div className="mt-1 text-sm text-[#fff]">{money(split?.organicNet)} organic cash after fees and refunds</div>
               </div>
             </div>
             {split && split.expenses > 0 ? (

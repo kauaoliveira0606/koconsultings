@@ -25,6 +25,7 @@ import {
   sumExpenses,
   sumSalesTeamPayout,
   sumFees,
+  sumRefunds,
   profit,
   bronsonAgencyProfit,
   bronsonSplitBreakdown,
@@ -38,6 +39,7 @@ import {
   paidCash,
   organicCash,
 } from "@/lib/agency";
+import { withRefunds } from "@/lib/refund-split";
 import { DEAL_FEE_RATES } from "@/lib/deal-fee-rates";
 import { getFinancedHighTicketCashByDay } from "@/lib/deal-fees";
 import {
@@ -51,8 +53,10 @@ export const revalidate = 60;
 function clientSummary(rows: DailyOfferRow[]) {
   const { paid, organic } = sumSalesTeamPayout(rows);
   const fees = sumFees(rows);
+  const refunds = sumRefunds(rows);
   return {
     fees: fees.paid + fees.organic,
+    refunds: refunds.paid + refunds.organic,
     cash: sumCash(rows),
     adSpend: sumAdSpend(rows),
     salesTeamPayout: paid + organic,
@@ -102,7 +106,7 @@ export async function GET(request: NextRequest) {
   // Bronson's low ticket cash is TRUE cash (what the affiliate portal tracked
   // and pays), not what was logged on the form.
   // Processing and financing fees on high ticket cash come off both clients' profit.
-  const bronsonAllRows = withDealFees(
+  const bronsonAllRows = withRefunds(withDealFees(
     withAttributedLowTicket(
       withBronsonActualCommissions(
         buildDailyOfferRows(bronsonMarketing, bronsonBills),
@@ -113,7 +117,7 @@ export async function GET(request: NextRequest) {
     ),
     bronsonFinanced,
     DEAL_FEE_RATES.bronson
-  );
+  ), bronsonMarketing);
   // Aaron (user 2026-12-16): 70% of paid profit, 30% of organic profit, for all
   // of his history. Logged cash from his Marketing Daily Metrics form; the sales
   // team payout is the usual cash-based commission (10%/20% LT, 15% HT).
@@ -167,6 +171,7 @@ export async function GET(request: NextRequest) {
   const totalExpenses = total("expenses");
   const totalSalesTeamPayout = total("salesTeamPayout");
   const totalFees = total("fees");
+  const totalRefunds = total("refunds");
   const totalAgencyProfit = total("agencyProfit");
   const salesManagerCut = total("salesManagerCut");
   const myProfit = total("personalProfit");
@@ -248,6 +253,7 @@ export async function GET(request: NextRequest) {
     totalSalesTeamPayout,
     totalExpenses,
     totalFees,
+    totalRefunds,
     totalAgencyProfit,
     salesManagerCut,
     myProfit,

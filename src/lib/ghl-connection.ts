@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 /** Reads Bronson's opt-ins and calls from GHL for the connection rate (see connection-rate.ts). */
 import { BRONSON_BASE44_FROM } from "@/lib/bronson-funnel";
-import { connectionByDay, type ConnectionDay, type GhlLead } from "@/lib/connection-rate";
+import { connectionByDay, isUsaNumber, type ConnectionDay, type GhlConnection, type GhlLead } from "@/lib/connection-rate";
 import { cortanaData } from "@/lib/cortana-data";
 import { addDaysToDateString, easternDateString } from "@/lib/date-range";
 import { FRONT_END_FROM } from "@/lib/front-end-metrics";
@@ -31,7 +31,7 @@ async function ghl(path: string, version: string, body?: unknown): Promise<any> 
   throw new Error(`GHL ${path.split("?")[0]} failed (${status})`);
 }
 
-type Contact = { id: string; date: string; tags: string[]; email: string | null };
+type Contact = { id: string; date: string; tags: string[]; email: string | null; usa: boolean };
 /** `calls` is each contact's latest day with a 1+ minute call in the block. */
 type Block = { leads: Contact[]; calls: [string, string][] };
 
@@ -51,6 +51,7 @@ async function searchContacts(filters: unknown[]): Promise<Contact[]> {
         date: easternDateString(new Date(c.dateAdded)),
         tags: (c.tags ?? []).map((t: unknown) => String(t).toLowerCase().trim()),
         email: c.email ? String(c.email).trim().toLowerCase() : null,
+        usa: isUsaNumber(c.phone),
       });
     }
     searchAfter = contacts.at(-1)?.searchAfter;
@@ -98,13 +99,14 @@ async function readBuyers(): Promise<(Contact & { bought: string })[]> {
     .filter((c) => c.bought >= FRONT_END_FROM);
 }
 
-async function readConnection(): Promise<[string, ConnectionDay][]> {
+type Days = [string, ConnectionDay][];
+async function readConnection(): Promise<{ all: Days; usa: Days }> {
   const end = addDaysToDateString(easternDateString(), 1);
   const blocks: Block[] = [];
   // Week by week: finished weeks are kept for a day, the running one is always read live.
   for (let from = BRONSON_BASE44_FROM; from < end; from = addDaysToDateString(from, 7)) {
     const to = addDaysToDateString(from, 7);
-    blocks.push(to < end ? await staleWhileRevalidate(`bronson-ghl-connection-v2-${from}`, () => readBlock(from, to), DAY, 7 * DAY) : await readBlock(from, end));
+    blocks.push(to < end ? await staleWhileRevalidate(`bronson-ghl-connection-v3-${from}`, () => readBlock(from, to), DAY, 7 * DAY) : await readBlock(from, end));
   }
   const buyers = await readBuyers();
   const bought = new Map(buyers.map((b) => [b.id, b.bought]));
@@ -112,11 +114,12 @@ async function readConnection(): Promise<[string, ConnectionDay][]> {
   for (const [id, date] of blocks.flatMap((b) => b.calls)) if (date > (lastCall.get(id) ?? "")) lastCall.set(id, date);
   // A buyer from before Dec 15 isn't in any block; they only count as a buyer.
   const contacts = new Map([...buyers.map((b) => ({ ...b, tags: [] as string[] })), ...blocks.flatMap((b) => b.leads)].map((c) => [c.id, c]));
-  const leads: GhlLead[] = [...contacts.values()].map(({ id, date, tags }) => ({ id, date, tags, lastCall: lastCall.get(id) ?? null, bought: bought.get(id) ?? null }));
-  return [...connectionByDay(leads)];
+  const leads: GhlLead[] = [...contacts.values()].map(({ id, date, tags, usa }) => ({ id, date, tags, usa, lastCall: lastCall.get(id) ?? null, bought: bought.get(id) ?? null }));
+  return { all: [...connectionByDay(leads)], usa: [...connectionByDay(leads.filter((l) => l.usa))] };
 }
 
 /** Connection per opt-in day since Base44 came back (Dec 15). */
-export async function getGhlConnection(): Promise<Map<string, ConnectionDay>> {
-  return new Map(await staleWhileRevalidate("bronson-ghl-connection-v2", readConnection, 10 * 60, DAY));
+export async function getGhlConnection(): Promise<GhlConnection> {
+  const { all, usa } = await staleWhileRevalidate("bronson-ghl-connection-v3", readConnection, 10 * 60, DAY);
+  return { all: new Map(all), usa: new Map(usa) };
 }

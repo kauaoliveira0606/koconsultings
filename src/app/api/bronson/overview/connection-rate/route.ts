@@ -52,13 +52,18 @@ export async function GET(request: NextRequest) {
     else if (isOrganicSource(c.source)) connectedOrganic += 1;
   }
 
-  const ghl = connectionTotals(ghlDays, range);
+  // The rate only counts US leads, the ones GHL can call. Close rates keep every lead
+  // reached, since a deal can be closed abroad too.
+  const all = connectionTotals(ghlDays.all, range);
+  const usa = connectionTotals(ghlDays.usa, range);
+  const rate = (optIns: number, connected: number) => ({ optIns, connected, rate: safeDivide(connected, optIns || null) });
+  // Before Dec 15 the stored calls carry no phone number, so those days count every lead.
   // Before Dec 31 nobody had bought, so every paid opt-in is a regular one.
-  const regularPaid = { optIns: optInsPaid + ghl.paidOptIns.optIns, connected: connectedPaid + ghl.paidOptIns.connected };
-  optInsPaid += ghl.paid.optIns;
-  optInsOrganic += ghl.organic.optIns;
-  connectedPaid += ghl.paid.connected;
-  connectedOrganic += ghl.organic.connected;
+  const paidOptIns = rate(optInsPaid + usa.paidOptIns.optIns, connectedPaid + usa.paidOptIns.connected);
+  const paid = rate(optInsPaid + usa.paid.optIns, connectedPaid + usa.paid.connected);
+  const organic = rate(optInsOrganic + usa.organic.optIns, connectedOrganic + usa.organic.connected);
+  const reachedPaid = connectedPaid + all.paid.connected;
+  const reachedOrganic = connectedOrganic + all.organic.connected;
 
   // Close rate by source: individual people closed (one buyer of three tools is
   // one) ÷ the leads reached live, both sides on the lead's own opt-in tag.
@@ -69,22 +74,11 @@ export async function GET(request: NextRequest) {
   return Response.json({
     trackingStart: CONNECTION_TRACKING_START,
     /** Low ticket buyers, by the day they bought. All paid. */
-    buyers: ghl.buyers,
-    /** Paid opt-ins who didn't buy. `paid` below is every paid lead, for the close rate. */
-    paidOptIns: { ...regularPaid, rate: safeDivide(regularPaid.connected, regularPaid.optIns || null) },
-    paid: {
-      optIns: optInsPaid,
-      connected: connectedPaid,
-      rate: safeDivide(connectedPaid, optInsPaid || null),
-      peopleClosed: closedPaid,
-      closeRate: safeDivide(closedPaid, connectedPaid || null),
-    },
-    organic: {
-      optIns: optInsOrganic,
-      connected: connectedOrganic,
-      rate: safeDivide(connectedOrganic, optInsOrganic || null),
-      peopleClosed: closedOrganic,
-      closeRate: safeDivide(closedOrganic, connectedOrganic || null),
-    },
+    buyers: usa.buyers,
+    /** Paid opt-ins who didn't buy. */
+    paidOptIns,
+    /** `reached` is every lead with a 1+ min call, any country: the close rate's base. */
+    paid: { ...paid, reached: reachedPaid, peopleClosed: closedPaid, closeRate: safeDivide(closedPaid, reachedPaid || null) },
+    organic: { ...organic, reached: reachedOrganic, peopleClosed: closedOrganic, closeRate: safeDivide(closedOrganic, reachedOrganic || null) },
   });
 }

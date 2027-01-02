@@ -16,7 +16,23 @@ export type GhlLead = {
   lastCall: string | null;
   /** Day they bought the AI Store Unlock. */
   bought: string | null;
+  /** A US or Canada number: the only ones GHL can call. */
+  usa: boolean;
 };
+/** Caribbean countries that share +1. GHL blocks them: 88 of 88 calls failed Dec 31 - Jan 1. */
+const CARIBBEAN = new Set("242 246 264 268 284 345 441 473 649 658 664 721 758 767 784 809 829 849 868 869 876".split(" "));
+
+/** US and Canada numbers (+1, Caribbean left out). */
+export function isUsaNumber(phone: string | null | undefined): boolean {
+  const raw = (phone ?? "").trim();
+  const digits = raw.replace(/\D/g, "");
+  const national = digits.length === 11 && digits[0] === "1" ? digits.slice(1) : digits.length === 10 && !raw.startsWith("+") ? digits : null;
+  return national !== null && !CARIBBEAN.has(national.slice(0, 3));
+}
+
+/** Every lead, for the close rates, and US leads only, for the connection rate (user, 2027-01-01). */
+export type GhlConnection = { all: Map<string, ConnectionDay>; usa: Map<string, ConnectionDay> };
+
 type Count = { leads: number; connected: number };
 /** `total`, `paid` and `organic` are every lead; `paidOptIns` leaves the buyers out; `buyers` are by purchase day. */
 const KEYS = ["total", "paid", "organic", "paidOptIns", "buyers"] as const;

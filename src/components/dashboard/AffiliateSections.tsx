@@ -72,6 +72,8 @@ type SourceRates = {
   rate: number | null;
   peopleClosed: number | null;
   closeRate: number | null;
+  /** Everybody with a 1+ min call, any country (Bronson). */
+  reached?: number;
 };
 type ConnectionRateResponse = { trackingStart: string; buyers?: Pick<SourceRates, "optIns" | "connected" | "rate">; paidOptIns?: Pick<SourceRates, "optIns" | "connected" | "rate">; paid: SourceRates; organic: SourceRates };
 
@@ -195,9 +197,9 @@ export function AffiliateFunnelSections({ offer, range, metrics, goals }: Props)
             ...(offer === "bronson"
               ? [
                   {
-                    title: "Connection Rate (Buyers, Paid)",
+                    title: "Connection Rate USA (Buyers, Paid)",
                     value: connectionRate?.buyers?.rate,
-                    formula: "Low ticket buyers with a 1+ min call since buying ÷ low ticket buyers, from GHL.",
+                    formula: "Low ticket buyers with a 1+ min call since buying ÷ low ticket buyers, US and Canada numbers only, from GHL.",
                     status: kpiStatus(connectionRate?.buyers?.rate, goals?.connectionRate?.min, "higher"),
                     goal: kpiLabel(goals?.connectionRate?.min, "higher", "percent"),
                     inputs: [
@@ -208,9 +210,9 @@ export function AffiliateFunnelSections({ offer, range, metrics, goals }: Props)
                 ]
               : []),
             {
-              title: offer === "bronson" ? "Connection Rate (Opt-Ins, Paid)" : "Connection Rate (Paid)",
+              title: offer === "bronson" ? "Connection Rate USA (Opt-Ins, Paid)" : "Connection Rate (Paid)",
               value: paidOptIns?.rate,
-              formula: offer === "bronson" ? "Paid opt-ins with a 1+ min call ÷ paid opt-ins. Buyers not included." : "Paid leads with a 1+ min call ÷ paid opt-ins.",
+              formula: offer === "bronson" ? "Paid opt-ins with a 1+ min call ÷ paid opt-ins, US and Canada numbers only. Buyers not included." : "Paid leads with a 1+ min call ÷ paid opt-ins.",
               status: kpiStatus(paidOptIns?.rate, goals?.connectionRate?.min, "higher"),
               goal: kpiLabel(goals?.connectionRate?.min, "higher", "percent"),
               inputs: [
@@ -219,9 +221,9 @@ export function AffiliateFunnelSections({ offer, range, metrics, goals }: Props)
               ],
             },
             {
-              title: offer === "bronson" ? "Connection Rate (Opt-Ins, Organic)" : "Connection Rate (Organic)",
+              title: offer === "bronson" ? "Connection Rate USA (Opt-Ins, Organic)" : "Connection Rate (Organic)",
               value: connectionRate?.organic.rate,
-              formula: "Organic leads with a 1+ min call ÷ organic opt-ins.",
+              formula: offer === "bronson" ? "Organic leads with a 1+ min call ÷ organic opt-ins, US and Canada numbers only." : "Organic leads with a 1+ min call ÷ organic opt-ins.",
               status: kpiStatus(connectionRate?.organic.rate, goals?.connectionRate?.min, "higher"),
               goal: kpiLabel(goals?.connectionRate?.min, "higher", "percent"),
               inputs: [
@@ -258,7 +260,7 @@ export function AffiliateFunnelSections({ offer, range, metrics, goals }: Props)
               goal: kpiLabel(goals?.closeRateLowTicket?.min, "higher", "percent"),
               inputs: [
                 { label: "People Closed", value: connectionRate?.paid.peopleClosed },
-                { label: "Connected", value: connectionRate?.paid.connected },
+                { label: "Connected", value: connectionRate?.paid.reached ?? connectionRate?.paid.connected },
               ],
             },
             {
@@ -269,7 +271,7 @@ export function AffiliateFunnelSections({ offer, range, metrics, goals }: Props)
               goal: kpiLabel(goals?.closeRateLowTicket?.min, "higher", "percent"),
               inputs: [
                 { label: "People Closed", value: connectionRate?.organic.peopleClosed },
-                { label: "Connected", value: connectionRate?.organic.connected },
+                { label: "Connected", value: connectionRate?.organic.reached ?? connectionRate?.organic.connected },
               ],
             },
           ]}

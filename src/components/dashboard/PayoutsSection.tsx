@@ -85,6 +85,7 @@ export function PayoutsSection({
   const alsoOff = data
     ? [
         data.fees ? `${money(data.fees)} processing and financing fees` : null,
+        data.refunds ? `${money(data.refunds)} refunds and chargebacks` : null,
         data.expenses ? `${money(data.expenses)} monthly bills` : null,
       ].filter(Boolean)
     : [];

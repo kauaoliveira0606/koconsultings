@@ -24,6 +24,7 @@ import {
   bronsonSalesManagerCutByDay,
   type DailyOfferRow,
 } from "@/lib/agency";
+import { withRefunds } from "@/lib/refund-split";
 import { DEAL_FEE_RATES } from "@/lib/deal-fee-rates";
 import { getFinancedHighTicketCashByDay } from "@/lib/deal-fees";
 import {
@@ -75,7 +76,7 @@ export async function GET(request: NextRequest) {
   // table, per the client — no EOD Closer / Affiliate EOD blending.
   // Bronson's low ticket is true (portal-attributed) cash, not the logged
   // figure — same as the metrics route.
-  const bronsonRows = withDealFees(
+  const bronsonRows = withRefunds(withDealFees(
     withAttributedLowTicket(
       withBronsonActualCommissions(
         buildDailyOfferRows(
@@ -90,7 +91,7 @@ export async function GET(request: NextRequest) {
     ),
     bronsonFinanced,
     DEAL_FEE_RATES.bronson
-  );
+  ), bronsonMarketing);
   // Aaron: 70% paid / 30% organic profit, logged cash (same as the metrics route).
   // Andy has no data connected yet; Aval is no longer a client.
   // Bills ($1K baseline for months with none entered) split 50/50, outside the 70/30.
