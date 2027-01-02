@@ -5,7 +5,7 @@ import { getWhopPayments } from "@/lib/bronson-whop";
 import { whopCashByDay, whopCashFields, type WhopCashDay } from "@/lib/bronson-whop-cash";
 import { buildLeadSourceLookup, isPaidSource, normalizeEmail } from "./lead-source-lookup";
 import { rowEasternDate } from "./live-cash";
-import { affiliateDay } from "@/lib/affiliate-payouts";
+import { affiliateDay, bronsonLoggedCash } from "@/lib/affiliate-payouts";
 import { HIGH_TICKET_OVER, highTicketDays, NO_HIGH_TICKET, typedTooSmall } from "@/lib/high-ticket-days";
 import { cortanaData, type CortanaData, getCortanaDays } from "@/lib/cortana-data";
 import { FRONT_END_FROM, frontEndCashByDay } from "@/lib/front-end-metrics";
@@ -1051,7 +1051,7 @@ export async function getBronsonAffiliatePcn(): Promise<BronsonAffiliatePcnRow[]
       leadPhone: (f["Phone Number"] as string) ?? null,
       software: (f["Which software"] as string) ?? null,
       plan: (f["Plan?"] as string) ?? null,
-      cpaCash: parseNumericText(f["CPA (Payout / Cash Collected)"]),
+      cpaCash: bronsonLoggedCash((f["Which software"] as string) ?? null, parseNumericText(f["CPA (Payout / Cash Collected)"])),
       createdTime: r.createdTime,
     };
   });

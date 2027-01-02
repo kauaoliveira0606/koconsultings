@@ -2,7 +2,7 @@ import { airtableListAll, airtableListAllIncremental } from "./client";
 import { listClawbacks, type Clawback, type ClawbacksTable } from "./clawbacks";
 import { parseDateOnly, parseNumericText } from "./parse";
 import { isDateInRange, toEasternDateOnly, type ResolvedRange } from "@/lib/date-range";
-import { AFFILIATE_COMMISSION_RATE, aaronPcnSoftware, isSelfCheckout, payout } from "@/lib/affiliate-payouts";
+import { AFFILIATE_COMMISSION_RATE, aaronPcnSoftware, bronsonLoggedCash, isSelfCheckout, paidFromPcn, payout } from "@/lib/affiliate-payouts";
 import { hasNoSetter } from "@/lib/high-ticket-commission";
 import { attributionWaitDays, brandMatcher } from "@/lib/attribution";
 import { staleWhileRevalidate } from "@/lib/swr-cache";
@@ -22,7 +22,8 @@ import { DEAL_FEE_RATES, type DealFeeRates } from "@/lib/deal-fee-rates";
  *                     n8n Base44/Wix Attribution Collector; sub_id_2 = the rep).
  *  - Submitted cash = what the rep logged themselves in "Affiliate PCN".
  * Always attributed cash, never the PCN (user, 2027-01-02, both offers). Tools the portal
- * table doesn't have come from the partner sites (`partnerSales`).
+ * table doesn't have come from the partner sites (`partnerSales`). LLC, Business Banking and
+ * Constant Contact have no feed: what the rep logged on the PCN is the attributed sale.
  *
  * High ticket ("Post Call Note"): closer 10%, setter 5% of cash collected
  * after fees: the offer's processing rate on every deal (2.5%), plus
@@ -63,6 +64,8 @@ export type CommissionsOffer = {
   leadsTableId?: string;
   /** The tool a PCN is for. Bronson's "Which software" when left out. */
   pcnSoftware?: (fields: Record<string, unknown>, cash: number | null) => string;
+  /** What a logged deal is worth, when reps type an amount the tool doesn't pay. */
+  loggedCash?: (software: string | null, cash: number | null) => number | null;
   /** Tools the attribution rate counts. Every tool when left out. */
   attributionBrands?: string[];
   /** Sales from a partner site the portal table doesn't have. Each goes to the rep who logged it. */
@@ -99,6 +102,7 @@ export const COMMISSIONS_OFFERS = {
         2 * 24 * 60 * 60,
       ),
     partnerSalesFrom: "2027-01-01",
+    loggedCash: bronsonLoggedCash,
     attributionBrands: ["base44"],
   },
   aval: {
@@ -400,14 +404,15 @@ async function partnerRecords(offer: CommissionsOffer, pcn: PcnRecord[]): Promis
   const deals = pcn.flatMap(({ fields: f, createdTime }) => {
     const rep = text(f[offer.affiliatePcnRepField]);
     const date = rowEasternDate(f.Date, createdTime);
-    if (!rep || !date || isSelfCheckout(rep)) return [];
+    if (!date) return [];
     const logged = parseNumericText(f[offer.affiliatePcnCashField]);
     const software = offer.pcnSoftware?.(f, logged) ?? text(f["Which software"]);
     const brand = normalizeBrand(software);
-    return [{ date, rep, brand, cash: payout({ software, plan: text(f["Plan?"]), leadPhone: text(f["Phone Number"] ?? f["Phone number"]), cpaCash: logged }) }];
+    return [{ date, rep: isSelfCheckout(rep) ? null : rep, brand, fromPcn: paidFromPcn(software), cash: payout({ software, plan: text(f["Plan?"]), leadPhone: text(f["Phone Number"] ?? f["Phone number"]), cpaCash: logged }) }];
   });
   const from = offer.partnerSalesFrom ?? "";
-  const sales = assignPartnerSales(await offer.partnerSales(), deals, attributionWaitDays).filter((s) => s.date >= from);
+  const closed = deals.flatMap((d) => (d.rep && !d.fromPcn ? [{ ...d, rep: d.rep }] : []));
+  const sales = [...assignPartnerSales(await offer.partnerSales(), closed, attributionWaitDays), ...deals.filter((d) => d.fromPcn && d.cash > 0)].filter((s) => s.date >= from);
   return sales.map((s) => ({
     fields: { Date: s.date, Brand: s.brand, "Shared ID": s.rep ?? UNASSIGNED_SHARED_ID, Purchases: 1, Commission: s.cash },
   }));
@@ -507,7 +512,7 @@ async function computeCommissions(
     if (!rep || !date || isSelfCheckout(rep)) continue;
     const logged = parseNumericText(f[offer.affiliatePcnCashField]);
     const software = offer.pcnSoftware ? offer.pcnSoftware(f, logged) : text(f["Which software"]);
-    const cash = logged ?? 0;
+    const cash = offer.loggedCash?.(software, logged) ?? logged ?? 0;
     const email = normalizeEmail(f["lead email"] ?? f["Lead Email"]);
     const source = paidSplit ? leadSource(email) : "organic";
 

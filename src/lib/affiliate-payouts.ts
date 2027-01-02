@@ -73,8 +73,9 @@ export type PcnDeal = {
   cpaCash: number | null;
 };
 
-/** GoHighLevel's payout: the only tool that pays this much. */
-const GHL_PAYOUT = 130;
+/** What GoHighLevel's partner site pays each account (user, 2027-01-02: Bronson's is 120). */
+export const GHL_PAYOUT = { bronson: 120, aaron: 130 };
+type PayoutOffer = keyof typeof GHL_PAYOUT;
 
 /**
  * Which tool an Aaron PCN is for. The form got "Which affiliate?" on Dec 29; blank before
@@ -82,14 +83,14 @@ const GHL_PAYOUT = 130;
  */
 export const aaronPcnSoftware = (fields: Record<string, unknown>, cash: number | null): string => {
   const typed = [fields["Which affiliate?"], fields["Which Software"]].find((v): v is string => typeof v === "string" && !!v.trim());
-  return typed ?? (cash === GHL_PAYOUT ? "GoHighLevel" : "Base44");
+  return typed ?? (cash === GHL_PAYOUT.aaron ? "GoHighLevel" : "Base44");
 };
 
 /** What a deal pays. Tools without a set rate (Wix, LLC, Business Banking) keep the PCN's amount. */
-export function payout(d: Pick<PcnDeal, "software" | "plan" | "leadPhone" | "cpaCash">): number {
+export function payout(d: Pick<PcnDeal, "software" | "plan" | "leadPhone" | "cpaCash">, offer: PayoutOffer = "bronson"): number {
   switch (softwareColumn(d.software)) {
     case "GoHighLevel":
-      return GHL_PAYOUT;
+      return GHL_PAYOUT[offer];
     case "Constant Contact":
       return 200;
     case "Base44":
@@ -100,6 +101,13 @@ export function payout(d: Pick<PcnDeal, "software" | "plan" | "leadPhone" | "cpa
       return d.cpaCash ?? 0;
   }
 }
+
+/** No partner site feed tells us about these sales, so the rep's PCN is what they are paid on (user, 2027-01-02). */
+export const paidFromPcn = (software: string | null) => ["Constant Contact", "LLC", "Business Banking"].includes(softwareColumn(software) ?? "");
+
+/** What a Bronson PCN is worth: reps type GoHighLevel at 130, it pays 120. */
+export const bronsonLoggedCash = (software: string | null, cash: number | null) =>
+  cash && softwareColumn(software) === "GoHighLevel" ? GHL_PAYOUT.bronson : cash;
 
 /** Filled from the PCN every day, zeros included. */
 const AUTOMATIC = ["GoHighLevel", "Base44", "Wix Domain", "Shopify", "Constant Contact"];
@@ -120,10 +128,10 @@ export const isPaidDeal = (d: Pick<PcnDeal, "leadEmail" | "leadPhone">, paid: Se
  * One day's affiliate columns. `paid` is every email and 10-digit phone known to be a paid
  * lead; anyone else is organic, the same rule the leads follow.
  */
-export function affiliateDay(pcn: PcnDeal[], date: string, paid: Set<string>): { live: Record<string, number>; typed: Record<string, number | null> } {
+export function affiliateDay(pcn: PcnDeal[], date: string, paid: Set<string>, offer: PayoutOffer = "bronson"): { live: Record<string, number>; typed: Record<string, number | null> } {
   const deals = pcn.filter((d) => d.date === date);
   const isPaid = (d: PcnDeal) => isPaidDeal(d, paid);
-  const cash = (list: PcnDeal[]) => Math.round(list.reduce((n, d) => n + payout(d), 0) * 100) / 100;
+  const cash = (list: PcnDeal[]) => Math.round(list.reduce((n, d) => n + payout(d, offer), 0) * 100) / 100;
   const live: Record<string, number> = {};
   for (const [side, list] of [["Paid", deals.filter(isPaid)], ["Organic", deals.filter((d) => !isPaid(d))]] as const) {
     live[`Affiliate – Sales (${side})`] = list.length;

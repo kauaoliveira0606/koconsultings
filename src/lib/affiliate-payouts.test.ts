@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { affiliateDay, isSelfCheckout, payout, shopifyPayout, type PcnDeal } from "./affiliate-payouts";
+import { affiliateDay, bronsonLoggedCash, isSelfCheckout, paidFromPcn, payout, shopifyPayout, type PcnDeal } from "./affiliate-payouts";
 
 const deal = (o: Partial<PcnDeal>): PcnDeal => ({ id: Math.random().toString(), date: "2026-12-31", repName: null, leadName: null, leadEmail: "a@x.com", leadPhone: null, software: null, plan: "Monthly", cpaCash: null, ...o });
 
@@ -15,13 +15,20 @@ describe("affiliate payouts", () => {
   });
 
   it("uses the set rates over what was typed, and the PCN's amount where there is none", () => {
-    expect(payout(deal({ software: "GoHighLevel", cpaCash: 13 }))).toBe(130);
+    expect(payout(deal({ software: "GoHighLevel", cpaCash: 13 }))).toBe(120);
+    expect(payout(deal({ software: "GoHighLevel", cpaCash: 13 }), "aaron")).toBe(130);
+    expect([bronsonLoggedCash("GoHighLevel", 130), bronsonLoggedCash("GoHighLevel", null), bronsonLoggedCash("Base44", 130)]).toEqual([120, null, 130]);
     expect(payout(deal({ software: "Base44", cpaCash: 222 }))).toBe(225);
     expect(payout(deal({ software: "Base44", plan: "Yearly (Base = Builder)" }))).toBe(275);
     expect(payout(deal({ software: "Constant Contact" }))).toBe(200);
     expect(payout(deal({ software: "Shopify", leadPhone: "+1 604 555 0100", cpaCash: 90 }))).toBe(81);
     expect(payout(deal({ software: "Shopify", cpaCash: 45 }))).toBe(45);
     expect(payout(deal({ software: "Wix (Domain Only)", cpaCash: 75 }))).toBe(75);
+  });
+
+  it("pays LLC, Business Banking and Constant Contact from the PCN, both forms' names", () => {
+    expect(["NWRA LLC", "LLC (NWRA)", "Business Banking (revolut)", "Revolut (Business Banking)", "Constant Contact"].every(paidFromPcn)).toBe(true);
+    expect(["Base44", "GoHighLevel", "Shopify", "Wix (Domain Only)", null].some(paidFromPcn)).toBe(false);
   });
 
   it("leaves self checkout deals out of commission", () => {
@@ -40,7 +47,7 @@ describe("affiliate payouts", () => {
     ];
     const { live, typed } = affiliateDay(pcn, "2026-12-31", new Set(["p@x.com", "5551234567"]));
     expect(live).toMatchObject({
-      "Affiliate – Sales (Paid)": 3, "Affiliate – Cash Collected (Paid)": 555, "Affiliate – Sales (Organic)": 2, "Affiliate – People Sold (Organic)": 1, "Affiliate – Cash Collected (Organic)": 125,
+      "Affiliate – Sales (Paid)": 3, "Affiliate – Cash Collected (Paid)": 545, "Affiliate – Sales (Organic)": 2, "Affiliate – People Sold (Organic)": 1, "Affiliate – Cash Collected (Organic)": 125,
       "Base44 – Signups": 1, "Base44 – Total Cash": 225, "Wix Domain – Total Cash": 75, "Shopify – Signups": 0,
     });
     expect(typed).toEqual({ "LLC – Signups": 1, "LLC – Total Cash": 50, "Business Banking – Signups": null, "Business Banking – Total Cash": null });

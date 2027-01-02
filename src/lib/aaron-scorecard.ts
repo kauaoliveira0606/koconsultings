@@ -55,7 +55,7 @@ export async function aaronLiveColumns(): Promise<Columns> {
   const put = (date: string, fields: Record<string, number | null>) =>
     out.set(date, { ...out.get(date), ...(Object.fromEntries(Object.entries(fields).filter(([, v]) => v !== null)) as Record<string, number>) });
   for (const date of new Set(affiliate?.deals.map((d) => d.date))) {
-    if (date && date >= FRONT_END_FROM) put(date, aaronColumns(affiliateDay(affiliate!.deals, date, affiliate!.paid).live));
+    if (date && date >= FRONT_END_FROM) put(date, aaronColumns(affiliateDay(affiliate!.deals, date, affiliate!.paid, "aaron").live));
   }
   for (const [date, fields] of high) put(date, fields);
   for (const [date, day] of cortana) put(date, cortanaFields(day, true));
@@ -69,7 +69,7 @@ export async function aaronScorecardDays(now = new Date()): Promise<DayValues[]>
   const launched = [...data.days].filter(([, d]) => d.orders > 0).map(([d]) => d).sort()[0];
   const out: DayValues[] = [];
   for (let date = FRONT_END_FROM; date <= today; date = addDaysToDateString(date, 1)) {
-    const affiliate = affiliateDay(deals, date, paid);
+    const affiliate = affiliateDay(deals, date, paid, "aaron");
     const stats = launched && date >= launched ? frontEndStats(data, { start: date, end: date }) : null;
     const day = cortana.get(date);
     out.push({
