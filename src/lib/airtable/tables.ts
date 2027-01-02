@@ -149,6 +149,8 @@ export type MarketingDailyMetricRow = {
   bronsonAiChurned: number | null;
   /** Templates and SOPs sold on Whop. Bronson only, straight from Whop (no form field). */
   addOnCashPaid: number | null;
+  /** Bronson's low ticket (the $20 front end and its bumps), already inside addOnCashPaid. */
+  frontEndCash?: number | null;
   addOnCashOrganic: number | null;
 };
 

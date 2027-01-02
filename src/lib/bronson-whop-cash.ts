@@ -8,7 +8,8 @@ import { FRONT_END_FROM } from "./front-end-metrics";
 import { BRONSON_AI_PRODUCT, isAddOn, type WhopPayment } from "./bronson-whop";
 
 export type Split = { paid: number; organic: number };
-export type WhopCashDay = { addOns: Split; ai: Split };
+/** `frontEnd` is the low ticket part of `addOns.paid`. */
+export type WhopCashDay = { addOns: Split; ai: Split; frontEnd?: number };
 
 /** The AI Store Unlock and its two order bumps, sold on ecom-mba.com/ai. */
 const FRONT_END_PRODUCTS = new Set(["prod_4slnc1gAIQBJb", "prod_Gy0gMHKMg1ccB", "prod_p8iB7r8Q275YM"]);
@@ -21,7 +22,7 @@ const FRONT_END_PRODUCTS = new Set(["prod_4slnc1gAIQBJb", "prod_Gy0gMHKMg1ccB", 
  */
 export function whopCashByDay(payments: WhopPayment[], leads: LeadSourceLookup, lowTicket: Map<string, number> = new Map()): Map<string, WhopCashDay> {
   const byDay = new Map<string, WhopCashDay>();
-  for (const [date, cash] of lowTicket) if (cash > 0) byDay.set(date, { addOns: { paid: cash, organic: 0 }, ai: { paid: 0, organic: 0 } });
+  for (const [date, cash] of lowTicket) if (cash > 0) byDay.set(date, { addOns: { paid: cash, organic: 0 }, ai: { paid: 0, organic: 0 }, frontEnd: cash });
   for (const p of payments) {
     const frontEnd = FRONT_END_PRODUCTS.has(p.productId) && p.date >= FRONT_END_FROM;
     if (frontEnd && lowTicket.has(p.date)) continue;
@@ -32,6 +33,7 @@ export function whopCashByDay(payments: WhopPayment[], leads: LeadSourceLookup, 
     const paid = frontEnd || isPaidSource(lookupSource(leads, p.email));
     const side = paid ? "paid" : "organic";
     day[kind][side] = Math.round((day[kind][side] + cash) * 100) / 100;
+    if (frontEnd) day.frontEnd = Math.round(((day.frontEnd ?? 0) + cash) * 100) / 100;
     byDay.set(p.date, day);
   }
   return byDay;
@@ -49,6 +51,7 @@ export function whopCashFields(day: WhopCashDay, form: AiCash) {
   return {
     addOnCashPaid: day.addOns.paid,
     addOnCashOrganic: day.addOns.organic,
+    ...(day.frontEnd ? { frontEndCash: day.frontEnd } : {}),
     ...(whopAi > (form.bronsonAiCash ?? 0)
       ? { bronsonAiCash: whopAi, bronsonAiCashPaid: day.ai.paid, bronsonAiCashOrganic: day.ai.organic }
       : {}),

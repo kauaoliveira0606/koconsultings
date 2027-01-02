@@ -72,6 +72,8 @@ describe("bronson whop", () => {
     const unlock = { id: "prod_4slnc1gAIQBJb", title: "AI Store Unlock" };
     const at = (date: string) => ({ ...pay({ product: unlock, usd_total: 20.01 })!, date });
     const days = whopCashByDay([at("2027-01-01"), at("2027-01-02")], new Map(), new Map([["2027-01-01", 49], ["2027-01-03", 20]]));
+    expect(Object.fromEntries([...days].map(([d, v]) => [d, v.frontEnd]))).toEqual({ "2027-01-01": 49, "2027-01-02": 20.01, "2027-01-03": 20 });
+    expect(whopCashFields(days.get("2027-01-01")!, { bronsonAiCash: null, bronsonAiCashPaid: null, bronsonAiCashOrganic: null }).frontEndCash).toBe(49);
     expect(Object.fromEntries([...days].map(([d, v]) => [d, v.addOns.paid]))).toEqual({ "2027-01-01": 49, "2027-01-02": 20.01, "2027-01-03": 20 });
   });
 });

@@ -101,6 +101,8 @@ export async function GET(request: NextRequest) {
   const aiCash = sum(inRangeMarketing.map((r) => r.bronsonAiCash));
   const addOnCashPaid = sum(inRangeMarketing.map((r) => r.addOnCashPaid));
   const addOnCashOrganic = sum(inRangeMarketing.map((r) => r.addOnCashOrganic));
+  // Low ticket, already inside addOnCashPaid: only for showing it apart from the templates.
+  const frontEndCash = sum(inRangeMarketing.map((r) => r.frontEndCash ?? null));
   const whopCash = (aiCash ?? 0) + (addOnCashPaid ?? 0) + (addOnCashOrganic ?? 0);
   const whopCashPaid = (aiCashPaid ?? 0) + (addOnCashPaid ?? 0);
   const totalCashCollected =
@@ -429,6 +431,7 @@ export async function GET(request: NextRequest) {
 
     webinar,
     bronsonAi,
+    frontEndCash,
     addOnCashPaid,
     addOnCashOrganic,
     attributedCashLowTicket,

@@ -3,6 +3,8 @@ import { formatStatValue } from "@/lib/format";
 type Cash = number | null | undefined;
 
 export type RevenueBreakdownProps = {
+  /** Bronson's low ticket front end, paid traffic only. The column hides when left out. */
+  frontEndPaid?: Cash;
   lowTicketOrganic: Cash;
   lowTicketPaid: Cash;
   highTicketOrganic: Cash;
@@ -63,8 +65,8 @@ function Footer({ rows }: { rows: [string, Cash][] }) {
 
 const PANEL =
   "flex flex-col rounded-lg border border-[var(--panel-border)] bg-[var(--panel-bg)] backdrop-blur-sm";
-const GRID: Record<number, string> = { 2: "lg:grid-cols-2", 3: "lg:grid-cols-3", 4: "lg:grid-cols-2", 5: "lg:grid-cols-2 xl:grid-cols-5" };
-const SPAN: Record<number, string> = { 2: "lg:col-span-2", 3: "lg:col-span-3", 4: "lg:col-span-2", 5: "lg:col-span-2 xl:col-span-5" };
+const GRID: Record<number, string> = { 2: "lg:grid-cols-2", 3: "lg:grid-cols-3", 4: "lg:grid-cols-2", 5: "lg:grid-cols-3" };
+const SPAN: Record<number, string> = { 2: "lg:col-span-2", 3: "lg:col-span-3", 4: "lg:col-span-2", 5: "" };
 
 const PANEL_TITLE =
   "border-b border-[var(--panel-border)] px-4 py-2 text-xs font-semibold uppercase tracking-wide text-[var(--text-strong)]";
@@ -75,6 +77,7 @@ const PANEL_TITLE =
  * Metrics form's own Paid / Organic split.
  */
 export function RevenueBreakdown({
+  frontEndPaid,
   lowTicketOrganic,
   lowTicketPaid,
   highTicketOrganic,
@@ -93,13 +96,24 @@ export function RevenueBreakdown({
   const showAi = aiOrganic !== undefined || aiPaid !== undefined;
   const showTemplates = templatesOrganic !== undefined || templatesPaid !== undefined;
   const showVip = vipOrganic !== undefined || vipPaid !== undefined;
-  const parts = ["Affiliate", "HT", showVip ? "VIP" : null, showAi ? "AI" : null, showTemplates ? "Templates" : null].filter(Boolean).join(" + ");
-  const panels = 2 + (showVip ? 1 : 0) + (showAi ? 1 : 0) + (showTemplates ? 1 : 0);
+  const showFrontEnd = frontEndPaid !== undefined;
+  const parts = [showFrontEnd ? "LT" : null, "Affiliate", "HT", showVip ? "VIP" : null, showAi ? "AI" : null, showTemplates ? "Templates" : null].filter(Boolean).join(" + ");
+  const panels = 2 + (showFrontEnd ? 1 : 0) + (showVip ? 1 : 0) + (showAi ? 1 : 0) + (showTemplates ? 1 : 0);
   const organic = addCash(lowTicketOrganic, highTicketOrganic, vipOrganic, pastCash ? pastCash - (pastCashPaid ?? 0) : null, aiOrganic, templatesOrganic);
-  const paid = addCash(lowTicketPaid, highTicketPaid, vipPaid, pastCashPaid, aiPaid, templatesPaid);
+  const paid = addCash(frontEndPaid, lowTicketPaid, highTicketPaid, vipPaid, pastCashPaid, aiPaid, templatesPaid);
   return (
     <div>
       <div className={`grid grid-cols-1 gap-4 ${GRID[panels]}`}>
+        {showFrontEnd ? (
+          <div className={PANEL}>
+            <div className={PANEL_TITLE}>Low Ticket</div>
+            <div className="flex flex-1 divide-x divide-[var(--panel-border)]">
+              <Cell label="Paid" value={frontEndPaid} tone="paid" />
+            </div>
+            <Footer rows={[["Low ticket total", frontEndPaid]]} />
+          </div>
+        ) : null}
+
         <div className={PANEL}>
           <div className={PANEL_TITLE}>Affiliate</div>
           <div className="flex flex-1 divide-x divide-[var(--panel-border)]">
