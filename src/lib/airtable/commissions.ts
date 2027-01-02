@@ -342,9 +342,11 @@ const sharePeriodKey = (date: string) => `${date.slice(0, 7)}-${date.slice(8, 10
 
 export async function getCommissions(
   offer: CommissionsOffer,
-  range: ResolvedRange
+  range: ResolvedRange,
+  /** False skips the clawbacks read, which is never cached: for callers that only need deals and rep commission. */
+  withClawbacks = true
 ): Promise<CommissionsResponse> {
-  return (await computeCommissions(offer, range, true)).response;
+  return (await computeCommissions(offer, range, withClawbacks)).response;
 }
 
 /**

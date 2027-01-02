@@ -21,7 +21,8 @@ import { base44CallsTracked, highTicketBookings, isBase44Close } from "@/lib/bro
 import { applyWorkingHours, dedupeByPhone } from "@/lib/sales-team-metrics";
 import { BRANDS, FROM } from "../attribution/route";
 import { CONNECTION_TRACKING_START } from "../connection-rate/route";
-import { weeklyScorecardRoute } from "@/lib/weekly-scorecard-route";
+import { netCostsLoader } from "@/lib/net-roas";
+import { weeklyScorecardRoute, type NetRoasMode } from "@/lib/weekly-scorecard-route";
 
 export const revalidate = 60;
 
@@ -51,7 +52,8 @@ async function loadScorecard() {
     console.error("Front end scorecard rows", err);
     return null;
   });
-  return async (weekStart: string | null) => {
+  const netCosts = netCostsLoader("bronson", marketing);
+  return async (weekStart: string | null, netRoas: NetRoasMode) => {
     const payload = await buildWeeklyScorecard(marketing, leads, eod, closer, weekStart, new Date(), goals, {
       pcn: pcn.filter(isBase44Close),
       connected,
@@ -62,6 +64,7 @@ async function loadScorecard() {
       attribution: { portal, pcn, brands: BRANDS, dataFloor: FROM },
       connectionTrackingStart: CONNECTION_TRACKING_START,
       layout: BRONSON_SCORECARD_LAYOUT,
+      netCosts: netRoas === "off" ? undefined : (sunday) => netCosts(sunday, netRoas === "week"),
       leadsByDay,
       connectionByDay,
     });

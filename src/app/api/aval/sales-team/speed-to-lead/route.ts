@@ -5,6 +5,7 @@ import { getAvalSpeedToLead } from "@/lib/airtable/tables-aval";
 import type { SpeedToLeadRow } from "@/lib/airtable/tables";
 import {
   applyWorkingHours,
+  AVAL_WORK_END_HOUR_ET,
   avgSpeedToLead,
   dedupeByPhone,
   leadsCalledSummary,
@@ -21,7 +22,7 @@ export const revalidate = 60;
  * working hours (9am–11pm ET), so an overnight opt-in's clock starts at 9am.
  */
 function summarize(rows: SpeedToLeadRow[], range: ResolvedRange) {
-  const inRange = applyWorkingHours(dedupeByPhone(rows))
+  const inRange = applyWorkingHours(dedupeByPhone(rows), AVAL_WORK_END_HOUR_ET)
     .filter((r) => isDateInRange(toEasternDateOnly(r.createdAt), range))
     // newest opt-in first
     .sort((a, b) => (b.createdAt ?? "").localeCompare(a.createdAt ?? ""));

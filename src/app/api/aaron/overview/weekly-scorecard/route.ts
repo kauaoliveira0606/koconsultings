@@ -19,7 +19,8 @@ import { getAaronGoals } from "@/lib/goals-aaron";
 import { AARON_FRONT_END_METRICS, frontEndScorecardGroup } from "@/lib/front-end-metrics";
 import { AARON_CONNECTION_FROM, getGhlConnection } from "@/lib/ghl-connection";
 import { BRANDS, DATA_FLOOR } from "../attribution/route";
-import { weeklyScorecardRoute } from "@/lib/weekly-scorecard-route";
+import { netCostsLoader } from "@/lib/net-roas";
+import { weeklyScorecardRoute, type NetRoasMode } from "@/lib/weekly-scorecard-route";
 
 export const revalidate = 60;
 
@@ -53,9 +54,11 @@ async function loadScorecard() {
     console.error("Aaron front end scorecard rows", err);
     return null;
   });
-  return async (weekStart: string | null) => {
+  const netCosts = netCostsLoader("aaron", marketing);
+  return async (weekStart: string | null, netRoas: NetRoasMode) => {
     const payload = await buildWeeklyScorecard(marketing, leads, eod, closer, weekStart, new Date(), goals, {
       layout: AARON_SCORECARD_LAYOUT,
+      netCosts: netRoas === "off" ? undefined : (sunday) => netCosts(sunday, netRoas === "week"),
       pcn: pcn.filter((r) => isBase44Close({ software: r.brand })),
       connected,
       closes: { deals: closedDeals(pcn), tagged: false },

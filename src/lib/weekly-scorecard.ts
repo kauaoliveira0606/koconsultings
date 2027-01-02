@@ -1,4 +1,5 @@
 import { isYearlyPlan } from "./plan";
+import type { NetCosts } from "./net-roas";
 import type { RowPlan } from "./scorecard-targets";
 import type { ConnectionDay } from "./connection-rate";
 import type { StatFormat } from "./format";
@@ -202,6 +203,8 @@ export type ScorecardExtras = {
   connectionByDay?: GhlConnection;
   /** Paid and organic leads per day from Cortana; wins over the Leads table on the days it has (Bronson). */
   leadsByDay?: LeadsByDay;
+  /** Fees and commissions on paid cash for the week given its Sunday (Net ROAS); without it that row is blank. */
+  netCosts?: (weekStart: string) => Promise<NetCosts>;
   /** Rows to show and their order; defaults to the full layout. */
   layout?: ScorecardLayout;
   pcn?: { date: string | null; plan: string | null }[];
@@ -400,6 +403,10 @@ const wCashPerBooking = (cash: (c: DayCtx) => number | null, src: BookingSource)
 const wSum = (pick: (c: DayCtx) => number | null) => (days: DayCtx[]) => sum(days.map(pick));
 const wAvg = (pick: (c: DayCtx) => number | null) => (days: DayCtx[]) => average(days.map(pick));
 
+/** Paid cash left after fees and commissions, per ad dollar. */
+const netRoas = (cash: number | null, costs: number | null | undefined, spend: number | null) =>
+  cash === null || costs == null ? null : roas(cash - costs, spend);
+
 type MetricSpec = {
   key: string;
   label: string;
@@ -416,6 +423,7 @@ function buildSpecs(
   weekAttribution: number | null,
   // Set only for offers that score attribution day by day (Aaron).
   dayAttribution: ((date: string) => number | null) | null = null,
+  netCosts: NetCosts | null = null,
 ): {
   emoji: string;
   title: string;
@@ -544,6 +552,15 @@ function buildSpecs(
           goalDirection: "higher",
           day: (c) => roas(dCashPaid(c), dAdSpend(c)),
           week: (days) => roas(sum(days.map(dCashPaid)), sum(days.map(dAdSpend))),
+        },
+        {
+          key: "netRoas",
+          label: "Net ROAS (After Fees + Commissions)",
+          format: "ratio",
+          goal: null,
+          goalDirection: null,
+          day: (c) => netRoas(dCashPaid(c), netCosts?.byDay.get(c.date), dSpendOrNull(c)),
+          week: (days) => netRoas(sum(days.map(dCashPaid)), netCosts?.week, wSpendOrNull(days)),
         },
         {
           key: "cpaLowTicket",
@@ -1818,6 +1835,7 @@ export const AARON_SCORECARD_LAYOUT: ScorecardLayout = [
       "totalCashOrganic",
       "adSpendMeta",
       "roasTotal",
+      "netRoas",
       "costPerLeadMeta",
     ],
   },
@@ -2195,7 +2213,7 @@ export async function buildWeeklyScorecard(
     : null;
 
   const specByKey = new Map(
-    buildSpecs(goals, weekAttribution, dayAttribution)
+    buildSpecs(goals, weekAttribution, dayAttribution, (await extras.netCosts?.(weekStart)) ?? null)
       .flatMap((g) => g.metrics)
       .map((spec) => [spec.key, spec])
   );

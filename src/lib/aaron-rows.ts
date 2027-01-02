@@ -24,7 +24,12 @@ export async function getAaronRows(billsByMonth?: Map<string, number>): Promise<
 
 /** Affiliate commission in a range, and the part of it from paid traffic. */
 export async function getAaronAffiliateCommission(range: ResolvedRange): Promise<{ total: number; paid: number }> {
-  const rows = (await getAaronRows()).filter((r) => isDateInRange(r.date, range));
+  return affiliateCommissionIn(await getAaronRows(), range);
+}
+
+/** Same, from rows already loaded. */
+export function affiliateCommissionIn(all: DailyOfferRow[], range: ResolvedRange): { total: number; paid: number } {
+  const rows = all.filter((r) => isDateInRange(r.date, range));
   const paid = rows.reduce((n, r) => n + r.salesTeamPayout!.paid - r.highTicketPayout!.paid, 0);
   const organic = rows.reduce((n, r) => n + r.salesTeamPayout!.organic - r.highTicketPayout!.organic, 0);
   return { total: paid + organic, paid };
