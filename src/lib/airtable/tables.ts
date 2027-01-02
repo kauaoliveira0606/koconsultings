@@ -6,6 +6,7 @@ import { whopCashByDay, whopCashFields, type WhopCashDay } from "@/lib/bronson-w
 import { buildLeadSourceLookup, isPaidSource, normalizeEmail } from "./lead-source-lookup";
 import { rowEasternDate } from "./live-cash";
 import { affiliateDay } from "@/lib/affiliate-payouts";
+import { highTicketDays } from "@/lib/high-ticket-days";
 import { cortanaData, type CortanaData, getCortanaDays } from "@/lib/cortana-data";
 import { FRONT_END_FROM, frontEndCashByDay } from "@/lib/front-end-metrics";
 import { BRONSON_BASE44_FROM } from "@/lib/bronson-funnel";
@@ -350,6 +351,9 @@ export function createAirtableTables(
     return new Map([...dates].map((d) => [d, affiliateDay(deals, d, paid).live]));
   }
 
+  /** Bronson's high ticket columns come from the Post Call Notes and Follow Up Payments since Dec 31, live. */
+  const getHighTicketDays = async () => (formOptions.includeWhopCash ? getBronsonHighTicketDays() : new Map<string, Record<string, number>>());
+
   /**
    * Marketing Daily Metrics rows, with VSL Views / Play Rate / Engagement Rate
    * filled from VTurb's "VSL Daily Stats" on days the form has no VSL numbers
@@ -361,13 +365,14 @@ export function createAirtableTables(
    * old refund columns only count on days that table has no row for.
    */
   async function getMarketingDailyMetrics(): Promise<MarketingDailyMetricRow[]> {
-    const [rawFormRecords, vslByDate, htVslByDate, refundsByDate, whopByDate, affiliateByDate, cortanaByDate, frontEndByDate] = await Promise.all([
+    const [rawFormRecords, vslByDate, htVslByDate, refundsByDate, whopByDate, affiliateByDate, highTicketByDate, cortanaByDate, frontEndByDate] = await Promise.all([
       airtableListAll<Record<string, unknown>>(baseId, tableIds.marketingDailyMetrics),
       getVslDailyStats(tableIds.vslDailyStats),
       getVslDailyStats(tableIds.htVslDailyStats),
       getRefundsByDate(),
       getWhopCash(),
       getAffiliateDays(),
+      getHighTicketDays(),
       // Ad spend live from Cortana, so today has it before the 4 AM fill.
       formOptions.includeWhopCash ? getCortanaDays() : new Map<string, { spend: number }>(),
       formOptions.frontEndCash?.() ?? new Map<string, number>(),
@@ -375,7 +380,7 @@ export function createAirtableTables(
     const formRecords = mergeSameDateRecords(rawFormRecords);
     const formDates = new Set(formRecords.map((r) => parseDateOnly(r.fields.Date)));
     const extraDates = new Set(
-      [...vslByDate.keys(), ...htVslByDate.keys(), ...refundsByDate.keys(), ...whopByDate.keys(), ...affiliateByDate.keys(), ...cortanaByDate.keys(), ...frontEndByDate.keys()].filter(
+      [...vslByDate.keys(), ...htVslByDate.keys(), ...refundsByDate.keys(), ...whopByDate.keys(), ...affiliateByDate.keys(), ...highTicketByDate.keys(), ...cortanaByDate.keys(), ...frontEndByDate.keys()].filter(
         (date) => !formDates.has(date)
       )
     );
@@ -386,8 +391,8 @@ export function createAirtableTables(
         fields: { Date: date } as Record<string, unknown>,
       })),
     ].map((r) => {
-      const affiliate = affiliateByDate.get(parseDateOnly(r.fields.Date) ?? "");
-      return affiliate ? { ...r, fields: { ...r.fields, ...affiliate } } : r;
+      const date = parseDateOnly(r.fields.Date) ?? "";
+      return { ...r, fields: { ...r.fields, ...affiliateByDate.get(date), ...highTicketByDate.get(date) } };
     });
 
     // The high ticket VSL has no form column: its numbers go on the first row
@@ -782,6 +787,7 @@ const POST_CALL_NOTE_TABLE_ID = "tbltiRXQvojxiTJaM";
 // in brackets gets reworded and tiers get added per base ("Mid tier ($3k)",
 // "OG Flagship ($5k)", "Flagship ($6.8k)").
 const HIGH_TICKET_TIER = /mid tier|flagship/i;
+const FOLLOW_UP_PAYMENT_TABLE_ID = "tblIv06rB4qG0msnZ";
 const CLOSED_OUTCOMES = ["Closed (PIF)", "Payment Plan"];
 
 export type PostCallNoteRow = {
@@ -1064,6 +1070,35 @@ export async function getBronsonAffiliateDeals(): Promise<{ deals: BronsonAffili
     return [normalizeEmail(p.email), phone.length >= 10 ? phone.slice(-10) : null].filter((v): v is string => v !== null);
   });
   return { deals: pcn.map((d) => ({ ...d, date: rowEasternDate(d.date, d.createdTime) })), paid: new Set(paid) };
+}
+
+/** High ticket cash, revenue and closes per Eastern day, on the same rows Live Cash Today counts. */
+export async function getBronsonHighTicketDays(): Promise<Map<string, Record<string, number>>> {
+  const [notes, followUps, { paid }] = await Promise.all([
+    airtableListAll<Record<string, unknown>>(BRONSON_BASE_ID, POST_CALL_NOTE_TABLE_ID),
+    airtableListAll<Record<string, unknown>>(BRONSON_BASE_ID, FOLLOW_UP_PAYMENT_TABLE_ID),
+    getBronsonAffiliateDeals(),
+  ]);
+  const isPaid = (email: unknown) => paid.has(normalizeEmail(typeof email === "string" ? email : null) ?? "-");
+  return highTicketDays(
+    [
+      ...notes.map(({ fields: f, createdTime }) => ({
+        date: rowEasternDate(f.Date, createdTime),
+        cash: parseNumericText(f["Cash Collected"]),
+        revenue: parseNumericText(f["Total Revenue"]),
+        closed: CLOSED_OUTCOMES.includes(String(f["Call Outcome"] ?? "")),
+        paid: isPaid(f["Email (Lead)"]),
+      })),
+      ...followUps.map(({ fields: f, createdTime }) => ({
+        date: rowEasternDate(f["Payment Collected Date"], createdTime),
+        cash: parseNumericText(f["Cash Collected"]),
+        revenue: null,
+        closed: false,
+        paid: isPaid(f["Lead Email"]),
+      })),
+    ],
+    FRONT_END_FROM,
+  );
 }
 
 // Bronson's high-ticket closer EOD. Sparse (only days with HT deal activity),

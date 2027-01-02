@@ -1,6 +1,6 @@
 /** Loads Bronson's front end numbers (see front-end-metrics.ts) and writes them to the Airtable Scorecard. */
 import { airtableListAll, airtableListFresh } from "@/lib/airtable/client";
-import { BRONSON_BASE_ID, BRONSON_TABLE_IDS, getBookings, getBronsonAffiliateDeals, getBronsonAffiliatePcn, getMarketingDailyMetrics, getPostCallNotes } from "@/lib/airtable/tables";
+import { BRONSON_BASE_ID, BRONSON_TABLE_IDS, getBookings, getBronsonAffiliateDeals, getBronsonAffiliatePcn, getBronsonHighTicketDays, getMarketingDailyMetrics, getPostCallNotes } from "@/lib/airtable/tables";
 import { AARON_BASE_ID, AARON_VISITORS_TABLE_ID } from "@/lib/airtable/tables-aaron";
 import { affiliateDay } from "@/lib/affiliate-payouts";
 import { getAdsDaily } from "@/lib/ads-cortana";
@@ -98,7 +98,7 @@ export async function syncFrontEndToScorecard(now = new Date()) {
     readCortana(),
     airtableListFresh<Record<string, unknown>>(BRONSON_BASE_ID, table, { filterByFormula: `NOT(IS_BEFORE({Date}, "${FRONT_END_FROM}"))` }),
   ]);
-  const [data, { deals, paid }] = await Promise.all([frontEndData(cortana), getBronsonAffiliateDeals()]);
+  const [data, { deals, paid }, highTicket] = await Promise.all([frontEndData(cortana), getBronsonAffiliateDeals(), getBronsonHighTicketDays()]);
   const today = easternDateString(now);
   const days: DayValues[] = cortana.days.map(([date, day]) => {
     const stats = frontEndStats(data, { start: date, end: date });
@@ -114,7 +114,7 @@ export async function syncFrontEndToScorecard(now = new Date()) {
         "Low Ticket – People Sold (Paid)": data.buyers.filter((b) => b.date === date).length,
         "Low Ticket – Cash Collected (Paid)": stats.cash,
       },
-      ads: { ...affiliate.typed, ...(date < today ? cortanaFields(day) : {}) },
+      ads: { ...affiliate.typed, ...highTicket.get(date), ...(date < today ? cortanaFields(day) : {}) },
     };
   });
   const plan = planSync(rows, days);
