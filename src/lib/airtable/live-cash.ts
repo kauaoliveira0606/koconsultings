@@ -19,6 +19,8 @@ export type LiveCashSource = {
   cashFields: string[];
   /** Drop repeat rows sharing this field's value (Ecom PCN double-submits). */
   dedupeField?: string;
+  /** Rows at or under this amount don't count. */
+  over?: number;
   /** The lead's email, to tell paid cash from organic. */
   emailField?: string;
 };
@@ -87,7 +89,7 @@ export async function sumSourceForRange(source: LiveCashSource, from: string, to
       amount = parseNumericText(r.fields[field]);
       if (amount !== null) break;
     }
-    if (!amount || amount <= 0) continue;
+    if (!amount || amount <= (source.over ?? 0)) continue;
     cash += amount;
     const email = source.emailField ? r.fields[source.emailField] : null;
     if (paidLeads?.has(normalizeEmail(typeof email === "string" ? email : null) ?? "-")) paidCash += amount;

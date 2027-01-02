@@ -6,7 +6,7 @@ import { whopCashByDay, whopCashFields, type WhopCashDay } from "@/lib/bronson-w
 import { buildLeadSourceLookup, isPaidSource, normalizeEmail } from "./lead-source-lookup";
 import { rowEasternDate } from "./live-cash";
 import { affiliateDay } from "@/lib/affiliate-payouts";
-import { highTicketDays } from "@/lib/high-ticket-days";
+import { HIGH_TICKET_OVER, highTicketDays, NO_HIGH_TICKET, typedTooSmall } from "@/lib/high-ticket-days";
 import { cortanaData, type CortanaData, getCortanaDays } from "@/lib/cortana-data";
 import { FRONT_END_FROM, frontEndCashByDay } from "@/lib/front-end-metrics";
 import { BRONSON_BASE44_FROM } from "@/lib/bronson-funnel";
@@ -395,7 +395,8 @@ export function createAirtableTables(
       })),
     ].map((r) => {
       const date = parseDateOnly(r.fields.Date) ?? "";
-      return { ...r, fields: { ...r.fields, ...affiliateByDate.get(date), ...highTicketByDate.get(date), ...liveByDate.get(date) } };
+      const small = formOptions.includeWhopCash && typedTooSmall(r.fields, date, FRONT_END_FROM);
+      return { ...r, fields: { ...r.fields, ...affiliateByDate.get(date), ...(small ? NO_HIGH_TICKET : {}), ...highTicketByDate.get(date), ...liveByDate.get(date) } };
     });
 
     // The high ticket VSL has no form column: its numbers go on the first row
@@ -1101,6 +1102,7 @@ export async function getBronsonHighTicketDays(): Promise<Map<string, Record<str
       })),
     ],
     FRONT_END_FROM,
+    HIGH_TICKET_OVER,
   );
 }
 
