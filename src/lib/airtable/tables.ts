@@ -6,7 +6,7 @@ import { whopCashByDay, whopCashFields, type WhopCashDay } from "@/lib/bronson-w
 import { buildLeadSourceLookup, isPaidSource, normalizeEmail } from "./lead-source-lookup";
 import { rowEasternDate } from "./live-cash";
 import { affiliateDay } from "@/lib/affiliate-payouts";
-import { cortanaData, type CortanaData } from "@/lib/cortana-data";
+import { cortanaData, type CortanaData, getCortanaDays } from "@/lib/cortana-data";
 import { FRONT_END_FROM, frontEndCashByDay } from "@/lib/front-end-metrics";
 import { BRONSON_BASE44_FROM } from "@/lib/bronson-funnel";
 
@@ -359,18 +359,20 @@ export function createAirtableTables(
    * old refund columns only count on days that table has no row for.
    */
   async function getMarketingDailyMetrics(): Promise<MarketingDailyMetricRow[]> {
-    const [rawFormRecords, vslByDate, htVslByDate, refundsByDate, whopByDate, affiliateByDate] = await Promise.all([
+    const [rawFormRecords, vslByDate, htVslByDate, refundsByDate, whopByDate, affiliateByDate, cortanaByDate] = await Promise.all([
       airtableListAll<Record<string, unknown>>(baseId, tableIds.marketingDailyMetrics),
       getVslDailyStats(tableIds.vslDailyStats),
       getVslDailyStats(tableIds.htVslDailyStats),
       getRefundsByDate(),
       getWhopCash(),
       getAffiliateDays(),
+      // Ad spend live from Cortana, so today has it before the 4 AM fill.
+      formOptions.includeWhopCash ? getCortanaDays() : new Map<string, { spend: number }>(),
     ]);
     const formRecords = mergeSameDateRecords(rawFormRecords);
     const formDates = new Set(formRecords.map((r) => parseDateOnly(r.fields.Date)));
     const extraDates = new Set(
-      [...vslByDate.keys(), ...htVslByDate.keys(), ...refundsByDate.keys(), ...whopByDate.keys(), ...affiliateByDate.keys()].filter(
+      [...vslByDate.keys(), ...htVslByDate.keys(), ...refundsByDate.keys(), ...whopByDate.keys(), ...affiliateByDate.keys(), ...cortanaByDate.keys()].filter(
         (date) => !formDates.has(date)
       )
     );
@@ -440,7 +442,8 @@ export function createAirtableTables(
     // Same-date form rows are already merged, so each day has one row to put its Whop cash on.
     return withRefunds.map((row) => {
       const whop = row.date ? whopByDate.get(row.date) : undefined;
-      return whop ? { ...row, ...whopCashFields(whop, row) } : row;
+      const spend = row.date ? cortanaByDate.get(row.date)?.spend : undefined;
+      return { ...row, ...(whop ? whopCashFields(whop, row) : {}), ...(spend ? { adSpendMeta: spend } : {}) };
     });
   }
 
