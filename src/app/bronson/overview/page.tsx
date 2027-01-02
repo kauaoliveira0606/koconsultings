@@ -40,6 +40,8 @@ type MetricsResponse = {
   /** Affiliate cash with no rep on the PCN: no commission on it. */
   selfCheckoutCash: number;
   highTicketCommission: number | null;
+  /** High ticket cash on deals nobody set: closer's 10% only. */
+  noSetterCash: number;
   adsActive: boolean;
 
   cashCollectedLowTicket: number | null;
@@ -230,7 +232,7 @@ export default function OverviewPage() {
             </span>
           </span>
           <span>
-            High Ticket commission (15%):{" "}
+            High Ticket commission (10% closer + 5% setter, {formatStatValue(metrics?.noSetterCash, "currency")} had no setter):{" "}
             <span className="font-semibold text-[var(--text)]">
               {formatStatValue(metrics?.highTicketCommission, "currency")}
             </span>

@@ -63,7 +63,7 @@ export function PaidPnlSection({
           <PnlCard
             label="Sales Team Commission"
             value={data?.salesTeamCommission}
-            subtext="Paid traffic only: 10% of affiliate (no self checkout), 15% of high ticket after fees."
+            subtext="Paid traffic only: 10% of affiliate (no self checkout), high ticket 10% closer + 5% setter if there was one, after fees."
             cost
           />
           <PnlCard label="Ad Spend" value={data?.adSpend} cost />

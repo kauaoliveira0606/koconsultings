@@ -21,7 +21,8 @@ import {
   getBookings,
 } from "@/lib/airtable/tables";
 import { isPaidSource, normalizeEmail } from "@/lib/airtable/lead-source-lookup";
-import { COMMISSIONS_OFFERS, getPortalCashByDay } from "@/lib/airtable/commissions";
+import { highTicketCommissionRate, noSetterCash } from "@/lib/high-ticket-commission";
+import { COMMISSIONS_OFFERS, getCommissions, getPortalCashByDay } from "@/lib/airtable/commissions";
 import { closedDeals, peopleClosedOnEods, peopleCount } from "@/lib/closed-people";
 import { average, safeDivide, sum, vslTotals, formFirstByDay, sumByDate, webinarTotals, totalBuyers } from "@/lib/metrics";
 import { getAdNumbers } from "@/lib/front-end";
@@ -194,10 +195,13 @@ export async function GET(request: NextRequest) {
 
   // Net Cash: Cash Collected − Ad Spend − affiliate/closer/setter
   // commissions. Low-ticket affiliate commission is a flat 10% (no weekend
-  // rate anymore); high-ticket is a flat 15% (10% closer + 5% setter).
+  // rate anymore); high-ticket is the closer's 10% plus the setter's 5%
+  // on deals that had one, after fees, at the rate this range's deals really pay.
   const lowTicketCommission =
     cashLowTicket !== null ? Math.max(0, cashLowTicket - selfCheckout.total) * AFFILIATE_COMMISSION_RATE : null;
-  const highTicketCommission = cashHighTicket !== null ? cashHighTicket * 0.15 : null;
+  const { highTicketDeals } = await getCommissions(COMMISSIONS_OFFERS.bronson, range);
+  const paidDeals = highTicketDeals.filter((d) => d.leadSource === "paid");
+  const highTicketCommission = cashHighTicket !== null ? cashHighTicket * highTicketCommissionRate(highTicketDeals) : null;
   const totalCommissions = (lowTicketCommission ?? 0) + (highTicketCommission ?? 0);
   // Processing (2.5% of all high ticket cash) and financing (a further 15% of
   // financed deals) come off before anything counts as net.
@@ -230,10 +234,10 @@ export async function GET(request: NextRequest) {
   const frontEndRoas =
     adsActive && paidCash !== null ? safeDivide(paidCash - fees.paidFees, adSpend) : null;
   // Net ROAS: the same, after the sales team's commissions on that paid cash too
-  // (flat 10% on affiliate, self checkout left out, flat 15% on high ticket).
+  // (flat 10% on affiliate, self checkout left out, and high ticket at its deals' real rate).
   const paidCommissions =
     Math.max(0, (cashLowTicketPaid ?? 0) - selfCheckout.paid) * AFFILIATE_COMMISSION_RATE +
-    (cashHighTicketPaidForm ?? 0) * 0.15;
+    (cashHighTicketPaidForm ?? 0) * highTicketCommissionRate(paidDeals.length ? paidDeals : highTicketDeals);
   const netRoas =
     adsActive && paidCash !== null
       ? safeDivide(paidCash - fees.paidFees - paidCommissions, adSpend)
@@ -343,6 +347,7 @@ export async function GET(request: NextRequest) {
     lowTicketCommission,
     selfCheckoutCash: selfCheckout.total,
     highTicketCommission,
+    noSetterCash: noSetterCash(highTicketDeals),
     adsActive,
 
     // Tier 2 — Revenue breakdown

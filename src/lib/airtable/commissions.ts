@@ -3,6 +3,7 @@ import { listClawbacks, type Clawback, type ClawbacksTable } from "./clawbacks";
 import { parseDateOnly, parseNumericText } from "./parse";
 import { isDateInRange, toEasternDateOnly, type ResolvedRange } from "@/lib/date-range";
 import { AFFILIATE_COMMISSION_RATE, isSelfCheckout, payout } from "@/lib/affiliate-payouts";
+import { hasNoSetter } from "@/lib/high-ticket-commission";
 import { PCN_CASH_FROM } from "@/lib/agency";
 import { DEAL_FEE_RATES, type DealFeeRates } from "@/lib/deal-fee-rates";
 
@@ -112,8 +113,6 @@ const FINANCED = /^financed/i;
 
 /** Portal sales that came through without a Shared ID — nobody is paid on these. */
 export const UNASSIGNED_SHARED_ID = "Unassigned";
-
-const NO_SETTER = /^no setter/i;
 
 export const clawbacksTable = (offer: CommissionsOffer): ClawbacksTable => ({
   baseId: offer.baseId,
@@ -558,7 +557,7 @@ async function computeCommissions(
     leadEmail: string | null;
   }) => {
     const { closer, cash, paymentMethod } = deal;
-    const setter = deal.setterRaw && !NO_SETTER.test(deal.setterRaw) ? deal.setterRaw : null;
+    const setter = hasNoSetter(deal.setterRaw) ? null : deal.setterRaw;
     const financed = Boolean(paymentMethod && FINANCED.test(paymentMethod));
     const processingFee = cash * offer.feeRates.processing;
     const financingFee = financed ? cash * offer.feeRates.financing : 0;
