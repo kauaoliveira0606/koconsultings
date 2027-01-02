@@ -172,6 +172,27 @@ export const FRONT_END_METRICS: { key: keyof FrontEndStats; field: string; forma
   { key: "netHighTicketCpa", field: "Net High Ticket CPA", format: "currency", sub: "(Ad spend − front end cash) ÷ high ticket clients from the front end. Blank until the first one." },
 ];
 
+type Note = { date: string | null; cashCollected: number | null; totalRevenue: number | null };
+/** High ticket closes, to take out of Cortana's `high_ticket` event. */
+export const closesFrom = (notes: Note[]): FrontEndData["closes"] =>
+  notes.flatMap((n) => {
+    const amounts = [...new Set([n.cashCollected, n.totalRevenue].filter((a): a is number => !!a && a > 0))];
+    return n.date && amounts.length ? [{ date: n.date, amounts }] : [];
+  });
+
+/** Low ticket cash per day, straight from Cortana. A day that can't be read is left out. */
+export function frontEndCashByDay(cortana: { days: [string, { sources: { orders: number; orderCash: number }[] }][]; buyers: Person[] }, notes: Note[]): Map<string, number> {
+  const closes = closesFrom(notes);
+  const out = new Map<string, number>();
+  for (const [date, { sources }] of cortana.days) {
+    const day = { orders: sources.reduce((n, s) => n + s.orders, 0), cash: sources.reduce((n, s) => n + s.orderCash, 0), spend: 0 };
+    const none = new Map<string, number>();
+    const { cash } = frontEndStats({ days: new Map([[date, day]]), buyers: cortana.buyers, closes, affiliate: [], clients: [], bookings: [], visitors: none, checkouts: none }, { start: date, end: date });
+    if (cash !== null) out.set(date, cash);
+  }
+  return out;
+}
+
 /** A metric's target line, its red line and which way is good. */
 export function frontEndGoal(key: keyof FrontEndStats): { goal: number; direction: "higher" | "lower"; redAt: number | null } | null {
   const g = (FRONT_END_GOALS as Partial<Record<keyof FrontEndStats, MinGoal | MaxGoal>>)[key];

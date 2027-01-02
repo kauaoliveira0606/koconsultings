@@ -3,7 +3,11 @@ import { parseDateOnly, parseNumericText } from "./parse";
 import { toEasternDateOnly } from "@/lib/date-range";
 import { getWhopPayments } from "@/lib/bronson-whop";
 import { whopCashByDay, whopCashFields, type WhopCashDay } from "@/lib/bronson-whop-cash";
-import { buildLeadSourceLookup } from "./lead-source-lookup";
+import { buildLeadSourceLookup, isPaidSource, normalizeEmail } from "./lead-source-lookup";
+import { rowEasternDate } from "./live-cash";
+import { affiliateDay } from "@/lib/affiliate-payouts";
+import { cortanaData, type CortanaData } from "@/lib/cortana-data";
+import { FRONT_END_FROM, frontEndCashByDay } from "@/lib/front-end-metrics";
 import { BRONSON_BASE44_FROM } from "@/lib/bronson-funnel";
 
 export type TableIds = {
@@ -330,9 +334,16 @@ export function createAirtableTables(
 
   async function getWhopCash(): Promise<Map<string, WhopCashDay>> {
     if (!formOptions.includeWhopCash) return new Map();
-    const payments = await getWhopPayments();
-    if (!payments.length) return new Map();
-    return whopCashByDay(payments, buildLeadSourceLookup(await getLeads()));
+    const [payments, leads, cortana, notes] = await Promise.all([getWhopPayments(), getLeads(), cortanaOrNone(), getPostCallNotes()]);
+    return whopCashByDay(payments, buildLeadSourceLookup(leads), frontEndCashByDay(cortana, notes));
+  }
+
+  /** Bronson's affiliate columns come from the Affiliate PCN since Dec 31, live, so today counts before the 4 AM fill. */
+  async function getAffiliateDays(): Promise<Map<string, Record<string, number>>> {
+    if (!formOptions.includeWhopCash) return new Map();
+    const { deals, paid } = await getBronsonAffiliateDeals();
+    const dates = new Set(deals.map((d) => d.date).filter((d): d is string => !!d && d >= FRONT_END_FROM));
+    return new Map([...dates].map((d) => [d, affiliateDay(deals, d, paid).live]));
   }
 
   /**
@@ -346,17 +357,18 @@ export function createAirtableTables(
    * old refund columns only count on days that table has no row for.
    */
   async function getMarketingDailyMetrics(): Promise<MarketingDailyMetricRow[]> {
-    const [rawFormRecords, vslByDate, htVslByDate, refundsByDate, whopByDate] = await Promise.all([
+    const [rawFormRecords, vslByDate, htVslByDate, refundsByDate, whopByDate, affiliateByDate] = await Promise.all([
       airtableListAll<Record<string, unknown>>(baseId, tableIds.marketingDailyMetrics),
       getVslDailyStats(tableIds.vslDailyStats),
       getVslDailyStats(tableIds.htVslDailyStats),
       getRefundsByDate(),
       getWhopCash(),
+      getAffiliateDays(),
     ]);
     const formRecords = mergeSameDateRecords(rawFormRecords);
     const formDates = new Set(formRecords.map((r) => parseDateOnly(r.fields.Date)));
     const extraDates = new Set(
-      [...vslByDate.keys(), ...htVslByDate.keys(), ...refundsByDate.keys(), ...whopByDate.keys()].filter(
+      [...vslByDate.keys(), ...htVslByDate.keys(), ...refundsByDate.keys(), ...whopByDate.keys(), ...affiliateByDate.keys()].filter(
         (date) => !formDates.has(date)
       )
     );
@@ -366,7 +378,10 @@ export function createAirtableTables(
         id: `extra-${date}`,
         fields: { Date: date } as Record<string, unknown>,
       })),
-    ];
+    ].map((r) => {
+      const affiliate = affiliateByDate.get(parseDateOnly(r.fields.Date) ?? "");
+      return affiliate ? { ...r, fields: { ...r.fields, ...affiliate } } : r;
+    });
 
     // The high ticket VSL has no form column: its numbers go on the first row
     // of each day, so a duplicated form row can't double-count them.
@@ -1015,6 +1030,25 @@ export async function getBronsonAffiliatePcn(): Promise<BronsonAffiliatePcnRow[]
       createdTime: r.createdTime,
     };
   });
+}
+
+const cortanaOrNone = (): Promise<CortanaData> =>
+  cortanaData().catch((e) => {
+    console.error("Cortana left out of the totals:", e);
+    return { days: [], buyers: [] };
+  });
+
+/**
+ * Affiliate PCN deals on their Eastern day, plus every email and 10-digit phone known to be a
+ * paid lead. Low ticket buyers are always paid.
+ */
+export async function getBronsonAffiliateDeals(): Promise<{ deals: BronsonAffiliatePcnRow[]; paid: Set<string> }> {
+  const [pcn, leads, cortana] = await Promise.all([getBronsonAffiliatePcn(), getLeads(), cortanaOrNone()]);
+  const paid = [...leads.filter((l) => isPaidSource(l.source)), ...cortana.buyers].flatMap((p) => {
+    const phone = (p.phone ?? "").replace(/\D/g, "");
+    return [normalizeEmail(p.email), phone.length >= 10 ? phone.slice(-10) : null].filter((v): v is string => v !== null);
+  });
+  return { deals: pcn.map((d) => ({ ...d, date: rowEasternDate(d.date, d.createdTime) })), paid: new Set(paid) };
 }
 
 // Bronson's high-ticket closer EOD. Sparse (only days with HT deal activity),

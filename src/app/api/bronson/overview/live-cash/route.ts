@@ -1,10 +1,11 @@
-import { getLiveCashToday } from "@/lib/airtable/live-cash";
-import { BRONSON_LIVE_CASH_SOURCES } from "@/lib/airtable/live-cash-sources";
+import { bronsonCash } from "@/lib/bronson-live-cash";
+import { easternDateString } from "@/lib/date-range";
 
-// Polled every minute by the Live Cash Today card; the Airtable walk itself
-// is still shared through the 60s table cache.
+// Polled every minute by the Live Cash Today card; the Airtable walk is shared
+// through the 60s table cache, and Cortana is read at most every 5 minutes.
 export const dynamic = "force-dynamic";
 
 export async function GET() {
-  return Response.json(await getLiveCashToday(BRONSON_LIVE_CASH_SOURCES));
+  const date = easternDateString();
+  return Response.json({ date, ...(await bronsonCash(date, date)), fetchedAt: new Date().toISOString() });
 }

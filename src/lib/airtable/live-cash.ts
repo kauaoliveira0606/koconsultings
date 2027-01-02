@@ -29,6 +29,8 @@ export type LiveCashSourceTotal = {
 export type LiveCashResponse = {
   date: string;
   total: number;
+  /** Bronson: the $20 front end and its bumps, from Cortana. Null when Cortana has no clear number. */
+  lowTicket?: { cash: number | null; entries: number | null };
   postCallNotes: LiveCashSourceTotal;
   affiliatePcn: LiveCashSourceTotal;
   followUpPayments: LiveCashSourceTotal;

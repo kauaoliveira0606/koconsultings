@@ -15,16 +15,21 @@ const FRONT_END_PRODUCTS = new Set(["prod_4slnc1gAIQBJb", "prod_Gy0gMHKMg1ccB", 
 
 /**
  * Low ticket only runs on paid traffic (user, 2027-01-01), so front end cash is always paid.
+ * `lowTicket` is that cash per day from Cortana, which replaces Whop's (user: Cortana, not Whop);
+ * Whop only covers a day Cortana has no clear number for.
  * For the rest, a buyer whose opt-in was paid traffic counts as paid; anyone else, or no match, is organic.
  */
-export function whopCashByDay(payments: WhopPayment[], leads: LeadSourceLookup): Map<string, WhopCashDay> {
+export function whopCashByDay(payments: WhopPayment[], leads: LeadSourceLookup, lowTicket: Map<string, number> = new Map()): Map<string, WhopCashDay> {
   const byDay = new Map<string, WhopCashDay>();
+  for (const [date, cash] of lowTicket) if (cash > 0) byDay.set(date, { addOns: { paid: cash, organic: 0 }, ai: { paid: 0, organic: 0 } });
   for (const p of payments) {
+    const frontEnd = FRONT_END_PRODUCTS.has(p.productId) && p.date >= FRONT_END_FROM;
+    if (frontEnd && lowTicket.has(p.date)) continue;
     const kind = p.productId === BRONSON_AI_PRODUCT ? "ai" : isAddOn(p.productId) ? "addOns" : null;
     const cash = p.gross - p.refunded;
     if (!kind || cash <= 0) continue;
     const day = byDay.get(p.date) ?? { addOns: { paid: 0, organic: 0 }, ai: { paid: 0, organic: 0 } };
-    const paid = (FRONT_END_PRODUCTS.has(p.productId) && p.date >= FRONT_END_FROM) || isPaidSource(lookupSource(leads, p.email));
+    const paid = frontEnd || isPaidSource(lookupSource(leads, p.email));
     const side = paid ? "paid" : "organic";
     day[kind][side] = Math.round((day[kind][side] + cash) * 100) / 100;
     byDay.set(p.date, day);

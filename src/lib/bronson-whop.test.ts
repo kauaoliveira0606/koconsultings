@@ -67,4 +67,11 @@ describe("bronson whop", () => {
     expect(split("2027-01-01")).toEqual({ paid: 20, organic: 0 });
     expect(split("2026-12-20")).toEqual({ paid: 0, organic: 20 }); // before the front end launched
   });
+
+  it("takes low ticket cash from Cortana, and Whop's only where Cortana has none", () => {
+    const unlock = { id: "prod_4slnc1gAIQBJb", title: "AI Store Unlock" };
+    const at = (date: string) => ({ ...pay({ product: unlock, usd_total: 20.01 })!, date });
+    const days = whopCashByDay([at("2027-01-01"), at("2027-01-02")], new Map(), new Map([["2027-01-01", 49], ["2027-01-03", 20]]));
+    expect(Object.fromEntries([...days].map(([d, v]) => [d, v.addOns.paid]))).toEqual({ "2027-01-01": 49, "2027-01-02": 20.01, "2027-01-03": 20 });
+  });
 });
